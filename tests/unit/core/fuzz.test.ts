@@ -36,6 +36,7 @@ import type { SupplierRecipe } from '../../../src/core/shopify-price-diff/recipe
 import { createWorkspaceProfile, parseWorkspaceProfile, serializeWorkspaceProfile } from '../../../src/core/shopify-price-diff/workspace-profile';
 import { createSignoffHtml } from '../../../src/core/shopify-price-diff/signoff-html';
 import type { RowResolution } from '../../../src/core/shopify-price-diff/types';
+import { buildStockTransfer } from '../../../src/core/stock-transfer/engine';
 import { parseWooCommerceBaseline } from '../../../src/core/woocommerce-price-diff';
 import { inspectImport } from '../../../src/core/verify-import/inspector';
 import { brandSupplierDeltaReports, buildSupplierDelta } from '../../../src/core/supplier-delta/engine';
@@ -2788,7 +2789,131 @@ describe('M27 landed-cost adversarial allocation', () => {
   }, 120_000);
 });
 
-it('accounts for all 55,420 seeded executions without skips', () => {
-  expect(fuzzExecutions).toEqual({ accepted: 55_420, discarded: 0, properties: 87 });
+describe('M28 deterministic stock transfer replay', () => {
+  const stock = fc.record({
+    available: fc.nat({ max: 200 }), committed: fc.nat({ max: 40 }), unavailable: fc.nat({ max: 30 }),
+    reserve: fc.nat({ max: 60 }), target: fc.nat({ max: 140 }), pack: fc.integer({ min: 1, max: 7 }), minimum: fc.integer({ min: 1, max: 14 }),
+  });
+  const locations = ['A', 'C', 'Z', 'a', 'x', 'é', '湾', '🚚'];
+  const headers = ['Handle', 'Title', 'SKU', 'Option1 Value', 'Location', 'Available', 'On hand (current)', 'Committed', 'Unavailable', 'Bin'];
+  const rulesHeaders = ['SKU', 'Location', 'Safety Reserve', 'Target Stock', 'Case Pack', 'Min Transfer Qty'];
+  const quantities = (bytes: Uint8Array) => parseCsv(decodeCsv(bytes).text).records.map(({ cells }) => cells);
+  const baseline = (fields: string[], rows: string[][]) => ({ filename: 'stock.csv', bytes: csvBytes(fields, rows) });
+  const rules = (rows: string[][]) => ({ filename: 'rules.csv', bytes: csvBytes(rulesHeaders, rows) });
+
+  it('replays 2,100 deterministic exact warehouse allocations with reserve, case-pack and unmet-deficit oracles', async () => {
+    const coveredCounts = new Set<number>();
+    await checkAsyncFuzz(fc.asyncProperty(fc.array(fc.tuple(stock, stock), { minLength: 2, maxLength: 8 }),
+      fc.boolean(), fc.boolean(), fc.boolean(), async (warehouse, derived, overridePriority, reverseRows) => {
+        coveredCounts.add(warehouse.length);
+        const modeled = ['00001', '00002'].map((sku, product) => warehouse.map((pair, index) => ({
+          ...pair[product], sku, location: locations[index], index,
+          ...(product === 0 && index === 0 ? { available: 200, reserve: 11, target: 10, pack: 2, minimum: 1 } : {}),
+          ...(product === 0 && index === 1 ? { available: 0, target: 90, pack: 3, minimum: 1 } : {}),
+        })));
+        const order = overridePriority ? locations.slice(0, warehouse.length).reverse() : undefined;
+        const all = modeled.flat();
+        const records = (reverseRows ? all.slice().reverse() : all).map(row => [
+          'item-' + row.sku, 'Inventory\r\nitem ' + row.sku, row.sku, 'Default Title', row.location,
+          String(row.available), String(row.available + row.committed + row.unavailable).padStart(6, '0'),
+          String(row.committed), String(row.unavailable), 'R-' + row.index,
+        ]);
+        const selectedHeaders = headers.slice();
+        if (derived) {
+          selectedHeaders.splice(5, 1);
+          records.forEach(row => row.splice(5, 1));
+        }
+        const result = await buildStockTransfer(baseline(selectedHeaders, records),
+          rules(all.map(row => [row.sku, row.location, String(row.reserve), String(row.target), String(row.pack), String(row.minimum)])),
+          { donorPriority: order });
+        if (result.status !== 'ready') throw new Error(result.auditJson);
+
+        const expectedTransfers: [string, string, string, bigint][] = [];
+        const expectedUnmet: [string, string, bigint][] = [];
+        for (const rows of modeled) {
+          for (const to of rows) {
+            while (to.available < to.target) {
+              const feasible = rows.flatMap(from => {
+                const surplus = from.available - Math.max(from.target, from.reserve);
+                if (from === to || surplus <= 0) return [];
+                const minimum = Math.max(from.minimum, to.minimum);
+                for (let units = Math.min(surplus, to.target - to.available); units >= minimum; units--) {
+                  if (units % from.pack === 0 && units % to.pack === 0) return [{ from, units, surplus }];
+                }
+                return [];
+              }).sort((a, b) => overridePriority ? b.from.index - a.from.index : b.surplus - a.surplus || a.from.index - b.from.index);
+              if (!feasible.length) break;
+              const [{ from, units }] = feasible;
+              expectedTransfers.push([from.sku, from.location, to.location, BigInt(units)]);
+              from.available -= units;
+              to.available += units;
+              expect(from.available).toBeGreaterThanOrEqual(from.reserve);
+              expect(to.available).toBeLessThanOrEqual(to.target);
+            }
+            if (to.available < to.target) expectedUnmet.push([to.sku, to.location, BigInt(to.target - to.available)]);
+          }
+        }
+        expect(result.transfers.map(row => [row.sku, row.fromLocation, row.toLocation, row.quantity])).toEqual(expectedTransfers);
+        expect(result.unmetDeficits.map(row => [row.sku, row.location, row.quantity])).toEqual(expectedUnmet);
+        const matrix = records.map(row => row.slice());
+        const current = selectedHeaders.indexOf('On hand (current)');
+        const apply = (bytes: Uint8Array) => {
+          const [columns, ...changes] = quantities(bytes);
+          expect(columns).toEqual(['Handle', 'Title', 'SKU', 'Option1 Value', 'Location', 'On hand (current)', 'On hand (new)']);
+          for (const row of changes) {
+            const before = matrix.find(record => record[0] === row[0] && record[3] === row[3] && record[4] === row[4])!;
+            expect(before.slice(0, 5)).toEqual(row.slice(0, 5));
+            expect(before[current]).toBe(row[5]);
+            before[current] = row[6];
+          }
+        };
+        apply(result.updateCsv!);
+        for (const [index, row] of matrix.entries()) {
+          const expected = all.find(location => location.sku === row[2] && location.location === row[4])!;
+          expect(BigInt(row[current])).toBe(BigInt(expected.available + expected.committed + expected.unavailable));
+          expect(row.filter((_, column) => column !== current)).toEqual(records[index].filter((_, column) => column !== current));
+        }
+        for (const { sku, before, after, drift } of result.conservation) {
+          const total = (rows: string[][]) => rows.filter(row => row[2] === sku).reduce((sum, row) => sum + BigInt(row[current]), 0n);
+          expect([before, after, drift]).toEqual([total(records), total(matrix), 0n]);
+          expect(before).toBe(after);
+        }
+        apply(result.rollbackCsv!);
+        expect(matrix).toEqual(records);
+      }), { seed: seed + 2800, numRuns: 2100 });
+    expect([...coveredCounts].sort((a, b) => a - b)).toEqual([2, 3, 4, 5, 6, 7, 8]);
+  }, 120_000);
+
+  it('holds 450 adverse snapshots, rule and selection cases with exact physical evidence and no output digests', async () => {
+    await checkAsyncFuzz(fc.asyncProperty(fc.integer({ min: 2, max: 8 }), fc.nat(), fc.nat({ max: 100 }),
+      fc.constantFrom('negative', 'fractional', 'contradiction', 'pack', 'min', 'duplicate', 'unknown-rule', 'unknown-selection'),
+      async (count, index, available, fault) => {
+        const bad = index % count;
+        const rows = locations.slice(0, count).map(location => ['item', 'Item', '00001', 'Default Title', location,
+          String(available), String(available + 5), '3', '2', 'B-00']);
+        const ruleRows = locations.slice(0, count).map(location => ['00001', location, '2', '10', '1', '1']);
+        let code: string;
+        if (fault === 'negative') { rows[bad][5] = '-1'; code = 'invalid-inventory-state'; }
+        else if (fault === 'fractional') { rows[bad][6] = '1.1'; code = 'invalid-on-hand'; }
+        else if (fault === 'contradiction') { rows[bad][6] = String(available + 6); code = 'contradictory-inventory-states'; }
+        else if (fault === 'pack') { ruleRows[bad][4] = '0'; code = 'invalid-case-pack'; }
+        else if (fault === 'min') { ruleRows[bad][5] = '0'; code = 'invalid-min-transfer-qty'; }
+        else if (fault === 'duplicate') { rows.push(rows[bad].slice()); code = 'duplicate-baseline-sku-location'; }
+        else if (fault === 'unknown-rule') { ruleRows[bad][1] = 'absent'; code = 'unknown-rules-sku-location'; }
+        else code = 'unknown-location';
+        const result = await buildStockTransfer(baseline(headers, rows), rules(ruleRows),
+          fault === 'unknown-selection' ? { donorLocations: ['absent'] } : undefined);
+        expect(result.status).toBe('blocked');
+        expect(result.issues.find(issue => issue.code === code)).toMatchObject({
+          code, ...(fault === 'unknown-selection' ? { location: 'absent' } : { line: bad + 2 }),
+        });
+        expect([result.pickListCsv, result.updateCsv, result.rollbackCsv, result.slipHtml]).toEqual([null, null, null, null]);
+        expect(result.custody.outputs).toEqual([]);
+      }), { seed: seed + 2801, numRuns: 450 });
+  }, 120_000);
+});
+
+it('accounts for all 57,970 seeded executions without skips', () => {
+  expect(fuzzExecutions).toEqual({ accepted: 57_970, discarded: 0, properties: 89 });
   console.info(`Deterministic fuzz: ${fuzzExecutions.accepted} accepted, ${fuzzExecutions.discarded} discarded across ${fuzzExecutions.properties} properties.`);
 });

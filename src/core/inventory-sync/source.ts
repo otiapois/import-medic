@@ -1,4 +1,4 @@
-import { decodeCsv, parseCsv, type CsvRecord } from '../csv';
+import { decodeCsv, hasMalformedCsvQuotes, parseCsv, type CsvRecord } from '../csv';
 import type { SourceCell } from '../shopify-price-diff/types';
 import { openWorkbook } from '../xlsx';
 import type { InventoryBaselineInspection, InventoryIssue, InventorySource, InventorySupplierInspection, InventorySupplierSource } from './types';
@@ -11,6 +11,7 @@ const identityHeaders = new Set(['Handle', 'Title', 'SKU', 'Location', ...option
 const optionHeader = /^Option ([123]) (Name|Value)$/;
 
 interface InventoryBaseline extends InventoryBaselineInspection {
+  headerLine: number;
   records: CsvRecord[];
   columns: Map<string, number>;
   identity: { header: string; canonical: string; position: number }[];
@@ -18,10 +19,11 @@ interface InventoryBaseline extends InventoryBaselineInspection {
 
 interface InventorySupplier extends InventorySupplierInspection {
   headerLine: number;
+  selectedWorksheet: string | null;
   rows: { line: number; cells: SourceCell[] }[];
 }
 
-function readCsv(source: InventoryIssue['source'], bytes: Uint8Array, issues: InventoryIssue[]) {
+function readCsv(source: InventoryIssue['source'], bytes: Uint8Array, issues: InventoryIssue[], strictQuotes: boolean) {
   const decoded = decodeCsv(bytes);
   if (decoded.encoding === 'unknown') {
     issues.push({ code: 'invalid-encoding', source, message: 'Save the CSV with a supported text encoding.' });
@@ -31,8 +33,10 @@ function readCsv(source: InventoryIssue['source'], bytes: Uint8Array, issues: In
   const [header] = records;
   if (!header) issues.push({ code: 'missing-header', source, line: 1, message: 'Provide a CSV with a header row.' });
   for (const record of records) {
-    if (record.parseError) {
-      issues.push({ code: 'invalid-csv', source, line: record.line, value: record.raw, message: record.parseError });
+    const syntax = record.parseError ?? (strictQuotes && hasMalformedCsvQuotes(record)
+      ? 'A cell contains a quote outside RFC 4180 quoting.' : undefined);
+    if (syntax) {
+      issues.push({ code: 'invalid-csv', source, line: record.line, value: record.raw, message: syntax });
     } else if (record.cells.length !== header.cells.length) {
       issues.push({ code: 'row-width', source, line: record.line,
         message: `This record has ${record.cells.length} cells and the header has ${header.cells.length}.` });
@@ -41,16 +45,16 @@ function readCsv(source: InventoryIssue['source'], bytes: Uint8Array, issues: In
   return records;
 }
 
-export function readInventoryBaseline({ filename, bytes }: InventorySource): InventoryBaseline {
+export function readInventoryBaseline({ filename, bytes }: InventorySource, strictQuotes = false): InventoryBaseline {
   const issues: InventoryIssue[] = [];
   const columns = new Map<string, number>();
   const identity: InventoryBaseline['identity'] = [];
   if (!/\.csv$/i.test(filename)) {
     issues.push({ code: 'baseline-file-type', source: 'baseline', message: 'Choose the Shopify All states inventory CSV.' });
-    return { locations: [], records: [], issues, columns, identity };
+    return { locations: [], records: [], issues, columns, identity, headerLine: 1 };
   }
-  const [head, ...records] = readCsv('baseline', bytes, issues);
-  if (!head || head.parseError) return { locations: [], records: [], issues, columns, identity };
+  const [head, ...records] = readCsv('baseline', bytes, issues, strictQuotes);
+  if (!head || head.parseError) return { locations: [], records: [], issues, columns, identity, headerLine: head?.line ?? 1 };
 
   const seen = new Set<string>();
   for (const [position, header] of head.cells.entries()) {
@@ -81,7 +85,7 @@ export function readInventoryBaseline({ filename, bytes }: InventorySource): Inv
         message: 'This baseline record has no exact Shopify location.' });
     }
   }
-  return { locations: [...locations], records, issues, columns, identity };
+  return { locations: [...locations], records, issues, columns, identity, headerLine: head.line };
 }
 
 export function inventoryIdentity(record: CsvRecord, columns: ReadonlyMap<string, number>) {
@@ -96,18 +100,19 @@ export function inventoryIdentity(record: CsvRecord, columns: ReadonlyMap<string
   const valid = /^[\p{L}\p{N}-]+$/u.test(handle) && /[\p{L}\p{N}]/u.test(handle) &&
     optionDepth > 0 && optionDepth === declaredDepth &&
     options.every((value, index) => index < optionDepth ? value.trim() !== '' : value === '');
-  return { sku, handle, location, valid, optionDepth, declaredDepth, key: JSON.stringify([handle, ...options, location]), currentRaw: read(currentHeader) };
+  return { sku, handle, options, location, valid, optionDepth, declaredDepth, key: JSON.stringify([handle, ...options, location]), currentRaw: read(currentHeader) };
 }
 
-export function readInventorySupplier({ filename, bytes, sheetName }: InventorySupplierSource): InventorySupplier {
+export function readInventorySupplier({ filename, bytes, sheetName }: InventorySupplierSource,
+  { strictQuotes = false, selectSoleSheet = false } = {}): InventorySupplier {
   const issues: InventoryIssue[] = [];
-  const empty: InventorySupplier = { headers: [], sheetNames: [], issues, rows: [], headerLine: 1 };
+  const empty: InventorySupplier = { headers: [], sheetNames: [], issues, rows: [], headerLine: 1, selectedWorksheet: null };
   if (/\.csv$/i.test(filename)) {
     if (sheetName !== undefined) {
       issues.push({ code: 'supplier-worksheet-invalid', source: 'supplier', message: 'Only XLSX suppliers accept a worksheet selection.' });
       return empty;
     }
-    const [header, ...records] = readCsv('supplier', bytes, issues);
+    const [header, ...records] = readCsv('supplier', bytes, issues, strictQuotes);
     if (!header || header.parseError) return empty;
     const rows = records.filter(record => !record.parseError && record.cells.length === header.cells.length)
       .map(({ line, cells }) => ({ line, cells: cells.map(value => ({ value, kind: 'text' as const })) }));
@@ -120,18 +125,19 @@ export function readInventorySupplier({ filename, bytes, sheetName }: InventoryS
   try {
     const workbook = openWorkbook(bytes);
     const { sheetNames } = workbook;
-    if (sheetName === undefined || !sheetNames.includes(sheetName)) {
+    const selectedWorksheet = sheetName ?? (selectSoleSheet && sheetNames.length === 1 ? sheetNames[0] : undefined);
+    if (selectedWorksheet === undefined || !sheetNames.includes(selectedWorksheet)) {
       issues.push({ code: sheetName === undefined ? 'supplier-worksheet-required' : 'supplier-worksheet-invalid', source: 'supplier',
         message: 'Choose the exact name of a visible supplier worksheet.' });
       return { ...empty, sheetNames };
     }
-    const { rows: [header, ...rows] } = workbook.readSheets(sheetName)[0];
+    const { rows: [header, ...rows] } = workbook.readSheets(selectedWorksheet)[0];
     if (header === undefined) {
       issues.push({ code: 'missing-header', source: 'supplier', line: 1, message: 'The selected worksheet needs a header row.' });
-      return { ...empty, sheetNames };
+      return { ...empty, sheetNames, selectedWorksheet };
     }
     const headers = Array.from(header.cells, cell => cell?.kind === 'text' || cell?.kind === 'number' ? cell.value ?? '' : '');
-    return { headers, sheetNames, issues, rows, headerLine: header.line };
+    return { headers, sheetNames, issues, rows, headerLine: header.line, selectedWorksheet };
   } catch (error) {
     const external = error instanceof Error && error.message === 'external-xlsx-relationship';
     issues.push({ code: external ? 'external-xlsx-relationship' : 'invalid-xlsx', source: 'supplier',

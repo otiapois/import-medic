@@ -1,5 +1,7 @@
 # ImportMedic
 
+[中文简介](#中文简介)
+
 ImportMedic compares a Shopify, WooCommerce, or legacy BigCommerce product export with one to three supplier CSV or XLSX files in your browser. Use supplier prices directly or calculate retail prices from wholesale costs, with optional manual currency conversion, cost brackets, and stock updates where supported. Attach a bundle bill of materials to recalculate kit costs when component prices change. Review proposed changes and competing offers before downloading matched update and rollback CSVs, audits, or a standalone Client Sign-Off HTML report. Save supplier mappings and store defaults as separate JSON files. A separate workbench repairs Shopify Products, QuickBooks Online Bank, Stripe or PayPal, Xero bank statement, and FreshBooks expense CSVs and offers a printable Bookkeeper Sign-Off HTML report.
 
 **Amazon Seller Central** compares a legacy Price & Quantity TSV or CSV with one local proposal file. It checks prices against the supplied minimum and maximum and prepares a matched update and rollback in the baseline delimiter.
@@ -18,7 +20,9 @@ ImportMedic compares a Shopify, WooCommerce, or legacy BigCommerce product expor
 
 **Inventory Sync** prepares an on-hand update for one Shopify location from an **All states** inventory export and supplier stock sheets. Review the reserve, low-stock threshold, and optional cap before downloading the update, matched rollback, and offline sign-off.
 
-**Reorder PO Pack** is a second workflow inside **Inventory Sync**. Plan replenishment for one location using inventory quantities and up to three supplier cost catalogs, then download separate purchase order CSVs and a printable offline pack.
+**Stock Transfer** plans warehouse-to-warehouse moves across two to eight locations in **Inventory Sync**. Review the lanes and remaining shortages, then save the pick list, branded offline slip, guarded Shopify on-hand update, and matched rollback.
+
+**Reorder PO Pack** is another workflow inside **Inventory Sync**. Plan replenishment for one location using inventory quantities and up to three supplier cost catalogs, then download separate purchase order CSVs and a printable offline pack.
 
 **Landed Cost Calculator** allocates freight, insurance, port and brokerage fees, and other charges across one shipment. Review per-SKU duty estimates and exact shipment totals, then download a cost CSV for pricing review, an audit, and an offline breakdown.
 
@@ -87,6 +91,12 @@ Schedule and import the files manually in the store's admin. Confirm the current
 2. Choose **Target Location**. Set **Safety reserve units** and **Zero-out threshold**, and optionally set **Max cap (optional)**. A supplier quantity at or below the threshold becomes zero. Otherwise the reserve is subtracted, with zero as the floor, then the cap limits the result. Review each SKU's on-hand change, withheld units, and status. Resolve any holds before downloading the pair.
 3. Download **Inventory Update CSV**, **Inventory Rollback CSV**, **Inventory Audit JSON**, and **Inventory Sign-Off (.html)**. The native files cover changed variants at the selected location. The update expects the original on-hand quantity and sets the proposed quantity. The rollback expects that proposed quantity and restores the original quantity text. Keep the pair with the source export and compare the SHA-256 values before resaving the files. [Inventory Sync contract](docs/subsystems/inventory-sync.md)
 4. Use **Products > Inventory > Import** for an approved update. ImportMedic prepares and checks files against the uploaded snapshot. Shopify compares the expected quantity with current stock during import and rejects affected rows when they differ. Review Shopify's import result before using a matched rollback, and use a fresh export to reconcile any intervening stock movement. [Shopify import validation](https://help.shopify.com/en/manual/inventory-and-locations/setup/inventory-csv)
+
+### Plan stock transfers across Shopify locations
+
+1. Open **Inventory Sync > Stock Transfer** in Price Update Studio and choose **Synthetic 3-Warehouse Rebalance Demo**, or upload a fresh Shopify **All states** inventory CSV covering two to eight locations. ImportMedic plans against **Available** stock. A CSV without that column needs both explicit **Committed** and **Unavailable** quantities to derive it from **On hand (current)**. [Shopify inventory states](https://help.shopify.com/en/manual/inventory-and-locations/fundamentals/inventory-states)
+2. Select donor and recipient locations and set the reserve, target, case pack, and minimum transfer. Add optional **Transfer rules (CSV or XLSX)** to override those settings for individual SKU and location pairs. Choose **Build stock transfer plan**, then review each lane, the conservation totals, and any unmet deficit. A blocking issue keeps the audit available with source evidence.
+3. For a plan with moves, download the transfer pick list, printable transfer slip, Shopify update and rollback CSVs, and transfer audit. Use the slip offline during picking and keep both native files with the source and audit. The files prove conservation and rollback locally against the uploaded snapshot. Shopify checks the current on-hand value on each row at import, so review the actual import result and reconcile both sides of each move before using the matched rollback. [Transfer inputs, rules, and download contract](docs/subsystems/stock-transfer.md)
 
 ### Plan replenishment and split purchase orders by supplier
 
@@ -247,7 +257,7 @@ From the source checkout with its locked dependencies installed, use `npm run --
 npm run --silent repair-cli -- --mode repair --platform xero-bank fixtures/xero-bank/balance-verified.csv --out-dir ./batches/xero-demo
 ```
 
-Use a separate output directory for each run. All fourteen explicit modes write `custody-manifest.json` alongside their available results.
+Use a separate output directory for each run. All fifteen explicit modes write `custody-manifest.json` alongside their available results.
 
 | Mode | Use it to prepare |
 | --- | --- |
@@ -265,6 +275,7 @@ Use a separate output directory for each run. All fourteen explicit modes write 
 | `catalog-hygiene` | Catalog diagnostics and branded offline HTML, plus one cleaned catalog and original-byte rollback per source when the batch passes |
 | `reconcile-payouts` | Individually proven payout-to-deposit pairs, exceptions, a JSON audit, and branded offline Month-End Sign-Off for review |
 | `landed-cost` | A shipment cost CSV, exact cent allocation audit, and branded offline Landed-Cost Sheet |
+| `stock-transfer` | A warehouse pick list, guarded Shopify inventory update and rollback, per-SKU conservation audit, and branded offline transfer slip |
 
 Exit `0` means the local run passed. Exit `2` means a hold, rejected candidate, or reconciliation with exceptions. The available files remain in the batch directory for review. Exit `1` means an argument, input/output, or execution error. The unsigned manifest lists the SHA-256 of the original input bytes and each emitted result. Keep it with the originals and outputs to check for byte changes.
 
@@ -283,6 +294,8 @@ For a catalog audit, use `--mode catalog-hygiene` with `--platform` and `--sourc
 For month-end reconciliation, use `--mode reconcile-payouts --payouts <csv> --bank <csv>`. Check the lag and currency settings against the supplied files. Exit `0` means every eligible payout and incoming bank deposit reconciled with zero exceptions. Exit `2` keeps the pairs CSV, exception queue, JSON audit, offline sign-off, and custody manifest for review. [Runnable clean and exception examples](docs/subsystems/cli-automation.md#reconcile-payouts)
 
 For a landed-cost run, use `--mode landed-cost --invoice <csv|xlsx>` with the target currency, allocation method, duty basis, and shipment charges in target-currency cents. Exit `2` leaves the audit and custody manifest for review. [Runnable allocation and hold examples](docs/subsystems/cli-automation.md#landed-cost)
+
+For a warehouse transfer, use `--mode stock-transfer --baseline <csv>` and set the donor and recipient locations, reserve, and target. Add an optional CSV or XLSX rules sheet for individual SKU and location pairs. Exit `2` leaves only the audit and custody manifest. [Stock-transfer commands and options](docs/subsystems/cli-automation.md#stock-transfer)
 
 ## Verify local processing
 
@@ -339,6 +352,33 @@ GitHub CI installs the locked dependencies and runs type checking, unit tests, s
 For Cloudflare Pages, build into `dist/` with `SITE_URL` set to the approved HTTPS origin. The build default `https://importmedic.example` is for local use. [`LAUNCH_ROUTES`](src/web/seo/routes.ts) lists the two initial indexable URLs, `/` and `/shopify-price-update-diff`. The other 11 pages remain directly accessible with `noindex,follow`.
 
 To prepare a source snapshot from a Git checkout, use `npm run export:public -- <targetDir>` with a new or empty destination. The exporter verifies committed `HEAD` files, including production source with names such as `local-settings.ts`. Its public path allowlist keeps research, internal tasks, logs, and scratch material out of the snapshot. Keep the exclusion tokens `local`, `draft`, `scratch`, `temp`, `tmp`, `backup`, `cache`, `research`, `internal`, `private`, `secret`, and `secrets` out of new public fixture filenames. Run `npm run typecheck` from the exported directory with the release dependencies. Release changes are listed in the [changelog](CHANGELOG.md).
+
+## 中文简介
+
+**ImportMedic** 是一款纯浏览器本地运行、零文件上传的跨境电商表格处理与财务对账工具（同时提供本地离线 CLI），面向 Shopify、Shopify Markets、WooCommerce、BigCommerce、Amazon Seller Central 以及 QuickBooks / Stripe / PayPal / Xero / FreshBooks 记账表格场景。所有解析、计算与回滚文件生成都在用户本机内存和 Web Worker 中完成，页面启用严格内容安全策略（`Content-Security-Policy: connect-src 'none'`），商品价格表、成本表和银行流水不会上传到任何外部服务器。
+
+### 核心功能模块
+
+- **多平台安全改价与逐字节回滚（Build Update & Rollback）**：将 Shopify / Shopify Markets / WooCommerce / BigCommerce / Amazon 商品导出表与 1–3 份供应商 CSV/XLSX 对比，支持成本倍率、毛利率、阶梯成本档、人工汇率换算、套装 BOM 成本汇总及毛利 What-If 模拟；每次导出均成对生成**更新 CSV** 与**逐字节可回滚 CSV**，以及可离线打开的签字 HTML 报告。
+- **导入前独立核验（Verify Before Import）**：上传原始导出表与待导入/回滚 CSV，在不重建批次的情况下独立校验 SKU 身份、允许改动的列、商品分组规则与 SHA-256 指纹。
+- **多仓调拨规划（Stock Transfer，v2.8.0）**：面向 Shopify 2–8 个仓库的「All states」库存导出，按可用库存与安全预留自动规划跨仓调拨，严格遵守两端箱规与最小调拨量，逐 SKU 证明全网在手库存守恒，输出拣货单、可打印调拨单 HTML 及带现存校验的更新/回滚 CSV。
+- **到岸成本分摊（Landed Cost Calculator）**：按货值、重量、体积（CBM）或件数，使用 BigInt 最大余数法将运费、保险、清关港杂和 FOB/CIF 关税精确分摊到每个 SKU，零分钱漂移，结果可直接衔接到改价或批发价目表。
+- **库存同步与补货采购单（Inventory Sync & Reorder PO Pack）**：支持单仓安全库存预留、零库存阈值和上限同步；根据补货点与多供应商报价自动按供应商拆单生成采购单 CSV 与离线汇总包。
+- **商品目录去重与条码体检（Catalog & Barcode Hygiene）**：支持单表或跨平台双表检测 SKU 大小写冲突、共享条码及 GS1 Mod-10 条码校验位（EAN-8 / UPC-A / EAN-13 / GTIN-14），并保护前导零不被破坏。
+- **B2B 批发价目表与促销活动包（Wholesale Line-Sheet & Sale Campaign）**：生成 1–5 阶批发报价与严格对买家隐藏成本/毛利的离线报价单；支持折扣促销及一键还原 CSV 生成，跌破底价或成本时自动拦下。
+- **财务表格修复、自动分类与回款对账（Bookkeeper Workbench）**：支持记账规则自动分类与含税 VAT/GST 精确拆税、月末平台回款与银行流水按币种独立对账，以及 QuickBooks / Stripe / PayPal / Xero / FreshBooks CSV 编码与公式注入防护。
+
+### 本地运行
+
+环境要求：Node.js 24 及自带 npm。
+
+```sh
+npm ci --ignore-scripts --cache .vite/npm-cache
+npm run build
+npm run preview -- --port 4173 --strictPort
+```
+
+启动后在本地浏览器打开 `http://127.0.0.1:4173/shopify-price-update-diff`，即可使用内置合成示例数据体验全部流程；命令行批处理用法见 [CLI 文档](docs/subsystems/cli-automation.md)，各模块详细规则见 [子系统合同](docs/subsystems/README.md)。
 
 ## License
 

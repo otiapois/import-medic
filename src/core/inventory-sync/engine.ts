@@ -104,7 +104,7 @@ export async function buildInventorySync(
 
   const validSupplierCount = suppliers.length >= 1 && suppliers.length <= 3;
   if (!validSupplierCount) issues.push({ code: 'supplier-count', source: 'run', message: 'Provide one to three supplier stock sheets.' });
-  const parsedSuppliers = validSupplierCount ? suppliers.map(readInventorySupplier) : [];
+  const parsedSuppliers = validSupplierCount ? suppliers.map(supplier => readInventorySupplier(supplier)) : [];
   const { offers, conflicts } = readOffers(parsedSuppliers, suppliers, issues);
   const optionDepthByHandle = new Map<string, number>();
   const scoped = targetLocation === null || source.issues.length ? [] : source.records.flatMap(record => {

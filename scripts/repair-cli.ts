@@ -98,6 +98,7 @@ const deltaFields = { skuColumn: 'sku', costColumn: 'cost', inventoryColumn: 'in
 const deltaFlags = deltaSides.flatMap(side => [side, `${side}-sheet`, `${side}-sheet-b64`,
   ...Object.values(deltaFields).flatMap(field => [`${side}-${field}-column`, `${side}-${field}-column-b64`])]);
 const scopeFlags = ['sku-prefix', 'sku', 'handle', 'tag'];
+const transferLocations = ['donor-location', 'recipient-location', 'donor-priority'].flatMap(name => [name, name + '-b64']);
 const modeFlags = {
   repair: ['platform', 'generated-at', ...repairFlags],
   'price-diff': ['platform', 'baseline', ...supplierFlags, 'bom', 'bom-pricing-supplier', 'market', 'market-b64',
@@ -119,13 +120,15 @@ const modeFlags = {
   'reconcile-payouts': ['payouts', 'bank', 'max-lag-days', 'payout-currency', 'bank-currency', 'workspace-profile'],
   'landed-cost': ['invoice', 'invoice-sheet', 'invoice-sheet-b64', 'currency', 'source-currency', 'fx-rate', 'method', 'duty-base',
     'freight-cents', 'insurance-cents', 'handling-cents', 'other-charges-cents', 'workspace-profile'],
+  'stock-transfer': ['baseline', 'rules', 'rules-sheet', 'rules-sheet-b64', ...transferLocations,
+    'safety-reserve', 'target-stock', 'case-pack', 'min-transfer-qty', 'workspace-profile'],
   migrate: ['source-platform', 'target-platform'],
 };
 const booleanFlags = new Set(['help', 'exclude-paypal-memo', 'formula-guard', ...checks.map(check => `confirm-${check}`),
   'confirm-conflict-policy', 'preserve-higher-compare-at', 'cost-check', 'approve-large-drop', 'trim-skus', 'strip-zero-width']);
 const sharedFlags = ['mode', 'help', 'out-dir'];
 const repeatable = new Set([...supplierFlags, ...inventorySupplierFlags, ...periodFlags, ...orderSupplierFlags,
-  ...checks.map(check => `confirm-${check}-supplier`), 'sku', 'sku-b64', 'skip-line']);
+  ...checks.map(check => `confirm-${check}-supplier`), 'sku', 'sku-b64', 'skip-line', ...transferLocations]);
 const allOptions = Object.fromEntries([...new Set([...sharedFlags, ...Object.values(modeFlags).flat()])].map(name =>
   [name, { type: booleanFlags.has(name) ? 'boolean' as const : 'string' as const, ...(name === 'help' ? { short: 'h' } : {}) }]));
 
@@ -143,6 +146,7 @@ const modeUsage = {
   'catalog-hygiene': '--platform <store> --source <csv> [--second <csv> [--second-platform <store>]] [--trim-skus] [--strip-zero-width] [--workspace-profile <json>]',
   'reconcile-payouts': '--payouts <csv> --bank <csv> [--max-lag-days <0..10>] [--payout-currency <ISO>] [--bank-currency <ISO>] [--workspace-profile <json>]',
   'landed-cost': '--invoice <csv|xlsx> --currency <ISO> --method <by-value|by-weight|by-cbm|by-units> --duty-base <FOB|CIF> --freight-cents <integer> --insurance-cents <integer> --handling-cents <integer> [--other-charges-cents <integer>] [--invoice-sheet <name>] [--source-currency <ISO> --fx-rate <rate>] [--workspace-profile <json>]',
+  'stock-transfer': '--baseline <csv> [--rules <csv|xlsx> [--rules-sheet <name>]] [--donor-location <name>] … [--recipient-location <name>] … [--donor-priority <name>] … [--safety-reserve <integer>] [--target-stock <integer>] [--case-pack <integer>] [--min-transfer-qty <integer>] [--workspace-profile <json>]',
   migrate: '--source-platform <store> --target-platform <store> <input.csv>',
 };
 
@@ -530,6 +534,27 @@ async function explicitMain(args: string[]) {
           method: z.enum(allocationMethods).parse(required('method')), dutyBase: z.enum(dutyBases).parse(required('duty-base')),
           freightCents: required('freight-cents'), insuranceCents: required('insurance-cents'), handlingCents: required('handling-cents'),
           otherChargesCents: option('other-charges-cents'), branding: profile?.value.branding } };
+      break;
+    }
+    case 'stock-transfer': {
+      const baseline = source('baseline');
+      const rulesPath = option('rules');
+      const sheetName = named('rules-sheet');
+      if (rulesPath === undefined && sheetName !== undefined) throw new Error('--rules-sheet requires --rules.');
+      const rules = rulesPath === undefined ? undefined : { ...read('rules', rulesPath, /\.(?:csv|xlsx)$/i), sheetName };
+      const profilePath = option('workspace-profile');
+      const profile = profilePath === undefined ? undefined : parseWorkspaceProfile(read('workspace-profile', profilePath, /\.json$/i).bytes);
+      if (profile && !profile.ok) throw new Error(profile.diagnostics.map(({ message }) => message).join('\n'));
+      const locations = (name: string) => {
+        const exact = tokens.flatMap(token => token.kind === 'option' && (token.name === name || token.name === name + '-b64')
+          ? [token.name === name ? token.value! : decodeName(token.value!)] : []);
+        return exact.length ? exact : undefined;
+      };
+      request = { mode, baseline, rules, options: {
+        donorLocations: locations('donor-location'), recipientLocations: locations('recipient-location'), donorPriority: locations('donor-priority'),
+        safetyReserve: option('safety-reserve'), targetStock: option('target-stock'), casePack: option('case-pack'),
+        minTransferQty: option('min-transfer-qty'), branding: profile?.value.branding,
+      } };
       break;
     }
   }

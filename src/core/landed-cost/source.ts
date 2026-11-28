@@ -1,4 +1,4 @@
-import { decodeCsv, parseCsv, type CsvRecord } from '../csv';
+import { decodeCsv, hasMalformedCsvQuotes, parseCsv } from '../csv';
 import { guardSpreadsheetCell } from '../formula-guard';
 import { exactSku, literalNumber } from '../purchase-order/source';
 import { mappingLabel } from '../shopify-price-diff/mapping';
@@ -21,21 +21,6 @@ export function finiteDecimal(text: string): { units: bigint; scale: number } | 
   const [whole, fraction = ''] = text.split('.');
   const significant = fraction.replace(/0+$/, '');
   return { units: BigInt(whole + significant), scale: significant.length };
-}
-
-function misquoted(record: CsvRecord): boolean {
-  if (!record.cells.some(value => value.includes('"'))) return false;
-  // Papa has already split the cells. Check that quotes in their values were escaped in the original record.
-  let cursor = 0;
-  for (const [index, value] of record.cells.entries()) {
-    const quoted = record.raw[cursor] === '"';
-    const written = quoted ? '"' + value.replaceAll('"', '""') + '"' : value;
-    if (!quoted && value.includes('"') || !record.raw.startsWith(written, cursor)) return true;
-    cursor += written.length;
-    if (quoted) while (record.raw[cursor] === ' ' || record.raw[cursor] === '\t') cursor++;
-    if (index < record.cells.length - 1) cursor++;
-  }
-  return false;
 }
 
 export function inspectLandedCostSource({ bytes, name, sheetName }: LandedCostSource): {
@@ -77,7 +62,7 @@ export function inspectLandedCostSource({ bytes, name, sheetName }: LandedCostSo
   const records = parseCsv(decoded.text).records.filter(record => record.raw !== '' || record.parseError);
   const width = records[0]?.cells.length;
   const rows = records.map(record => {
-    const syntax = record.parseError ?? (misquoted(record) ? 'A cell contains a quote outside RFC 4180 quoting.' : undefined);
+    const syntax = record.parseError ?? (hasMalformedCsvQuotes(record) ? 'A cell contains a quote outside RFC 4180 quoting.' : undefined);
     if (syntax) issues.push({ code: 'invalid-csv', message: syntax, line: record.line, value: record.raw });
     if (record.cells.length !== width) {
       issues.push({ code: 'row-width', message: 'Match the number of columns in the invoice header.', line: record.line });

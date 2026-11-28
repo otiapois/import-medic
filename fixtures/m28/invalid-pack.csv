@@ -1,0 +1,3 @@
+SKU,Location,Safety Reserve,Target Stock,Case Pack,Min Transfer Qty
+00123,North,8,10,3,6
+00123,South,,22,0,3

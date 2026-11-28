@@ -15,11 +15,11 @@ Every explicit mode needs `--mode <mode>` and `--out-dir <dir>`. Choose a new or
 
 | Exit | Meaning | Files |
 | --- | --- | --- |
-| `0` | The run completed and passed its local checks. `verify` reports `PASS`. A price diff or inventory sync with no changes can pass without a native pair. | Available mode outputs and `custody-manifest.json` |
+| `0` | The run completed and passed its local checks. `verify` reports `PASS`. A price diff, inventory sync, or stock transfer with no changes can pass without a native pair. | Available mode outputs and `custody-manifest.json` |
 | `2` | The run completed with a hold, unsafe result, or reconciliation exceptions. `verify` reports `FAIL_UNSAFE`. | The manifest and mode-specific review files. Native import files are withheld on a hold. Payout reconciliation also leaves the individually proven pairs for review. |
 | `1` | Usage, filesystem, or execution error. | Read stderr and treat the run as failed. A completed batch receipt is unavailable. |
 
-A completed explicit batch with exit `0` or `2` writes one JSON line to stdout with `mode`, `status`, `exitCode`, and `outputs`, an array of the output filenames including the manifest. Use `npm run --silent repair-cli -- …` to suppress npm's script banner. `verify` uses `PASS` or `FAIL_UNSAFE`. The other modes use `ready` or `blocked`, with `no-changes` for a valid price diff or inventory sync that would leave the relevant quantities or catalog cells unchanged. A help invocation prints usage text.
+A completed explicit batch with exit `0` or `2` writes one JSON line to stdout with `mode`, `status`, `exitCode`, and `outputs`, an array of the output filenames including the manifest. Use `npm run --silent repair-cli -- …` to suppress npm's script banner. `verify` uses `PASS` or `FAIL_UNSAFE`. The other modes use `ready` or `blocked`, with `no-changes` for a valid price diff, inventory sync, or stock transfer that would leave the relevant quantities or catalog cells unchanged. A help invocation prints usage text.
 
 Options ending in `-b64` accept canonical unpadded base64url of UTF-8 text. They can carry values with shell metacharacters. For example, use `node -p "Buffer.from('Q4 Prices').toString('base64url')"` to encode a worksheet name. For a single value, choose one spelling of the option.
 
@@ -312,6 +312,31 @@ npm run --silent repair-cli -- --mode landed-cost --invoice fixtures/m27/contain
 ```
 
 The first run exits `0` with a landed total of `203.16 USD` and zero cents of drift. Compare the `00901` row's `Landed Unit Cost` of `5.4418` and wholesale `Cost` of `5.45`. A ready run writes `shipment-landed-cost.csv`, `landed-cost-sheet.html`, `landed-cost-audit.json`, and `custody-manifest.json`. The second run exits `2` and reports the missing weight at physical line 3. Its output directory contains the audit and custody manifest only. [Shipment inputs, cent allocation, and pricing handoff](landed-cost.md)
+
+## stock-transfer
+
+Give `--baseline <inventory.csv>` with a Shopify **All states** snapshot spanning two to eight locations and a fresh `--out-dir <dir>`. Use exact case-sensitive names for the warehouse options.
+
+| Flag | Use |
+| --- | --- |
+| `--rules <csv\|xlsx>` | Optional per-SKU and location rules. |
+| `--rules-sheet`, `--rules-sheet-b64` | Exact visible worksheet name for an XLSX rules file. |
+| `--donor-location`, `--donor-location-b64` | Repeat for each included donor location. Defaults to all locations. |
+| `--recipient-location`, `--recipient-location-b64` | Repeat for each included recipient location. Defaults to all locations. |
+| `--donor-priority`, `--donor-priority-b64` | Repeat in preferred order, listing every selected donor once. Defaults to largest surplus first, with ties broken by location name. |
+| `--safety-reserve <units>`, `--target-stock <units>` | Default per-row reserve and target. Each defaults to `0`. |
+| `--case-pack <units>`, `--min-transfer-qty <units>` | Default per-row case-pack size and minimum transfer. Each defaults to `1`. |
+| `--workspace-profile <json>` | Apply saved Agency Sign-Off Branding to the printable slip. |
+
+```sh
+npm run --silent repair-cli -- --mode stock-transfer --baseline fixtures/m28/three-warehouses.csv --rules fixtures/m28/transfer-rules.csv --out-dir ./batches/transfer-demo
+npm run --silent repair-cli -- --mode stock-transfer --baseline fixtures/m28/duplicate-location.csv --out-dir ./batches/transfer-duplicate
+npm run --silent repair-cli -- --mode stock-transfer --baseline fixtures/m28/three-warehouses.csv --rules fixtures/m28/invalid-pack.csv --out-dir ./batches/transfer-pack-hold
+```
+
+The first command moves 12 units of SKU `00123` from North to South and six from Central to South. South remains one unit short. SKU `00007` moves 11 units from North to Central. Check that the network on-hand totals stay at 57 for `00123` and 60 for `00007`. The second and third commands hold for duplicate SKU and location rows and a nonpositive case pack, respectively.
+
+On `0` with moves, the CLI writes `warehouse-transfer-manifest.csv`, `transfer-inventory-update.csv`, `transfer-inventory-rollback.csv`, `warehouse-transfer-slip.html`, `stock-transfer-audit.json`, and `custody-manifest.json`. On `0` with `no-changes`, both native CSVs are absent and the pick list contains only its header. An unmet deficit can occur in either successful result. On `2`, the audit and custody manifest are the only files. Compare any review lines, the per-SKU `conservation` values, and the emitted file hashes against your snapshot and output bytes. [Input fields, lane rules, and local replay](stock-transfer.md)
 
 ## Legacy single-file repair
 

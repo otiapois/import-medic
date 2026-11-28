@@ -6,8 +6,12 @@ import type { InventoryIssue, InventorySyncResult, InventorySyncRow } from './ty
 const nativeFileLimit = 15_000_000;
 const utf8 = new TextEncoder();
 
+type InventoryChange = Pick<InventorySyncRow, 'baselineLine' | 'sku' | 'currentRaw' | 'status'> & {
+  proposedQty: number | bigint | null;
+};
+
 export function makeInventoryPair(
-  baseline: ReturnType<typeof readInventoryBaseline>, target: string, rows: readonly InventorySyncRow[], issues: InventoryIssue[],
+  baseline: ReturnType<typeof readInventoryBaseline>, target: string | ReadonlySet<string>, rows: readonly InventoryChange[], issues: InventoryIssue[],
 ): Pick<InventorySyncResult, 'updateCsv' | 'rollbackCsv' | 'verification'> {
   const verification = { checked: false, restoredRows: 0, otherLocationRowsUntouched: 0 };
   const held = { updateCsv: null, rollbackCsv: null, verification };
@@ -40,10 +44,11 @@ export function makeInventoryPair(
   }
 
   const identityColumns = new Map(baseline.identity.map(({ canonical }, position) => [canonical, position]));
+  const inScope = (location: string) => typeof target === 'string' ? location === target : target.has(location);
   const byKey = new Map<string, { record: CsvRecord; currentRaw: string }>();
   for (const record of baseline.records) {
     const { key, currentRaw, location } = inventoryIdentity(record, baseline.columns);
-    if (location === target) byKey.set(key, { record, currentRaw });
+    if (inScope(location)) byKey.set(key, { record, currentRaw });
     else verification.otherLocationRowsUntouched++;
   }
   const replay = (bytes: Uint8Array, expected: string[][]) => {
@@ -59,7 +64,7 @@ export function makeInventoryPair(
       const { key, location } = inventoryIdentity(record, identityColumns);
       const state = byKey.get(key);
       const current = record.cells[headers.length - 2];
-      if (location !== target || !state || seen.has(key) || state.currentRaw !== current) return false;
+      if (!inScope(location) || !state || seen.has(key) || state.currentRaw !== current) return false;
       seen.add(key);
       state.currentRaw = record.cells[headers.length - 1];
       return true;

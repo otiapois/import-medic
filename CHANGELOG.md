@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.8.0 (M28)
+
+- Open **Inventory Sync > Stock Transfer** in Price Update Studio to plan moves across two to eight Shopify locations. Use an **All states** export and optional per-SKU and location rules for safety reserve, target, case-pack size, and minimum transfer. Review the proposed lanes and remaining deficits before moving stock.
+- Download the pick list, printable branded offline slip, and the guarded Shopify on-hand update and matched rollback. The audit records SHA-256 fingerprints and exact per-SKU conservation across the uploaded snapshot. Local rollback replay checks restoration of the original on-hand cell text. Shopify can accept or reject rows individually at import.
+- Run `repair-cli --mode stock-transfer` to build the same plan locally. A held run returns exit `2` and keeps the audit and custody manifest with source diagnostics.
+
 ## v2.7.0 (M27)
 
 - Open **Inventory Sync > Landed Cost Calculator** in Price Update Studio to allocate freight, insurance, and other shipment charges from a local CSV or XLSX invoice. Choose value, weight, CBM, or units and enter the shipment's rates and duty estimate basis.

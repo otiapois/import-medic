@@ -2,6 +2,8 @@
 
 **Inventory Sync > Inventory Update** compares a Shopify inventory snapshot with supplier stock for one Shopify location. The browser opens it in Price Update Studio at `/shopify-price-update-diff`. The local CLI uses `--mode inventory-sync` and the same comparison engine. The **Reorder PO Pack** workflow in the same tab prepares supplier purchase orders from inventory and cost catalogs. [Inventory comparison engine](../../src/core/inventory-sync/engine.ts) · [CLI options and outputs](cli-automation.md#inventory-sync) · [Reorder PO Pack contract](purchase-order.md)
 
+Choose **Stock Transfer** in the same tab to redistribute Available stock across two to eight locations. The planner uses its own target and reserve rules and prepares matched on-hand changes at both ends of each lane. [Stock Transfer contract](stock-transfer.md)
+
 ## Source and scope
 
 - Use Shopify's **All states** inventory CSV with `Handle`, `SKU`, `Location`, `Option 1 Value` or `Option1 Value`, and `On hand (current)`. The baseline quantity comes from `On hand (current)`. A prefilled `On hand (new)` is a pending instruction and `Available` is a different inventory state. Export **All states** again if the source uses the **Available** layout with locations as column headers. [Shopify inventory CSV formats](https://help.shopify.com/en/manual/inventory-and-locations/setup/inventory-csv)

@@ -36,6 +36,8 @@ const reconciliationSpawnTimeout = 40_000;
 const reconciliationTestTimeout = 120_000;
 const landedCostSpawnTimeout = 40_000;
 const landedCostTestTimeout = 120_000;
+const transferSpawnTimeout = 40_000;
+const transferTestTimeout = 180_000;
 let scratch: string;
 
 beforeAll(() => {
@@ -58,6 +60,54 @@ function cli(args: string[], cwd = root, timeout = 15_000) {
   if (run.error) throw run.error;
   return { ...run, stdout: run.stdout.toString('utf8'), stderr: run.stderr.toString('utf8') };
 }
+
+it('runs the stock-transfer CLI, fingerprints the real files and withholds both native files on a hold', () => {
+  const baseline = fixture('m28/three-warehouses.csv');
+  const rules = fixture('m28/transfer-rules.csv');
+  const audit = 'stock-transfer-audit.json';
+  const pickList = 'warehouse-transfer-manifest.csv';
+  const report = 'warehouse-transfer-slip.html';
+  const update = 'transfer-inventory-update.csv';
+  const rollback = 'transfer-inventory-rollback.csv';
+  const ready = resolve(scratch, 'transfer-run');
+  verifyReceipt('stock-transfer', 0, 'ready', ready,
+    ['--baseline', baseline, '--rules', rules, '--donor-location-b64', b64('North'), '--donor-location', 'Central',
+      '--donor-priority', 'North', '--donor-priority', 'Central', '--recipient-location', 'South', '--recipient-location', 'Central'],
+    { baseline, rules }, [audit, pickList, update, rollback, report], undefined, transferSpawnTimeout);
+  const review = JSON.parse(readFileSync(resolve(ready, audit), 'utf8'));
+  expect(review.transfers.map((row: { sku: string; quantity: string }) => [row.sku, row.quantity]))
+    .toEqual([['00007', '11'], ['00123', '12'], ['00123', '6']]);
+  expect(review.conservation).toEqual([
+    { sku: '00007', before: '60', after: '60', drift: '0' },
+    { sku: '00123', before: '57', after: '57', drift: '0' },
+    { sku: '00420', before: '5', after: '5', drift: '0' },
+  ]);
+  expect(review.custody.outputs).toEqual([pickList, update, rollback, report].map(filename => {
+    const bytes = readFileSync(resolve(ready, filename));
+    return { filename, byteLength: bytes.length, sha256: digest(bytes) };
+  }));
+
+  const noChanges = resolve(scratch, 'transfer-no-changes');
+  verifyReceipt('stock-transfer', 0, 'no-changes', noChanges, ['--baseline', baseline],
+    { baseline }, [audit, pickList, report], undefined, transferSpawnTimeout);
+  expect(parseCsv(readFileSync(resolve(noChanges, pickList), 'utf8')).records).toHaveLength(1);
+
+  const duplicate = fixture('m28/duplicate-location.csv');
+  const duplicateHold = resolve(scratch, 'transfer-duplicate-hold');
+  verifyReceipt('stock-transfer', 2, 'blocked', duplicateHold, ['--baseline', duplicate],
+    { baseline: duplicate }, [audit], undefined, transferSpawnTimeout);
+  expect(JSON.parse(readFileSync(resolve(duplicateHold, audit), 'utf8')).issues[0]).toMatchObject({
+    code: 'duplicate-baseline-sku-location', line: 2, lines: [2, 5],
+  });
+
+  const invalid = fixture('m28/invalid-pack.csv');
+  const packHold = resolve(scratch, 'transfer-pack-hold');
+  verifyReceipt('stock-transfer', 2, 'blocked', packHold, ['--baseline', baseline, '--rules', invalid],
+    { baseline, rules: invalid }, [audit], undefined, transferSpawnTimeout);
+  expect(JSON.parse(readFileSync(resolve(packHold, audit), 'utf8'))).toMatchObject({
+    issues: [{ code: 'invalid-case-pack', line: 3 }], custody: { outputs: [] },
+  });
+}, transferTestTimeout);
 
 function verifyReceipt(mode: string, code: 0 | 2, status: string, directory: string,
   args: string[], inputs: Record<string, string>, outputFiles: string[], cwd?: string, timeout = mode === 'cost-creep' ? costCreepSpawnTimeout : undefined) {

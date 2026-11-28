@@ -30,6 +30,21 @@ export function decodeCsv(bytes: Uint8Array, { retainNulls = false } = {}): { te
 
 export type CsvDelimiter = ',' | '\t';
 
+export function hasMalformedCsvQuotes(record: CsvRecord): boolean {
+  if (!record.cells.some(value => value.includes('"'))) return false;
+  // Papa has already split the cells. Confirm that quotes in their values were escaped in the source.
+  let cursor = 0;
+  for (const [index, value] of record.cells.entries()) {
+    const quoted = record.raw[cursor] === '"';
+    const written = quoted ? '"' + value.replaceAll('"', '""') + '"' : value;
+    if (!quoted && value.includes('"') || !record.raw.startsWith(written, cursor)) return true;
+    cursor += written.length;
+    if (quoted) while (record.raw[cursor] === ' ' || record.raw[cursor] === '\t') cursor++;
+    if (index < record.cells.length - 1) cursor++;
+  }
+  return false;
+}
+
 export function parseCsv(text: string, delimiter: CsvDelimiter = ','): { records: CsvRecord[]; lineEnding: DetectedLineEnding } {
   const endings = [...text.matchAll(/\r\n|\n|\r/g)];
   const kinds = new Set<string>();

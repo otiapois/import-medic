@@ -17,6 +17,7 @@ import { parseBaseline, parseSupplier, suggestColumns, type ColumnSelection, typ
 import { applySupplierRecipe, parseSupplierRecipe } from '../shopify-price-diff/recipe';
 import { createSignoffHtml } from '../shopify-price-diff/signoff-html';
 import { issue, type BatchDiffOptions, type StorePlatform } from '../shopify-price-diff/types';
+import { buildStockTransfer, stockTransferFilenames, type StockTransferOptions, type StockTransferRulesSource } from '../stock-transfer/engine';
 import { buildSupplierDelta, inspectSupplierDeltaSource } from '../supplier-delta/engine';
 import type { SupplierDeltaMapping, SupplierDeltaSide } from '../supplier-delta/types';
 import { inspectImport, type ImportPlatform } from '../verify-import/inspector';
@@ -26,7 +27,7 @@ import { runPriceComparison } from '../whatif/simulator';
 import type { SignoffBrand } from '../branding/signoff-brand';
 import { buildWholesalePriceList, type WholesaleOptions } from '../wholesale-pricelist/engine';
 
-export const cliModes = ['repair', 'price-diff', 'verify', 'promo', 'supplier-delta', 'migrate', 'inventory-sync', 'cost-creep', 'purchase-order', 'categorize', 'wholesale-sheet', 'catalog-hygiene', 'reconcile-payouts', 'landed-cost'] as const;
+export const cliModes = ['repair', 'price-diff', 'verify', 'promo', 'supplier-delta', 'migrate', 'inventory-sync', 'cost-creep', 'purchase-order', 'categorize', 'wholesale-sheet', 'catalog-hygiene', 'reconcile-payouts', 'landed-cost', 'stock-transfer'] as const;
 export const storePlatforms = ['shopify', 'woocommerce', 'bigcommerce'] as const satisfies readonly StorePlatform[];
 export const importPlatforms = [...storePlatforms, 'amazon'] as const satisfies readonly ImportPlatform[];
 export type CliMode = typeof cliModes[number];
@@ -73,6 +74,7 @@ export type CliRequest =
   | { mode: 'catalog-hygiene'; sources: readonly CatalogHygieneSource[]; options?: CatalogHygieneOptions }
   | ({ mode: 'reconcile-payouts' } & ReconciliationInput)
   | { mode: 'landed-cost'; source: LandedCostSource; options: LandedCostOptions }
+  | { mode: 'stock-transfer'; baseline: CliFile; rules?: StockTransferRulesSource; options?: StockTransferOptions }
   | ({ mode: 'categorize' } & CategorizationInput)
   | { mode: 'migrate'; source: CliFile; sourcePlatform: StorePlatform; targetPlatform: StorePlatform };
 
@@ -290,6 +292,17 @@ export async function dispatchCli(request: CliRequest): Promise<CliResult> {
       return shipment.status === 'blocked' ? result('blocked', audit) : result('ready',
         artifact('landed-cost-csv', landedCostFilenames.csv, shipment.files.csv), audit,
         artifact('landed-cost-html', landedCostFilenames.html, shipment.files.html));
+    }
+    case 'stock-transfer': {
+      const { status, auditJson, pickListCsv, updateCsv, rollbackCsv, slipHtml } =
+        await buildStockTransfer(request.baseline, request.rules, request.options);
+      return result(status, artifact('audit-json', stockTransferFilenames.audit, auditJson),
+        ...(pickListCsv ? [artifact('pick-list-csv', stockTransferFilenames.pickList, pickListCsv)] : []),
+        ...(updateCsv && rollbackCsv ? [
+          artifact('inventory-update-csv', stockTransferFilenames.update, updateCsv),
+          artifact('inventory-rollback-csv', stockTransferFilenames.rollback, rollbackCsv),
+        ] : []),
+        ...(slipHtml ? [artifact('transfer-slip-html', stockTransferFilenames.html, slipHtml)] : []));
     }
     case 'supplier-delta': return supplierDelta(request.previous, request.next);
     case 'cost-creep': {

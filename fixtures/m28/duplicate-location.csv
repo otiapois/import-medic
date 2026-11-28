@@ -1,0 +1,5 @@
+Handle,Title,SKU,Option1 Value,Location,Available,On hand (current)
+paper-lantern,"Paper
+Lantern",00123,Default Title,North,24,0031
+paper-lantern,Paper Lantern,00123,Default Title,South,3,0007
+other-lantern,Other Lantern,00123,Default Title,North,24,0031

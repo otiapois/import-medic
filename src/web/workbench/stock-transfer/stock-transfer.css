@@ -1,0 +1,58 @@
+.stock-transfer, .stock-transfer-review, .stock-transfer-results {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px;
+}
+.stock-transfer :is(.price-heading, .price-file, .export-buttons) .button { max-width: 100%; white-space: normal; }
+.stock-transfer-files, .stock-transfer-role-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start;
+}
+.stock-transfer-files .drop-zone { min-height: 83px; gap: 6px; padding-block: 9px; }
+.stock-transfer-files .price-file-selection:has(.price-sheet) { grid-template-columns: minmax(0, 1fr); }
+.stock-transfer-files .field-help { margin-top: 8px; }
+.stock-transfer-settings, .stock-transfer-role-grid fieldset {
+  min-width: 0; margin: 0; padding: 8px 12px 12px; border: 1px solid var(--line); border-radius: 9px;
+}
+.stock-transfer-settings legend { padding-inline: 4px; font-size: .9rem; font-weight: 700; }
+.stock-transfer-settings > .field-help { margin: 0 0 8px; }
+.stock-transfer-role-grid .checkbox-label { display: flex; gap: 10px; overflow-wrap: anywhere; font-size: .875rem; }
+.stock-transfer-donor-order { display: grid; grid-template-columns: minmax(0, 240px) minmax(0, 1fr); gap: 12px; align-items: start; }
+.stock-transfer-donor-order ol { margin: 8px 0 0; padding-inline-start: 1.55rem; list-style: decimal; }
+.stock-transfer-donor-order li + li { margin-top: 6px; }
+.stock-transfer-donor-order li div { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 9px; }
+.stock-transfer-donor-order li span { overflow-wrap: anywhere; }
+.stock-transfer-donor-order [aria-disabled='true'] { cursor: default; }
+.stock-transfer-settings .price-fields input {
+  width: 100%; min-width: 0; min-height: 38px; padding: 6px 9px; border: 1px solid var(--control-line);
+  border-radius: 7px; background: var(--surface); color: var(--ink); font-variant-numeric: tabular-nums;
+}
+.stock-transfer > .signoff-branding { margin: 0; }
+.stock-transfer-review { gap: 8px; }
+.stock-transfer-review > .field-help { margin-top: 0; }
+.stock-transfer-review [data-ready='true'] { color: var(--teal-strong); }
+.stock-transfer-review [data-held='true'] { color: var(--amber); }
+.stock-transfer-totals {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; margin: 0;
+  border: 1px solid var(--line); border-radius: 9px; background: var(--line); overflow: hidden;
+}
+.stock-transfer-totals div { min-width: 0; padding: 8px 12px; background: var(--surface); overflow-wrap: anywhere; }
+.stock-transfer-totals dt { color: var(--muted); font-size: .82rem; font-weight: 650; }
+.stock-transfer-totals dd { margin: 3px 0 0; font-size: 1.18rem; font-weight: 720; font-variant-numeric: tabular-nums; }
+.stock-transfer-issues { min-width: 0; overflow-wrap: anywhere; }
+.stock-transfer-issues code { white-space: pre-wrap; }
+.stock-transfer-deficits { min-width: 0; padding: 9px 12px; border: 1px solid var(--line); border-radius: 9px; }
+.stock-transfer-deficits p { margin-top: 3px; font-size: .875rem; }
+.stock-transfer-deficits[data-unmet='true'] { background: var(--amber-soft); border-color: var(--amber); color: var(--amber); }
+.stock-transfer-deficit-table { margin-top: 8px; border: 1px solid var(--control-line); border-radius: 7px; background: var(--surface); color: var(--ink); }
+.stock-transfer-lanes { min-width: 0; }
+.stock-transfer-lanes .preview-card { margin-top: 8px; }
+.stock-transfer-lanes h5 { margin: 0; padding: 7px 10px; border-bottom: 1px solid var(--line); font-size: .875rem; overflow-wrap: anywhere; }
+.stock-transfer-lane-table table { min-width: max(100%, 680px); }
+.stock-transfer-deficit-table table { min-width: max(100%, 484px); }
+.stock-transfer :is(.stock-transfer-lane-table, .stock-transfer-deficit-table) :is(th, td) { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.stock-transfer-lane-table small { display: block; color: var(--muted); font-size: .72rem; }
+
+@media (max-width: 620px) {
+  .stock-transfer-files, .stock-transfer-donor-order { grid-template-columns: minmax(0, 1fr); }
+  .stock-transfer-settings .price-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stock-transfer-settings { padding-inline: 9px; }
+  .stock-transfer-totals div { padding-inline: 7px; }
+}

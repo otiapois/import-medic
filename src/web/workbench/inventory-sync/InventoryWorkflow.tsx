@@ -3,14 +3,16 @@ import InventorySyncPanel from './InventorySyncPanel';
 
 const PurchaseOrderPanel = lazy(() => import('../purchase-order/PurchaseOrderPanel'));
 const LandedCostPanel = lazy(() => import('../landed-cost/LandedCostPanel'));
+const StockTransferPanel = lazy(() => import('../stock-transfer/StockTransferPanel'));
 
-type InventoryView = 'update' | 'po' | 'landed-cost';
+type InventoryView = 'update' | 'po' | 'landed-cost' | 'stock-transfer';
 
 export default function InventoryWorkflow({ active, characterKeys }: { active: boolean; characterKeys: boolean }) {
   const id = useId();
   const [view, setView] = useState<InventoryView>('update');
   const [plannerVisited, setPlannerVisited] = useState(false);
   const [landedCostVisited, setLandedCostVisited] = useState(false);
+  const [stockTransferVisited, setStockTransferVisited] = useState(false);
 
   return (
     <>
@@ -21,6 +23,8 @@ export default function InventoryWorkflow({ active, characterKeys }: { active: b
           aria-controls={`${id}-po`} onClick={() => { setPlannerVisited(true); setView('po'); }}>Reorder PO Pack</button>
         <button type="button" className="button button-secondary button-small" aria-pressed={view === 'landed-cost'}
           aria-controls={`${id}-landed-cost`} onClick={() => { setLandedCostVisited(true); setView('landed-cost'); }}>Landed Cost Calculator</button>
+        <button type="button" className="button button-secondary button-small" aria-pressed={view === 'stock-transfer'}
+          aria-controls={`${id}-stock-transfer`} onClick={() => { setStockTransferVisited(true); setView('stock-transfer'); }}>Stock Transfer</button>
       </div>
       <div id={`${id}-update`} hidden={view !== 'update'}>
         <InventorySyncPanel characterKeys={characterKeys} />
@@ -36,6 +40,13 @@ export default function InventoryWorkflow({ active, characterKeys }: { active: b
         {landedCostVisited ? (
           <Suspense fallback={<p className="price-section" role="status">Opening Landed Cost Calculator…</p>}>
             <LandedCostPanel active={active && view === 'landed-cost'} />
+          </Suspense>
+        ) : null}
+      </div>
+      <div id={`${id}-stock-transfer`} hidden={view !== 'stock-transfer'}>
+        {stockTransferVisited ? (
+          <Suspense fallback={<p className="price-section" role="status">Opening Stock Transfer…</p>}>
+            <StockTransferPanel active={active && view === 'stock-transfer'} />
           </Suspense>
         ) : null}
       </div>
