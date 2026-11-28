@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.9.0 (M29)
+
+- Open **RMA Returns Reconciler** in the Accounting Workbench to compare original orders and warehouse inspections with an optional refund payout CSV. Review gross refunds, restocking fees, and net refunds by currency. The reconciler checks cumulative gross refunds against the original order payment in exact cents.
+- Review resellable stock increments and a separate damaged and quarantined ledger. A passing run offers three review CSVs, a SHA-256 audit, and branded offline RMA sign-off. A hold keeps the audit and withholds the CSVs and HTML.
+- Run the same checks with `repair-cli --mode rma-reconcile`. A held batch returns exit `2` and keeps the audit and custody manifest.
+
 ## v2.8.0 (M28)
 
 - Open **Inventory Sync > Stock Transfer** in Price Update Studio to plan moves across two to eight Shopify locations. Use an **All states** export and optional per-SKU and location rules for safety reserve, target, case-pack size, and minimum transfer. Review the proposed lanes and remaining deficits before moving stock.

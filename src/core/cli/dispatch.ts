@@ -13,6 +13,7 @@ import { buildPromoCampaign, type PromoCampaignOptions } from '../promo-campaign
 import { buildPurchaseOrder, type PurchaseOrderOptions, type PurchaseOrderSupplier } from '../purchase-order/engine';
 import { reconcilePayouts, type ReconciliationInput } from '../reconciliation/payout-matcher';
 import { createBookkeeperSignoffHtml } from '../repair/bookkeeper-signoff';
+import { reconcileRma, rmaFilenames, type RmaInput } from '../rma-reconcile/engine';
 import { parseBaseline, parseSupplier, suggestColumns, type ColumnSelection, type RowResolution, type SupplierDiffInput } from '../shopify-price-diff';
 import { applySupplierRecipe, parseSupplierRecipe } from '../shopify-price-diff/recipe';
 import { createSignoffHtml } from '../shopify-price-diff/signoff-html';
@@ -27,7 +28,7 @@ import { runPriceComparison } from '../whatif/simulator';
 import type { SignoffBrand } from '../branding/signoff-brand';
 import { buildWholesalePriceList, type WholesaleOptions } from '../wholesale-pricelist/engine';
 
-export const cliModes = ['repair', 'price-diff', 'verify', 'promo', 'supplier-delta', 'migrate', 'inventory-sync', 'cost-creep', 'purchase-order', 'categorize', 'wholesale-sheet', 'catalog-hygiene', 'reconcile-payouts', 'landed-cost', 'stock-transfer'] as const;
+export const cliModes = ['repair', 'price-diff', 'verify', 'promo', 'supplier-delta', 'migrate', 'inventory-sync', 'cost-creep', 'purchase-order', 'categorize', 'wholesale-sheet', 'catalog-hygiene', 'reconcile-payouts', 'landed-cost', 'stock-transfer', 'rma-reconcile'] as const;
 export const storePlatforms = ['shopify', 'woocommerce', 'bigcommerce'] as const satisfies readonly StorePlatform[];
 export const importPlatforms = [...storePlatforms, 'amazon'] as const satisfies readonly ImportPlatform[];
 export type CliMode = typeof cliModes[number];
@@ -75,6 +76,7 @@ export type CliRequest =
   | ({ mode: 'reconcile-payouts' } & ReconciliationInput)
   | { mode: 'landed-cost'; source: LandedCostSource; options: LandedCostOptions }
   | { mode: 'stock-transfer'; baseline: CliFile; rules?: StockTransferRulesSource; options?: StockTransferOptions }
+  | ({ mode: 'rma-reconcile' } & RmaInput)
   | ({ mode: 'categorize' } & CategorizationInput)
   | { mode: 'migrate'; source: CliFile; sourcePlatform: StorePlatform; targetPlatform: StorePlatform };
 
@@ -303,6 +305,15 @@ export async function dispatchCli(request: CliRequest): Promise<CliResult> {
           artifact('inventory-rollback-csv', stockTransferFilenames.rollback, rollbackCsv),
         ] : []),
         ...(slipHtml ? [artifact('transfer-slip-html', stockTransferFilenames.html, slipHtml)] : []));
+    }
+    case 'rma-reconcile': {
+      const { status, files } = await reconcileRma(request);
+      const audit = artifact('audit-json', rmaFilenames.audit, files.audit);
+      return status === 'blocked' ? result(status, audit) : result(status,
+        artifact('refund-ledger-csv', rmaFilenames.refundLedger, files.refundLedger),
+        artifact('restock-delta-csv', rmaFilenames.restockDelta, files.restockDelta),
+        artifact('writeoff-ledger-csv', rmaFilenames.writeoffLedger, files.writeoffLedger),
+        artifact('sign-off-html', rmaFilenames.html, files.html), audit);
     }
     case 'supplier-delta': return supplierDelta(request.previous, request.next);
     case 'cost-creep': {

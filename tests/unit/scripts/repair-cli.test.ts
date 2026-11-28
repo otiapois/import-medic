@@ -109,6 +109,53 @@ it('runs the stock-transfer CLI, fingerprints the real files and withholds both 
   });
 }, transferTestTimeout);
 
+it('runs M29 RMA CLI on real inputs and holds every CSV and HTML for a one-cent over-refund', () => {
+  const orders = fixture('m29/orders.csv');
+  const inspection = fixture('m29/inspection.csv');
+  const refunds = fixture('m29/refunds.csv');
+  const profile = content('rma-brand.json', serializeWorkspaceProfile({ version: 1, storeName: 'Returns',
+    platform: 'shopify', storeCurrency: 'USD', branding: { agencyName: 'Returns team', preparedFor: 'Finance & Ops',
+      contactNote: 'https://example.invalid/returns', accentKey: 'navy' } }));
+  const files = ['rma-refund-ledger.csv', 'rma-restock-delta.csv', 'rma-writeoff-ledger.csv',
+    'rma-audit.json', 'rma-reconciliation-sign-off.html'];
+  const ready = resolve(scratch, 'rma-ready');
+  const sourceFlags = ['--orders', orders, '--inspection', inspection];
+  const sources = { orders, inspection };
+  verifyReceipt('rma-reconcile', 0, 'ready', ready, [...sourceFlags, '--refunds', refunds, '--workspace-profile', profile],
+    { ...sources, refunds, 'workspace-profile': profile }, files, undefined, 40_000);
+  const readCsv = (filename: string) => parseCsv(readFileSync(resolve(ready, filename), 'utf8')).records.map(row => row.cells);
+  expect(readCsv(files[1]).slice(1)).toEqual([
+    ['RMA-100A', 'O-100', '00123', '2', '2', '2'],
+    ['RMA-200', 'O-200', '00456', '1', '4', '5'],
+  ]);
+  expect(readCsv(files[2]).slice(1).map(row => [row[0], row[3], row[4]])).toEqual([
+    ['RMA-100B', '1', 'damaged'], ['RMA-100C', '1', 'quarantined'], ['RMA-300', '2', 'damaged'],
+  ]);
+  const report = readFileSync(resolve(ready, files[4]), 'utf8');
+  expect(report).toContain('Returns team');
+  expect(report).toContain('Finance &amp; Ops');
+  expect(report).not.toMatch(/https?:\/\/|<script\b/i);
+  const audit = JSON.parse(readFileSync(resolve(ready, files[3]), 'utf8'));
+  expect(Object.values(audit.custody.outputs)).toEqual([files[0], files[1], files[2], files[4]].map(filename => {
+    const data = readFileSync(resolve(ready, filename));
+    return { filename, byteLength: data.length, sha256: digest(data) };
+  }));
+
+  const unsafe = fixture('m29/over-refund.csv');
+  const held = resolve(scratch, 'rma-held');
+  verifyReceipt('rma-reconcile', 2, 'blocked', held, [...sourceFlags, '--refunds', unsafe], { ...sources, refunds: unsafe },
+    ['rma-audit.json'], undefined, 40_000);
+  expect(JSON.parse(readFileSync(resolve(held, files[3]), 'utf8'))).toMatchObject({
+    issues: [{ code: 'over-refund', line: 4, ordersLines: [2, 3], refundLines: [2, 3, 4], deltaCents: '1' }],
+    custody: { outputs: {} },
+  });
+
+  const omitted = resolve(scratch, 'rma-omitted-payouts');
+  verifyReceipt('rma-reconcile', 0, 'ready', omitted, sourceFlags, sources, files, undefined, 40_000);
+  expect(parseCsv(readFileSync(resolve(omitted, files[0]), 'utf8')).records).toHaveLength(1);
+  expect(JSON.parse(readFileSync(resolve(omitted, files[3]), 'utf8')).summary.refundSource).toBe('omitted');
+}, 120_000);
+
 function verifyReceipt(mode: string, code: 0 | 2, status: string, directory: string,
   args: string[], inputs: Record<string, string>, outputFiles: string[], cwd?: string, timeout = mode === 'cost-creep' ? costCreepSpawnTimeout : undefined) {
   const run = cli(['--mode', mode, ...args, '--out-dir', directory], cwd, timeout);

@@ -1,0 +1,6 @@
+RMA ID,Order ID,SKU,Returned Qty,Grade
+RMA-100A,O-100,00123,2,resellable
+RMA-100B,O-100,00123,1,damaged
+RMA-100C,O-100,00007,1,quarantined
+RMA-200,O-200,00456,1,resellable
+RMA-300,O-300,00088,2,damaged

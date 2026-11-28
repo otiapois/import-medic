@@ -13,7 +13,7 @@ it('exports only public HEAD blobs and leaves an existing export intact', () => 
     const repo = join(scratch, 'source');
     mkdirSync(repo);
     const publicPaths = [
-      '.github/workflows/ci.yml', '.gitignore', 'CHANGELOG.md', 'LICENSE', 'README.md', 'THIRD_PARTY_NOTICES.md',
+      '.github/workflows/ci.yml', '.gitignore', 'CHANGELOG.md', 'LICENSE', 'README.md', 'README.ar.md', 'README.zh-CN.md', 'THIRD_PARTY_NOTICES.md',
       'docs/error-catalog.json', 'docs/subsystems/README.md', 'index.html', 'package.json', 'package-lock.json',
       'playwright.config.ts', 'public/_headers', 'scripts/prerender.mjs', 'scripts/repair-cli.ts',
       'src/index.ts', 'tests/unit/example.test.ts', 'tsconfig.json', 'vite.config.ts', 'vitest.config.ts',

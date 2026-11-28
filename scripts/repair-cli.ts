@@ -122,6 +122,7 @@ const modeFlags = {
     'freight-cents', 'insurance-cents', 'handling-cents', 'other-charges-cents', 'workspace-profile'],
   'stock-transfer': ['baseline', 'rules', 'rules-sheet', 'rules-sheet-b64', ...transferLocations,
     'safety-reserve', 'target-stock', 'case-pack', 'min-transfer-qty', 'workspace-profile'],
+  'rma-reconcile': ['orders', 'inspection', 'refunds', 'workspace-profile'],
   migrate: ['source-platform', 'target-platform'],
 };
 const booleanFlags = new Set(['help', 'exclude-paypal-memo', 'formula-guard', ...checks.map(check => `confirm-${check}`),
@@ -147,6 +148,7 @@ const modeUsage = {
   'reconcile-payouts': '--payouts <csv> --bank <csv> [--max-lag-days <0..10>] [--payout-currency <ISO>] [--bank-currency <ISO>] [--workspace-profile <json>]',
   'landed-cost': '--invoice <csv|xlsx> --currency <ISO> --method <by-value|by-weight|by-cbm|by-units> --duty-base <FOB|CIF> --freight-cents <integer> --insurance-cents <integer> --handling-cents <integer> [--other-charges-cents <integer>] [--invoice-sheet <name>] [--source-currency <ISO> --fx-rate <rate>] [--workspace-profile <json>]',
   'stock-transfer': '--baseline <csv> [--rules <csv|xlsx> [--rules-sheet <name>]] [--donor-location <name>] … [--recipient-location <name>] … [--donor-priority <name>] … [--safety-reserve <integer>] [--target-stock <integer>] [--case-pack <integer>] [--min-transfer-qty <integer>] [--workspace-profile <json>]',
+  'rma-reconcile': '--orders <csv> --inspection <csv> [--refunds <csv>] [--workspace-profile <json>]',
   migrate: '--source-platform <store> --target-platform <store> <input.csv>',
 };
 
@@ -555,6 +557,16 @@ async function explicitMain(args: string[]) {
         safetyReserve: option('safety-reserve'), targetStock: option('target-stock'), casePack: option('case-pack'),
         minTransferQty: option('min-transfer-qty'), branding: profile?.value.branding,
       } };
+      break;
+    }
+    case 'rma-reconcile': {
+      const orders = source('orders');
+      const inspection = source('inspection');
+      const refunds = optional('refunds');
+      const profilePath = option('workspace-profile');
+      const profile = profilePath === undefined ? undefined : parseWorkspaceProfile(read('workspace-profile', profilePath, /\.json$/i).bytes);
+      if (profile && !profile.ok) throw new Error(profile.diagnostics.map(({ message }) => message).join('\n'));
+      request = { mode, orders, inspection, refunds, branding: profile?.value.branding };
       break;
     }
   }

@@ -338,6 +338,24 @@ The first command moves 12 units of SKU `00123` from North to South and six from
 
 On `0` with moves, the CLI writes `warehouse-transfer-manifest.csv`, `transfer-inventory-update.csv`, `transfer-inventory-rollback.csv`, `warehouse-transfer-slip.html`, `stock-transfer-audit.json`, and `custody-manifest.json`. On `0` with `no-changes`, both native CSVs are absent and the pick list contains only its header. An unmet deficit can occur in either successful result. On `2`, the audit and custody manifest are the only files. Compare any review lines, the per-SKU `conservation` values, and the emitted file hashes against your snapshot and output bytes. [Input fields, lane rules, and local replay](stock-transfer.md)
 
+## rma-reconcile
+
+Give `--orders <csv>` with the original payments and quantities, `--inspection <csv>` with the warehouse grades, and a fresh `--out-dir <dir>`.
+
+| Flag | Use |
+| --- | --- |
+| `--refunds <csv>` | Optional recorded refund payouts, including gross amount, restocking fee, and currency. The audit records whether refund evidence was supplied. |
+| `--workspace-profile <json>` | Apply saved Agency Sign-Off Branding to the offline RMA sign-off. |
+
+```sh
+npm run --silent repair-cli -- --mode rma-reconcile --orders fixtures/m29/orders.csv --inspection fixtures/m29/inspection.csv --refunds fixtures/m29/refunds.csv --out-dir ./batches/rma-demo
+npm run --silent repair-cli -- --mode rma-reconcile --orders fixtures/m29/orders.csv --inspection fixtures/m29/inspection.csv --refunds fixtures/m29/over-refund.csv --out-dir ./batches/rma-over-refund
+```
+
+The first command passes with USD, EUR, and AED totals shown separately. Compare the resellable stock increments with the damaged and quarantined rows in the separate write-off ledger. The second command holds for a one-cent gross over-refund on order `O-100` despite the lower net amount after fees.
+
+Exit `0` writes `rma-refund-ledger.csv`, `rma-restock-delta.csv`, `rma-writeoff-ledger.csv`, `rma-audit.json`, `rma-reconciliation-sign-off.html`, and `custody-manifest.json`. Exit `2` retains only the audit and custody manifest. Check the issues and physical source lines in the audit. Verify SHA-256 against the original bytes before resaving files. [Supported headers, refund cap, and review artifact contract](rma-reconcile.md)
+
 ## Legacy single-file repair
 
 Keep `--mode` absent for the original single-file interface.

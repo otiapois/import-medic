@@ -1,0 +1,183 @@
+# ImportMedic 中文使用手册
+
+[English](README.md) · [العربية](README.ar.md) · **简体中文**
+
+**ImportMedic** 是一款纯浏览器本地运行、零文件上传的跨境电商表格运营与财务对账工作台（配套 16 模式离线命令行工具）。支持 Shopify、Shopify Markets、WooCommerce、传统 BigCommerce、Amazon Seller Central 以及 QuickBooks Online / Stripe / PayPal / Xero / FreshBooks 表格处理。所有文件解析、计算、回滚校验与签字报告生成都在用户本机内存和 Web Worker 中执行，页面启用严格内容安全策略（`Content-Security-Policy: connect-src 'none'`），敏感价格表、成本表和银行流水不会离开你的设备。
+
+---
+
+## 目录
+
+- [本地启动](#本地启动)
+- [多平台安全改价与逐字节回滚（Build Update）](#多平台安全改价与逐字节回滚build-update)
+- [导入前独立核验（Verify Before Import）](#导入前独立核验verify-before-import)
+- [商品目录去重与 GS1 条码体检（Catalog & Barcode Hygiene）](#商品目录去重与-gs1-条码体检catalog--barcode-hygiene)
+- [Amazon Seller Central 价格走廊更新](#amazon-seller-central-价格走廊更新)
+- [促销活动包与一键还原（Sale Campaign Pack）](#促销活动包与一键还原sale-campaign-pack)
+- [B2B 批发价目表与买家保密报价单（Wholesale Line-Sheet）](#b2b-批发价目表与买家保密报价单wholesale-line-sheet)
+- [库存同步、多仓调拨与补货采购单（Inventory Sync / Stock Transfer / PO Pack）](#库存同步多仓调拨与补货采购单inventory-sync--stock-transfer--po-pack)
+- [集装箱到岸成本分摊（Landed Cost Calculator）](#集装箱到岸成本分摊landed-cost-calculator)
+- [套装 BOM 成本汇总、供应商涨价监控与跨平台迁移](#套装-bom-成本汇总供应商涨价监控与跨平台迁移)
+- [财务表格修复、自动分类、回款对账与退货 RMA 核对（Accounting Workbench）](#财务表格修复自动分类回款对账与退货-rma-核对accounting-workbench)
+- [配方与工作区配置复用](#配方与工作区配置复用)
+- [本地命令行工具（CLI）](#本地命令行工具cli)
+- [构建、测试与公开导出校验](#构建测试与公开导出校验)
+
+---
+
+## 本地启动
+
+环境要求：**Node.js 24** 及自带 npm。请先执行 `node --version` 和 `npm --version` 确认使用的是 Node 24 配套的 npm：
+
+```sh
+npm ci --ignore-scripts --cache .vite/npm-cache
+npm run build
+npm run preview -- --port 4173 --strictPort
+```
+
+启动后在本地浏览器打开：
+- 财务与退货对账主页：`http://127.0.0.1:4173/`
+- 电商改价与库存工作台：`http://127.0.0.1:4173/shopify-price-update-diff`
+
+每个模块都内置一键**合成示例（Synthetic Demo）**，无需上传真实店铺数据即可完整体验。键盘按 `?` 可查看快捷键，按 `/` 可快速聚焦搜索栏，按 `Esc` 可退出弹窗或撤销行内编辑。
+
+---
+
+## 多平台安全改价与逐字节回滚（Build Update）
+
+1. **选择平台并上传文件**：支持 **Shopify**（含 **Shopify Markets** 国际市场价格列）、**WooCommerce**、传统 **BigCommerce** 与 **Amazon Seller Central**。上传最新商品导出 CSV，再添加 1–3 份供应商 CSV 或 Excel（`.xlsx`）报价表（多工作表 Excel 可为每份供应商单独选择可见工作表）。Excel 中的前导零 SKU（如 `00123`）请保存为文本单元格，科学计数法或缺失缓存值的公式单元格会被直接标出拦截。
+2. **定价规则与汇率**：可直接采用供应商建议零售价，或基于批发成本使用倍率、加价百分比、目标毛利率及 **2–6 阶梯成本档（Tiered cost brackets）** 计算；支持手工确认跨币种汇率、自动计算划掉原价（Compare-at price，严格保证高于最终零售价）以及尾数取整（如 `.99` / `.95`）。
+3. **冲突保护与毛利模拟**：多供应商同一 SKU 报价冲突时默认 **Block conflicts**（也可显式选择最低/最高/优先供应商）；大跌幅、负毛利或跌破最低零售底价会自动拦下。在 **Interactive Margin What-If** 可实时对比不同加价/汇率缓冲方案对整批毛利与营收的影响。
+4. **下载成对更新与回滚文件**：导出 **Update CSV**（仅含受影响商品组的必要字段，不误伤商品描述、标签或图片）与 **Rollback CSV**（保留原始价格、原价及库存文本），同时附带 JSON/CSV 审计、SHA-256 指纹及离线可打开的 **Client Sign-Off HTML**（支持自定义代理商品牌抬头）。浏览器会在导出前本地回放「先更新、再回滚」，确认能逐单元格还原原始快照。实际店铺导入请务必在平台后台人工确认。
+
+---
+
+## 导入前独立核验（Verify Before Import）
+
+如果你拿到的是同事或外部代理准备好的更新/回滚 CSV，可在 **Verify Update / Rollback CSV** 中直接上传原始导出表与候选文件：
+- 无需重新跑一遍改价流程，系统即可独立检查允许改动的原生列、SKU/变体身份及商品组规则，给出 **PASS** 或 **FAIL_UNSAFE** 判定并核对双文件 SHA-256。
+- 在回滚页同时上传对应的更新文件，可本地完整回放「更新 → 回滚」，验证是否逐字节回到原始表格。
+
+---
+
+## 商品目录去重与 GS1 条码体检（Catalog & Barcode Hygiene）
+
+入口：**Verify Update / Rollback CSV → Catalog & Barcode Hygiene**。
+- 支持审计单份商品 CSV，或同时审计两份跨平台商品表（Shopify / WooCommerce / BigCommerce）查找跨表 SKU 冲突。
+- 精确校验 **EAN-8 / UPC-A / EAN-13 / GTIN-14** 的 GS1 Mod-10 校验位并保留前导零，标出大小写重复 SKU、共享条码与损坏字符，定位到源文件真实物理行号。
+- 提供可选的机械清洗开关（去除 SKU 首尾空格、清除白名单零宽字符）；通过体检后可下载清洗后的原生 CSV 与逐字节原始回滚 CSV，存在阻断项时仅保留问题清单、审计 JSON 与离线报告。
+
+---
+
+## Amazon Seller Central 价格走廊更新
+
+在 **Build Update** 选择 **Amazon Seller Central**，载入传统 Price & Quantity（`.tsv` / `.txt` / `.csv`）基线和本地调价提案文件：
+- 严格校验提案价格是否落在基线允许的最低/最高价格区间内，阻止篡改 Amazon 配送（FBA）商品的库存列。
+- 按原始分隔符输出成对的 **Amazon Update File**、**Amazon Rollback File** 与审计 JSON，不触碰处理时间等作用域外列。
+
+---
+
+## 促销活动包与一键还原（Sale Campaign Pack）
+
+入口：**Sale Campaign Pack → Retail Promo Pack**。
+- 按全量、SKU 前缀、SKU 列表或 Shopify Handle/Tag 筛选促销范围，支持 1%–90% 折扣或固定减价，必须设定正数**最低零售底价（Minimum retail floor）**，可选叠加成本底线预警。
+- 成对产出 **Promo Launch CSV** 与 **Promo End Revert CSV**（WooCommerce / BigCommerce 精准维护 `Sale price` 并在原值为空时按安全规则处理），附带离线 **Campaign Sign-Off HTML** 与回放校验。
+
+---
+
+## B2B 批发价目表与买家保密报价单（Wholesale Line-Sheet）
+
+入口：**Sale Campaign Pack → Wholesale B2B Line-Sheet**。
+- 基于商品导出表与可选到岸成本/MAP 限价表，配置 1–5 个起订量阶梯（零售折扣或成本加成）。
+- **内部毛利护栏**：在任何 SKU 跌破成本、最低毛利率、MAP 限价，或出现「起订量更高反而单价更贵」的非单调错误时直接阻断导出。
+- **买家保密隔离**：面向买家的 **Buyer Matrix CSV**、**Printable Line-Sheet HTML** 与单阶 **Shopify B2B Catalog CSV** 严格剔除所有内部成本、毛利与利润字段；内部毛利矩阵与审计文件单独保存在内部目录。
+
+---
+
+## 库存同步、多仓调拨与补货采购单（Inventory Sync / Stock Transfer / PO Pack）
+
+三项库存运营能力均位于 **Price Update Studio → Inventory Sync**：
+
+1. **单仓库存同步（Inventory Update）**：上传 Shopify「All states」库存导出与 1–3 份供应商库存表，设定安全库存预留、清零阈值和可选库存上限，生成带现存值校验（CAS）的更新/回滚 CSV 与签字 HTML。
+2. **多仓调拨规划（Stock Transfer，v2.8.0）**：支持 Shopify **2–8 个仓库**跨仓调拨。依据可用库存（Available）、安全预留、目标库存、供货仓优先级、两端箱规与最小调拨量生成调拨方案，**逐 SKU 证明全网在手库存守恒（零偏差）**，拦截跨仓变体身份错位、重复仓库行或非法箱规；产出拣货单 CSV、A4/Letter 可离线打印的调拨单 HTML、更新/回滚 CSV 及未满足缺口清单。
+3. **多供应商补货拆单（Reorder PO Pack）**：按补货点（Reorder Point）、目标库存与 1–3 份供应商成本目录，遵守最小起订量（MOQ）和箱规倍数自动按供应商拆单（最低采购小计平局时安全拦下），产出各供应商独立采购单 CSV、汇总表与离线打印采购包。
+
+---
+
+## 集装箱到岸成本分摊（Landed Cost Calculator）
+
+入口：**Inventory Sync → Landed Cost Calculator**。
+- 上传含 `SKU`、`Quantity`、`FOB Unit Cost` 的货运发票 CSV/XLSX，输入目标币种的运费、保险费、清关港杂与其他费用（跨币种需显式确认汇率），选择按**货值 / 重量 / 体积（CBM）/ 件数**分摊以及 **FOB / CIF** 关税计税基准。
+- 采用 **BigInt 最大余数法（Hamilton Largest-Remainder）** 分摊到分，确保每项费用和总到岸成本零分钱漂移；结果 CSV 可直接带入 **Build Update**（使用四位小数 `Landed Unit Cost`）或 **Wholesale B2B Line-Sheet**（使用向上取整到分的 `Cost`）。
+
+---
+
+## 套装 BOM 成本汇总、供应商涨价监控与跨平台迁移
+
+- **套装/组合装 BOM 成本汇总**：在 **Build Update** 附带 `Bundle BOM` 表（支持最多 5 层嵌套、自动拦截循环引用与缺失组件价格），当任意子组件涨价时自动重算整套成本与毛利。
+- **供应商报价对比与多期涨价监控（Supplier Delta / Cost Creep）**：支持双期价目表对比，或按时间顺序载入 2–6 期供应商报价跟踪累计涨幅、连续涨价次数与结合店铺零售价的毛利侵蚀，生成可离线审阅的 **Vendor Negotiation Brief HTML**。
+- **六向跨平台目录迁移（Migrate Catalog）**：支持在 **Shopify ↔ WooCommerce ↔ BigCommerce** 之间双向转换商品创建 CSV，清晰披露未映射字段并在导入前给出目标预览和 SHA-256 指纹。
+
+---
+
+## 财务表格修复、自动分类、回款对账与退货 RMA 核对（Accounting Workbench）
+
+入口位于主页 `/`：
+
+1. **单文件财务表修复**：修复 QuickBooks Online Bank、Stripe、PayPal、Xero 银行对账单与 FreshBooks 费用表的编码、公式注入、歧义日期与 1 分钱余额/税额误差，遇到无法证明的冲突直接拦下并标出原始物理行号。
+2. **记账自动分类与含税拆税（Auto-Categorize Rules）**：零 ReDoS 确定性规则匹配科目与税率，按整数分精确拆分含税 VAT/GST 净额与税额，按币种独立汇总。
+3. **月末回款与银行流水对账（Payout vs Bank Reconciler）**：按独立币种与 0–10 天结算延迟窗口逐分精确配对平台回款与银行入账，对多笔候选平局（`AMBIGUOUS_TIE`）或 1 分钱扣费差额（`UNMATCHED_NEAR_AMOUNT`）单列异常队列，不瞎猜配对。
+4. **退货退款与入库核对（RMA Returns Reconciler，v2.9.0）**：关联**原订单付款 CSV**、**仓库退货质检 CSV** 与可选**退款流水 CSV**：
+   - **超额退款护栏（Over-Refund Shield）**：按币种与整单实收（同一订单多行 SKU 的实收只计一次）精确到分核对，累计毛退款（扣手续费前）哪怕超出实收 **1 分钱**、或出现重复退款 ID / 超量退货 / 跨币种退款，立即阻断并扣留全部输出 CSV 与签字报告。
+   - **破损防误入库护栏（Damaged-Restock Shield）**：仅明确质检为 `resellable` 的正整数件数才会进入建议入库表（`rma-restock-delta.csv`），`damaged` 与 `quarantined` 全部隔离到报损台账（`rma-writeoff-ledger.csv`），零破损件混入在售库存。
+
+---
+
+## 配方与工作区配置复用
+
+- **供应商配方（Supplier Recipe JSON，v1–v6 兼容）**：保存单个供应商的列映射、工作表名、加价阶梯与护栏配置；下次换新文件加载时自动校验表头、汇率与关键确认项。
+- **工作区配置（Workspace Profile JSON）**：保存店铺名称、默认币种、代理商品牌抬头与首家供应商默认护栏，跨会话离线复用。
+
+---
+
+## 本地命令行工具（CLI）
+
+无需启动浏览器，直接用 Node 24 离线批处理全部 16 种模式（`repair`、`price-diff`、`verify`、`promo`、`supplier-delta`、`migrate`、`inventory-sync`、`stock-transfer`、`cost-creep`、`purchase-order`、`categorize`、`wholesale-sheet`、`catalog-hygiene`、`reconcile-payouts`、`landed-cost`、`rma-reconcile`）：
+
+```sh
+# 1) 多仓库存调拨规划（退出 0 生成调拨与回滚包；重复仓/非法箱规退出 2 并扣留原生 CSV）
+npm run --silent repair-cli -- --mode stock-transfer \
+  --baseline fixtures/m28/three-warehouses.csv \
+  --rules fixtures/m28/transfer-rules.csv \
+  --out-dir ./batches/transfer-demo
+
+# 2) 退货退款与入库核对（超额退款 1 分即退出 2 并扣留全部 CSV 与 HTML）
+npm run --silent repair-cli -- --mode rma-reconcile \
+  --orders fixtures/m29/orders.csv \
+  --inspection fixtures/m29/inspection.csv \
+  --refunds fixtures/m29/refunds.csv \
+  --out-dir ./batches/rma-demo
+
+# 3) 集装箱到岸成本分摊
+npm run --silent repair-cli -- --mode landed-cost \
+  --invoice fixtures/m27/container-invoice.csv \
+  --currency USD --method by-value --duty-base CIF \
+  --freight-cents 10103 --insurance-cents 211 --handling-cents 307 --other-charges-cents 19 \
+  --out-dir ./batches/landed-cost-demo
+```
+
+全部 CLI 参数、退出码及验证步骤见 [docs/subsystems/cli-automation.md](docs/subsystems/cli-automation.md)，各模块技术合同见 [docs/subsystems/README.md](docs/subsystems/README.md)。
+
+---
+
+## 构建、测试与公开导出校验
+
+```sh
+npm run typecheck
+npm test
+npm run test:fuzz
+npm run build
+npm run test:e2e
+```
+
+使用 `npm run export:public -- <targetDir>` 可从已提交的 Git `HEAD` 导出干净公开源码快照（自动排除内部研究、任务书与草稿文件），并在目标目录独立运行 `npm run typecheck`。完整变更日志见 [CHANGELOG.md](CHANGELOG.md)，开源许可见 [LICENSE](LICENSE) 与 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

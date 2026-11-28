@@ -25,6 +25,7 @@ import { buildInventorySync } from '../../../src/core/inventory-sync/engine';
 import { buildPromoCampaign, type PromoCampaignOptions } from '../../../src/core/promo-campaign/engine';
 import { buildPurchaseOrder } from '../../../src/core/purchase-order/engine';
 import { reconcilePayouts } from '../../../src/core/reconciliation/payout-matcher';
+import { reconcileRma } from '../../../src/core/rma-reconcile/engine';
 import { createBookkeeperSignoffHtml } from '../../../src/core/repair/bookkeeper-signoff';
 import { escapeReportText, offlineReportCsp } from '../../../src/core/report-html';
 import { buildMultiSupplierDiff, buildPriceDiff, parseBaseline, parseSupplier } from '../../../src/core/shopify-price-diff';
@@ -2913,7 +2914,121 @@ describe('M28 deterministic stock transfer replay', () => {
   }, 120_000);
 });
 
-it('accounts for all 57,970 seeded executions without skips', () => {
-  expect(fuzzExecutions).toEqual({ accepted: 57_970, discarded: 0, properties: 89 });
+describe('M29 deterministic RMA refund and restock adversaries', () => {
+  const ordersFile = (rows: string[][]) => ({ filename: 'orders.csv', bytes: csvBytes(
+    ['Order ID', 'SKU', 'Qty Sold', 'Paid Gross', 'Currency'], rows,
+  ) });
+  const inspectionFile = (rows: string[][]) => ({ filename: 'inspection.csv', bytes: csvBytes(
+    ['RMA ID', 'Order ID', 'SKU', 'Returned Qty', 'Grade'], rows,
+  ) });
+  const refundsFile = (rows: string[][]) => ({ filename: 'refunds.csv', bytes: csvBytes(
+    ['Refund ID', 'RMA ID', 'Order ID', 'Refund Amount', 'Restocking Fee', 'Currency'], rows,
+  ) });
+  const rowsFrom = (csv: Uint8Array) => parseCsv(decodeCsv(csv).text).records.slice(1).map(row => row.cells);
+  const units = fc.bigInt({ min: 1n, max: 99_999_999_999_999_999n });
+  const payment = fc.bigInt({ min: 2n, max: 99_999_999_999_999_999_999_999n });
+  const hold = (result: Awaited<ReturnType<typeof reconcileRma>>) => {
+    expect(result.status).toBe('blocked');
+    expect([result.files.refundLedger, result.files.restockDelta, result.files.writeoffLedger, result.files.html])
+      .toEqual([null, null, null, null]);
+    expect(JSON.parse(result.files.audit).custody.outputs).toEqual({});
+  };
+
+  it('preserves currency, grades and leading-zero SKUs in 1,000 exported CSV replays', async () => {
+    const sample = fc.record({ paid: payment, shelf: units, damage: units, quarantine: units });
+    await checkAsyncFuzz(fc.asyncProperty(fc.tuple(sample, sample, sample), async samples => {
+      const currencies = ['AED', 'EUR', 'USD'];
+      const groups = samples.map((value, index) => ({ ...value, currency: currencies[index], orderId: '00' + index,
+        sku: '000' + index, secondSku: '001' + index, rma: 'R' + index }));
+      const orders = ordersFile(groups.flatMap(({ orderId, sku, secondSku, paid, shelf, damage, quarantine, currency }) => [
+        [orderId, sku, String(shelf + damage), cents(paid), currency],
+        [orderId, secondSku, String(quarantine), cents(paid), currency],
+      ]));
+      const inspection = inspectionFile(groups.flatMap(({ orderId, sku, secondSku, rma, shelf, damage, quarantine }) => [
+        [rma + 'D', orderId, sku, String(damage), 'damaged'],
+        [rma + 'Q', orderId, secondSku, String(quarantine), 'quarantined'],
+        [rma + 'R', orderId, sku, String(shelf), 'resellable'],
+      ]));
+      const refunds = refundsFile(groups.flatMap(({ orderId, rma, currency, paid }) => [
+        [rma + '-1', rma + 'D', orderId, cents(paid / 2n), cents(paid / 8n), currency],
+        [rma + '-2', rma + 'D', '', cents(paid / 3n), cents(paid / 9n), currency],
+      ]));
+      const result = await reconcileRma({ orders, inspection, refunds });
+      if (result.status !== 'ready') throw new Error(result.files.audit);
+      expect(rowsFrom(result.files.restockDelta).map(([rma, , sku, qty]) => [rma, sku, qty]))
+        .toEqual(groups.map(({ rma, sku, shelf }) => [rma + 'R', sku, String(shelf)]));
+      expect(rowsFrom(result.files.writeoffLedger).map(([rma, , sku, qty, grade]) => [rma, sku, qty, grade]))
+        .toEqual(groups.flatMap(({ rma, sku, secondSku, damage, quarantine }) => [
+          [rma + 'D', sku, String(damage), 'damaged'], [rma + 'Q', secondSku, String(quarantine), 'quarantined'],
+        ]));
+      expect(rowsFrom(result.files.refundLedger).map(row => row.slice(3, 8))).toEqual(groups.map(({ currency, paid }) => {
+        const gross = paid / 2n + paid / 3n;
+        const fee = paid / 8n + paid / 9n;
+        return ['damaged', currency, cents(gross), cents(fee), cents(gross - fee)];
+      }));
+      expect(result.summary.byCurrency).toEqual(groups.map(({ paid, currency }) => {
+        const gross = paid / 2n + paid / 3n;
+        const fee = paid / 8n + paid / 9n;
+        return { currency, paidGrossCents: String(paid), refundGrossCents: String(gross),
+          restockingFeeCents: String(fee), netRefundCents: String(gross - fee) };
+      }));
+    }), { seed: seed + 2900, numRuns: 1_000 });
+  }, 120_000);
+
+  it('accepts the paid-gross boundary and holds an extra cent in 900 partial-refund sequences', async () => {
+    await checkAsyncFuzz(fc.asyncProperty(payment, units, fc.constantFrom('USD', 'AED', 'EUR', 'GBP'), async (paid, qty, currency) => {
+      const orders = ordersFile([
+        ['0001', '0011', String(qty), cents(paid), currency], ['0001', '0022', String(qty), cents(paid), currency],
+      ]);
+      const inspection = inspectionFile([
+        ['R01', '0001', '0011', String(qty), 'resellable'], ['R02', '0001', '0022', String(qty), 'quarantined'],
+      ]);
+      const first = paid / 3n;
+      const replay = (extra: bigint) => reconcileRma({
+        orders, inspection, refunds: refundsFile([
+          ['P01', 'R01', '', cents(first), '0', currency], ['P02', 'R02', '0001', cents(paid - first + extra), '0.02', currency],
+        ]),
+      });
+      const valid = await replay(0n);
+      expect(valid.status).toBe('ready');
+      expect(valid.summary.byCurrency).toEqual([{
+        currency, paidGrossCents: String(paid), refundGrossCents: String(paid), restockingFeeCents: '2', netRefundCents: String(paid - 2n),
+      }]);
+      const excess = await replay(1n);
+      hold(excess);
+      expect(excess.issues).toEqual([expect.objectContaining({
+        code: 'over-refund', orderId: '0001', currency, line: 3, ordersLines: [2, 3], refundLines: [2, 3],
+        expectedCents: String(paid), actualCents: String(paid + 1n), deltaCents: '1',
+      })]);
+    }), { seed: seed + 2901, numRuns: 900 });
+  }, 120_000);
+
+  it('holds duplicate refund IDs across currencies and grade-mixed over-returns in 600 cases', async () => {
+    await checkAsyncFuzz(fc.asyncProperty(payment, units, async (paid, qty) => {
+      const orders = ordersFile([
+        ['O1', '001', String(qty), cents(paid), 'USD'], ['O2', '001', String(qty), cents(paid), 'EUR'],
+      ]);
+      const inspectionRows = [['R1', 'O1', '001', String(qty), 'resellable'], ['R2', 'O2', '001', String(qty), 'quarantined']];
+      const duplicate = await reconcileRma({
+        orders, inspection: inspectionFile(inspectionRows), refunds: refundsFile([
+          ['P0', 'R1', 'O1', cents(paid), '0', 'USD'], ['P0', 'R2', 'O2', cents(paid), '0', 'EUR'],
+        ]),
+      });
+      hold(duplicate);
+      expect(duplicate.issues).toEqual([expect.objectContaining({ code: 'duplicate-refund-id', source: 'refunds', line: 2, lines: [2, 3] })]);
+      const excess = await reconcileRma({
+        orders, inspection: inspectionFile([...inspectionRows, ['R3', 'O1', '001', '1', 'damaged']]),
+      });
+      hold(excess);
+      expect(excess.issues).toEqual([expect.objectContaining({
+        code: 'over-return', source: 'inspection', line: 4, ordersLines: [2], inspectionLines: [2, 4],
+        soldQty: String(qty), returnedQty: String(qty + 1n),
+      })]);
+    }), { seed: seed + 2902, numRuns: 600 });
+  }, 120_000);
+});
+
+it('accounts for all 60,470 seeded executions without skips', () => {
+  expect(fuzzExecutions).toEqual({ accepted: 60_470, discarded: 0, properties: 92 });
   console.info(`Deterministic fuzz: ${fuzzExecutions.accepted} accepted, ${fuzzExecutions.discarded} discarded across ${fuzzExecutions.properties} properties.`);
 });

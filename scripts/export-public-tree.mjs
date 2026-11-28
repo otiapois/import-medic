@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const required = [
-  '.github/workflows/ci.yml', 'CHANGELOG.md', 'LICENSE', 'README.md', 'THIRD_PARTY_NOTICES.md',
+  '.github/workflows/ci.yml', 'CHANGELOG.md', 'LICENSE', 'README.md', 'README.ar.md', 'README.zh-CN.md', 'THIRD_PARTY_NOTICES.md',
   'docs/error-catalog.json', 'index.html', 'package.json', 'package-lock.json', 'playwright.config.ts',
   'public/_headers', 'scripts/export-public-tree.mjs', 'scripts/prerender.mjs', 'scripts/repair-cli.ts',
   'tsconfig.json', 'vite.config.ts', 'vitest.config.ts',

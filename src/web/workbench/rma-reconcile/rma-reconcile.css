@@ -1,0 +1,32 @@
+.rma-reconciler, .rma-review { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.rma-heading > div { flex: 1 1 27rem; }
+.rma-heading > .button, .rma-sources .button, .rma-downloads .button { max-width: 100%; white-space: normal; }
+.rma-sources { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 0; }
+.rma-sources .price-file { background: var(--canvas); }
+.rma-sources .drop-zone { background: var(--surface); }
+.rma-sources .drop-zone[data-dragging='true'] { background: var(--teal-soft); }
+.rma-review { gap: 10px; padding-top: 14px; border-top: 1px solid var(--line); }
+.rma-shields, .rma-quantities { display: grid; gap: 8px; }
+.rma-shields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.rma-shields > section, .rma-quantities > div { padding: 9px 11px; border: 1px solid var(--line); border-radius: 9px; }
+.rma-shields > section { background: var(--teal-soft); color: var(--teal-strong); }
+.rma-shields p, .rma-quantities dt { font-size: .85rem; }
+.rma-shields h4, .rma-downloads h4, .rma-issues h4 { font-size: .95rem; font-weight: 720; }
+.rma-quantities { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.rma-quantities > div { background: var(--canvas); }
+.rma-quantities dt { color: var(--muted); font-weight: 650; }
+.rma-quantities dd { font-size: 1.2rem; font-weight: 720; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.rma-currency-totals .table-scroll th { text-align: start; }
+.rma-currency-totals .table-scroll td { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rma-review .export-warning { margin: 0; }
+.rma-downloads { display: grid; gap: 7px; }
+
+@media (max-width: 700px) {
+  .rma-sources { grid-template-columns: minmax(0, 1fr); }
+  .rma-sources .drop-zone { min-height: 0; padding-block: 9px; }
+}
+
+@media (max-width: 480px) {
+  .rma-shields { grid-template-columns: minmax(0, 1fr); }
+  .rma-quantities { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
