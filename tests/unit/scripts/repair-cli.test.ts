@@ -61,6 +61,63 @@ function cli(args: string[], cwd = root, timeout = 15_000) {
   return { ...run, stdout: run.stdout.toString('utf8'), stderr: run.stderr.toString('utf8') };
 }
 
+describe('M30 VAT audit CLI on real invoice files', () => {
+  // The cold Node/tsx child crossed 40 seconds during parallel Windows validation.
+  const spawnTimeout = 75_000;
+  const testTimeout = 180_000;
+  const audit = 'vat-audit.json';
+  const report = 'vat-prefiling-sign-off.html';
+  const summary = 'vat-filing-summary.csv';
+  const register = 'verified-invoice-register.csv';
+  const fixtureFor = (name: string) => fixture('m30/' + name);
+  const auditFor = (dir: string) => JSON.parse(readFileSync(resolve(dir, audit), 'utf8'));
+
+  it('writes exact custody for the ready demo files and checks explicit custom rates', () => {
+    const ledger = fixtureFor('invoice-ledger.csv');
+    const dir = resolve(scratch, 'vat-demo');
+    verifyReceipt('vat-audit', 0, 'ready', dir, ['--ledger', ledger, '--vat-preset', 'demo'],
+      { ledger }, [summary, register, report, audit], undefined, spawnTimeout);
+    const result = auditFor(dir);
+    expect(result.summary).toMatchObject({ rowCount: 5, verifiedRowCount: 5, sequence: { gapCount: 0 } });
+    expect(result.custody.inputs.ledger.sha256).toBe(digest(readFileSync(ledger)));
+    for (const [key, filename] of Object.entries({ filingSummary: summary, register, html: report })) {
+      const data = readFileSync(resolve(dir, filename));
+      expect(result.custody.outputs[key]).toEqual({ filename, byteLength: data.length, sha256: digest(data) });
+    }
+    const csv = parseCsv(readFileSync(resolve(dir, summary), 'utf8')).records.map(row => row.cells);
+    expect(csv.slice(1)).toEqual([
+      ['AED', 'UAE', 'STANDARD', '500', '1', '2000.00', '100.00', '2100.00'],
+      ['GBP', 'UK', 'STANDARD', '2000', '3', '350.00', '70.00', '420.00'],
+      ['SAR', 'KSA', 'STANDARD', '1500', '1', '1000.00', '150.00', '1150.00'],
+    ]);
+    expect(readFileSync(resolve(dir, report), 'utf8')).toContain(result.custody.inputs.rateSchedule.sha256);
+
+    const rateSchedule = fixtureFor('rate-schedule.json');
+    const customDir = resolve(scratch, 'vat-custom');
+    verifyReceipt('vat-audit', 0, 'ready', customDir, ['--ledger', ledger, '--rate-schedule', rateSchedule],
+      { ledger, 'rate-schedule': rateSchedule }, [summary, register, report, audit], undefined, spawnTimeout);
+    expect(auditFor(customDir).custody.inputs.rateSchedule.sha256).toBe(digest(readFileSync(rateSchedule)));
+    expect(readFileSync(resolve(customDir, summary))).toEqual(readFileSync(resolve(dir, summary)));
+  }, testTimeout);
+
+  it('withholds all filing outputs for each unsafe ledger and stamps the permitted exceptions', () => {
+    for (const [name, code] of [['sequence-gap', 'sequence-gap'], ['duplicate-invoice', 'duplicate-invoice-number'],
+      ['rate-mismatch', 'rate-mismatch']] as const) {
+      const ledger = fixtureFor(name + '.csv');
+      const dir = resolve(scratch, 'vat-' + name);
+      verifyReceipt('vat-audit', 2, 'blocked', dir, ['--ledger', ledger, '--vat-preset', 'demo'],
+        { ledger }, [audit], undefined, spawnTimeout);
+      expect(auditFor(dir)).toMatchObject({ custody: { outputs: {} }, issues: [{ code, severity: 'hold' }] });
+    }
+    const ledger = fixtureFor('rate-mismatch.csv');
+    const dir = resolve(scratch, 'vat-tolerance');
+    verifyReceipt('vat-audit', 0, 'ready', dir, ['--ledger', ledger, '--vat-preset', 'demo', '--allow-one-cent-tolerance'],
+      { ledger }, [summary, register, report, audit], undefined, spawnTimeout);
+    expect(auditFor(dir)).toMatchObject({ summary: { options: { toleranceCents: 1 } },
+      issues: [{ code: 'rate-tolerance-applied', line: 5, deltaCents: '1', severity: 'accepted' }] });
+  }, 360_000);
+});
+
 it('runs the stock-transfer CLI, fingerprints the real files and withholds both native files on a hold', () => {
   const baseline = fixture('m28/three-warehouses.csv');
   const rules = fixture('m28/transfer-rules.csv');

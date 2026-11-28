@@ -2,7 +2,7 @@
 
 [English](README.md) · **العربية** · [简体中文](README.zh-CN.md)
 
-**ImportMedic** مجموعة أدوات مفتوحة المصدر تعمل محليًا بالكامل داخل المتصفح دون رفع أي ملفات (مع أداة سطر أوامر دون اتصال بـ 16 وضعًا)، ومخصّصة لإصلاح وتحديث ومراجعة جداول CSV وXLSX لمتاجر **Shopify** و**Shopify Markets** و**WooCommerce** و**BigCommerce** (النسخة التقليدية) و**Amazon Seller Central**، إضافة إلى جداول المحاسبة في **QuickBooks Online** و**Stripe** و**PayPal** و**Xero** و**FreshBooks**. تُنفَّذ جميع عمليات التحليل والحساب والتراجع داخل ذاكرة جهازك وWeb Workers المحليين وفق سياسة أمان صارمة (`Content-Security-Policy: connect-src 'none'`).
+**ImportMedic** مجموعة أدوات مفتوحة المصدر تعمل محليًا بالكامل داخل المتصفح دون رفع أي ملفات (مع أداة سطر أوامر دون اتصال بـ 17 وضعًا)، ومخصّصة لإصلاح وتحديث ومراجعة جداول CSV وXLSX لمتاجر **Shopify** و**Shopify Markets** و**WooCommerce** و**BigCommerce** (النسخة التقليدية) و**Amazon Seller Central**، إضافة إلى جداول المحاسبة في **QuickBooks Online** و**Stripe** و**PayPal** و**Xero** و**FreshBooks**. تُنفَّذ جميع عمليات التحليل والحساب والتراجع داخل ذاكرة جهازك وWeb Workers المحليين وفق سياسة أمان صارمة (`Content-Security-Policy: connect-src 'none'`).
 
 ---
 
@@ -16,6 +16,7 @@
 - [حاسبة التكلفة الواصلة للشحنات (Landed Cost)](#حاسبة-التكلفة-الواصلة-للشحنات-landed-cost)
 - [حزم BOM، تتبّع ارتفاع تكاليف المورّدين، والترحيل بين المنصات](#حزم-bom-تتبّع-ارتفاع-تكاليف-المورّدين-والترحيل-بين-المنصات)
 - [منصة المحاسبة ومطابقة الدفعات ومرتجعات العملاء RMA](#منصة-المحاسبة-ومطابقة-الدفعات-ومرتجعات-العملاء-rma)
+- [تدقيق معدلات VAT/GST وتسلسل الفواتير](#تدقيق-معدلات-vatgst-وتسلسل-الفواتير)
 - [التشغيل من سطر الأوامر (CLI)](#التشغيل-من-سطر-الأوامر-cli)
 - [البناء والتحقق](#البناء-والتحقق)
 
@@ -97,9 +98,17 @@ npm run preview -- --port 4173 --strictPort
 
 ---
 
+## تدقيق معدلات VAT/GST وتسلسل الفواتير
+
+1. في الصفحة الرئيسية `/`، اختر **VAT & Invoice Sequence Auditor** من **Accounting workflow**. اضغط **Load Synthetic Multi-Jurisdiction Demo** لتجربة فواتير من المملكة المتحدة والإمارات والسعودية، أو حدّد **Rate schedule** واختر **Invoice Ledger CSV** من جهازك. لاستخدام جدولك الخاص، اختر **Custom JSON**. يستخدم إعداد الاتحاد الأوروبي فرنسا مثالًا بمعدل قياسي 20% ومعدل مخفّض 10%، وتختلف المعدلات بين الدول الأعضاء.
+2. راجع الأرقام المفقودة والمكرّرة والتواريخ الخارجة عن الترتيب في كل سلسلة فواتير، مع أرقام الأسطر في الملف الأصلي. يتحقق التدقيق من إشارات مبالغ الفواتير والإشعارات الدائنة، ومن مساواة صافي المبلغ زائد الضريبة للإجمالي بالسنت، ومن الضريبة المحسوبة بالمعدل المحدّد بعد التقريب إلى أقرب سنت، وعند التعادل إلى السنت الزوجي. تظهر المجاميع منفصلة حسب العملة والولاية الضريبية ورمز الضريبة. فعّل **Allow sequence gaps** أو **Allow ±1 cent tax tolerance** فقط إذا كان الاستثناء مناسبًا للدفعة، وراجع أثره في التدقيق.
+3. عند ظهور **Filing pack ready**، نزّل **VAT Filing Summary CSV** و**Verified Register CSV** و**Offline Sign-Off HTML** و**Audit JSON**. يمكنك تحميل ملف **Workspace Profile** أو إدخال بيانات المكتب المحاسبي في **Agency Sign-Off Branding** للتقرير. عند ظهور **HOLD — review required** يبقى **Audit JSON** متاحًا لمراجعة الأسباب وتصحيح الملفات. استخدم المخرجات لمراجعة السجل وفق الجدول المحدّد قبل تقديم الإقرار. [حقول السجل وجداول المعدلات وقواعد التدقيق](docs/subsystems/vat-audit.md)
+
+---
+
 ## التشغيل من سطر الأوامر (CLI)
 
-يدعم `repair-cli` جميع الأوضاع الـ 16 دون اتصال بالإنترنت (`repair` و`price-diff` و`verify` و`promo` و`supplier-delta` و`migrate` و`inventory-sync` و`stock-transfer` و`cost-creep` و`purchase-order` و`categorize` و`wholesale-sheet` و`catalog-hygiene` و`reconcile-payouts` و`landed-cost` و`rma-reconcile`):
+يدعم `repair-cli` جميع الأوضاع الـ 17 دون اتصال بالإنترنت (`repair` و`price-diff` و`verify` و`promo` و`supplier-delta` و`migrate` و`inventory-sync` و`stock-transfer` و`cost-creep` و`purchase-order` و`categorize` و`wholesale-sheet` و`catalog-hygiene` و`reconcile-payouts` و`landed-cost` و`rma-reconcile` و`vat-audit`).
 
 ```sh
 npm run --silent repair-cli -- --mode stock-transfer \
@@ -112,7 +121,11 @@ npm run --silent repair-cli -- --mode rma-reconcile \
   --inspection fixtures/m29/inspection.csv \
   --refunds fixtures/m29/refunds.csv \
   --out-dir ./batches/rma-demo
+
+npm run --silent repair-cli -- --mode vat-audit --ledger fixtures/m30/invoice-ledger.csv --vat-preset demo --out-dir ./batches/vat-demo
 ```
+
+لتدقيق VAT/GST، مرّر `--mode vat-audit --ledger <csv>` مع خيار واحد من `--vat-preset <uk|uae|ksa|eu-france|au|demo>` أو `--rate-schedule <json>`، وحدّد مجلدًا جديدًا أو فارغًا عبر `--out-dir <dir>`. الخيارات الإضافية هي `--allow-sequence-gaps` و`--allow-one-cent-tolerance` و`--workspace-profile <json>`. تعني حالة الخروج `2` أن الدفعة تحتاج إلى مراجعة، ويبقى فقط `vat-audit.json` و`custody-manifest.json`. [أوامر تدقيق VAT/GST وأمثلة المراجعة](docs/subsystems/cli-automation.md#vat-audit)
 
 راجع الخيارات الكاملة في [docs/subsystems/cli-automation.md](docs/subsystems/cli-automation.md) وعقود الأنظمة الفرعية في [docs/subsystems/README.md](docs/subsystems/README.md).
 

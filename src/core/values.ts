@@ -169,6 +169,11 @@ function calendarDate(year: number, month: number, day: number): CalendarDate | 
   return day <= days[month - 1] ? { year, month, day } : undefined;
 }
 
+export function isIsoCalendarDate(value: string): boolean {
+  const parts = iso.exec(value);
+  return parts !== null && value.length === 10 && calendarDate(+parts[1], +parts[2], +parts[3]) !== undefined;
+}
+
 function slashDate(value: string): { MDY?: CalendarDate; DMY?: CalendarDate } {
   const parts = slashed.exec(value.trim());
   if (!parts) return {};

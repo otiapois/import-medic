@@ -32,6 +32,8 @@ ImportMedic compares a Shopify, WooCommerce, or legacy BigCommerce product expor
 
 **RMA Returns Reconciler** checks original orders, warehouse inspections, and optional refund records in the home Accounting Workbench. Review refund amounts by currency and proposed positive stock increments for resellable returns. Download the review ledgers, audit, and branded offline sign-off when the checks pass.
 
+**VAT & Invoice Sequence Auditor (v3.0.0)** checks an invoice and credit-note ledger against a selected VAT/GST schedule. Review gaps, duplicate IDs, and date inversions by invoice series, verify tax in exact cents, and prepare a branded offline pre-filing review with separate totals by currency, jurisdiction, and tax code.
+
 ## Run locally
 
 Use Node.js 24 and its bundled npm.
@@ -253,6 +255,12 @@ These CSVs are for bookkeeping review. Confirm the codes and rates against your 
 2. Review gross refunds, fees, and net refunds by currency. The gross refund cap applies before fees. Review positive restock quantities for explicitly resellable returns and the separate damaged and quarantined quantities. An omitted refund file leaves refund payouts unverified.
 3. Download the **RMA Refund Ledger CSV**, **Resellable Restock CSV**, **Write-Off CSV**, **Offline Sign-Off HTML**, and **Audit JSON** from a passing run. On a hold, download the audit, check its original source lines, and rerun with corrected data. Use the files to review recorded refunds and proposed stock increments before any action in the payment or inventory system. [Source headers, matching rules, and review files](docs/subsystems/rma-reconcile.md)
 
+### Audit VAT/GST rates and invoice sequences
+
+1. On `/`, choose **VAT & Invoice Sequence Auditor** under **Accounting workflow**. Select **Load Synthetic Multi-Jurisdiction Demo** for UK, UAE, and KSA sample invoices, or set **Rate schedule** and choose your **Invoice Ledger CSV**. Use **Custom JSON** to apply your own rate schedule. The built-in EU preset uses France as an example at 20% standard and 10% reduced. Rates vary by member state.
+2. Review gaps, duplicates, and date inversions within each observed invoice prefix. Check physical source lines, expected tax, and separate currency, jurisdiction, and tax-code totals. The audit checks invoice and credit-note signs, exact `Net + Tax = Gross`, and signed half-even tax rounding. Keep the defaults for strict checks. Turn on **Allow sequence gaps** or **Allow ±1 cent tax tolerance** only if applicable to the batch and review the recorded findings.
+3. On **Filing pack ready**, download **VAT Filing Summary CSV**, **Verified Register CSV**, **Offline Sign-Off HTML**, and **Audit JSON**. Load a Workspace Profile or enter Agency Sign-Off Branding for the HTML. On **HOLD — review required**, download **Audit JSON** to review the issues and correct the sources. Use the outputs to review the ledger against the selected schedule before filing. [Ledger headers, schedules, and checks](docs/subsystems/vat-audit.md)
+
 ### Verify file fingerprints
 
 Use **SHA-256 file fingerprints** in the price workbench to compare the baseline, supplier files, optional BOM, and available update and rollback CSVs with the JSON audit or Client Sign-Off HTML. An explicit XLSX worksheet selection is recorded alongside the original whole-workbook fingerprint. The single-file repair shows the source and available repaired CSV fingerprints with the same values in its JSON audit and Bookkeeper Sign-Off HTML. Hash the original files and the downloads before resaving them in a spreadsheet editor. A digest match verifies that the file bytes match the recorded fingerprint. Keep the audit or report with the files it references.
@@ -285,6 +293,7 @@ Use a separate output directory for each run. Completed explicit modes write `cu
 | `landed-cost` | A shipment cost CSV, exact cent allocation audit, and branded offline Landed-Cost Sheet |
 | `stock-transfer` | A warehouse pick list, guarded Shopify inventory update and rollback, per-SKU conservation audit, and branded offline transfer slip |
 | `rma-reconcile` | A refund ledger, resellable-only stock delta, damaged and quarantine ledger, JSON audit, and branded offline RMA sign-off for review |
+| `vat-audit` | A VAT/GST filing summary and verified invoice register, JSON audit, and branded offline pre-filing sign-off |
 
 Exit `0` means the local run passed. Exit `2` means a hold, rejected candidate, or reconciliation with exceptions. The available files remain in the batch directory for review. Exit `1` means an argument, input/output, or execution error. The unsigned manifest lists the SHA-256 of the original input bytes and each emitted result. Keep it with the originals and outputs to check for byte changes.
 
@@ -307,6 +316,12 @@ For a landed-cost run, use `--mode landed-cost --invoice <csv|xlsx>` with the ta
 For a warehouse transfer, use `--mode stock-transfer --baseline <csv>` and set the donor and recipient locations, reserve, and target. Add an optional CSV or XLSX rules sheet for individual SKU and location pairs. Exit `2` leaves only the audit and custody manifest. [Stock-transfer commands and options](docs/subsystems/cli-automation.md#stock-transfer)
 
 For a returns batch, use `--mode rma-reconcile --orders <csv> --inspection <csv>` with optional `--refunds <csv>`. Exit `2` leaves only the audit and custody manifest. [Runnable RMA reconciliation and hold examples](docs/subsystems/cli-automation.md#rma-reconcile)
+
+For a VAT/GST batch, use `--mode vat-audit --ledger <csv>` with exactly one of `--vat-preset <uk|uae|ksa|eu-france|au|demo>` or `--rate-schedule <json>` and a fresh `--out-dir <dir>`. The optional flags are `--allow-sequence-gaps`, `--allow-one-cent-tolerance`, and `--workspace-profile <json>`. Exit `2` leaves only `vat-audit.json` and the custody manifest. [Runnable VAT audit and hold examples](docs/subsystems/cli-automation.md#vat-audit)
+
+```sh
+npm run --silent repair-cli -- --mode vat-audit --ledger fixtures/m30/invoice-ledger.csv --vat-preset demo --out-dir ./batches/vat-demo
+```
 
 ## Verify local processing
 
@@ -372,6 +387,7 @@ To prepare a source snapshot from a Git checkout, use `npm run export:public -- 
 
 - **多平台安全改价与逐字节回滚（Build Update & Rollback）**：将 Shopify / Shopify Markets / WooCommerce / BigCommerce / Amazon 商品导出表与 1–3 份供应商 CSV/XLSX 对比，支持成本倍率、毛利率、阶梯成本档、人工汇率换算、套装 BOM 成本汇总及毛利 What-If 模拟；每次导出均成对生成**更新 CSV** 与**逐字节可回滚 CSV**，以及可离线打开的签字 HTML 报告。
 - **导入前独立核验（Verify Before Import）**：上传原始导出表与待导入/回滚 CSV，在不重建批次的情况下独立校验 SKU 身份、允许改动的列、商品分组规则与 SHA-256 指纹。
+- **VAT/GST 税率与发票编号审计（v3.0.0）**按选定税率表核对发票和贷项通知单，按原编号前缀查缺号、重复和日期倒序，并按币种、税务辖区和税码分开汇总。通过后可下载汇总 CSV、明细 CSV、审计 JSON 和可离线打开的会计师复核报告。遇到阻断项时可下载审计 JSON 查看原始行号。 [完整中文操作说明](README.zh-CN.md#vatgst-税率与发票编号审计)
 - **退货、退款与库存核对（RMA Returns Reconciler，v2.9.0）**在本机比对原订单、仓库验收表和可选的退款流水，按币种核算退款总额、退货处理费和实退金额，检查扣费前的累计退款是否超过原订单实收。可再次销售的商品计入建议入库量，破损和隔离商品另列台账。核对通过后可下载复核 CSV、审计 JSON 和离线签字报告。未提供退款流水时，仍可核对退货数量和仓库处置，退款待核。
 - **多仓调拨规划（Stock Transfer，v2.8.0）**：面向 Shopify 2–8 个仓库的「All states」库存导出，按可用库存与安全预留自动规划跨仓调拨，严格遵守两端箱规与最小调拨量，逐 SKU 证明全网在手库存守恒，输出拣货单、可打印调拨单 HTML 及带现存校验的更新/回滚 CSV。
 - **到岸成本分摊（Landed Cost Calculator）**：按货值、重量、体积（CBM）或件数，使用 BigInt 最大余数法将运费、保险、清关港杂和 FOB/CIF 关税精确分摊到每个 SKU，零分钱漂移，结果可直接衔接到改价或批发价目表。

@@ -5,18 +5,22 @@ import { ModeNavigation } from './workbench/ModeNavigation';
 
 const PayoutReconciler = lazy(() => import('./workbench/payout-reconciliation/PayoutReconciler'));
 const RmaReconciler = lazy(() => import('./workbench/rma-reconcile/RmaReconciler'));
+const VatAuditor = lazy(() => import('./workbench/vat-audit/VatAuditor'));
 
 export function AccountingWorkbench({ initialPlatform }: { initialPlatform: PlatformId }) {
   const id = useId();
-  const [workflow, setWorkflow] = useState<'repair' | 'payouts' | 'rma'>('repair');
+  const [workflow, setWorkflow] = useState<'repair' | 'payouts' | 'rma' | 'vat'>('repair');
   const [reconcilerVisited, setReconcilerVisited] = useState(false);
   const [rmaVisited, setRmaVisited] = useState(false);
+  const [vatVisited, setVatVisited] = useState(false);
 
   return (
     <section className="workbench accounting-workbench" aria-label="Accounting Workbench">
       <div className="workbench-input accounting-switcher" data-open={workflow !== 'repair'}>
         <ModeNavigation current="repair" />
         <div className="accounting-workflow" role="group" aria-label="Accounting workflow">
+          <button type="button" className="button button-secondary" aria-pressed={workflow === 'vat'}
+            aria-controls={`${id}-vat`} onClick={() => { setVatVisited(true); setWorkflow('vat'); }}>VAT &amp; Invoice Sequence Auditor</button>
           <button type="button" className="button button-secondary" aria-pressed={workflow === 'repair'}
             aria-controls={`${id}-single-file`} onClick={() => setWorkflow('repair')}>Single-File Bank Repair</button>
           <button type="button" className="button button-secondary" aria-pressed={workflow === 'payouts'}
@@ -35,6 +39,13 @@ export function AccountingWorkbench({ initialPlatform }: { initialPlatform: Plat
           {rmaVisited ? (
             <Suspense fallback={<p className="price-section" role="status">Opening the RMA reconciler…</p>}>
               <RmaReconciler />
+            </Suspense>
+          ) : null}
+        </div>
+        <div id={`${id}-vat`} hidden={workflow !== 'vat'}>
+          {vatVisited ? (
+            <Suspense fallback={<p className="price-section" role="status">Opening the VAT auditor…</p>}>
+              <VatAuditor />
             </Suspense>
           ) : null}
         </div>

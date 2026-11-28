@@ -21,6 +21,7 @@ import { issue, type BatchDiffOptions, type StorePlatform } from '../shopify-pri
 import { buildStockTransfer, stockTransferFilenames, type StockTransferOptions, type StockTransferRulesSource } from '../stock-transfer/engine';
 import { buildSupplierDelta, inspectSupplierDeltaSource } from '../supplier-delta/engine';
 import type { SupplierDeltaMapping, SupplierDeltaSide } from '../supplier-delta/types';
+import { auditVat, vatFilenames, type VatInput } from '../vat-audit/engine';
 import { inspectImport, type ImportPlatform } from '../verify-import/inspector';
 import { parseWooCommerceBaseline } from '../woocommerce-price-diff';
 import { repairAudit } from '../worker/repair-views';
@@ -28,7 +29,7 @@ import { runPriceComparison } from '../whatif/simulator';
 import type { SignoffBrand } from '../branding/signoff-brand';
 import { buildWholesalePriceList, type WholesaleOptions } from '../wholesale-pricelist/engine';
 
-export const cliModes = ['repair', 'price-diff', 'verify', 'promo', 'supplier-delta', 'migrate', 'inventory-sync', 'cost-creep', 'purchase-order', 'categorize', 'wholesale-sheet', 'catalog-hygiene', 'reconcile-payouts', 'landed-cost', 'stock-transfer', 'rma-reconcile'] as const;
+export const cliModes = ['repair', 'price-diff', 'verify', 'promo', 'supplier-delta', 'migrate', 'inventory-sync', 'cost-creep', 'purchase-order', 'categorize', 'wholesale-sheet', 'catalog-hygiene', 'reconcile-payouts', 'landed-cost', 'stock-transfer', 'rma-reconcile', 'vat-audit'] as const;
 export const storePlatforms = ['shopify', 'woocommerce', 'bigcommerce'] as const satisfies readonly StorePlatform[];
 export const importPlatforms = [...storePlatforms, 'amazon'] as const satisfies readonly ImportPlatform[];
 export type CliMode = typeof cliModes[number];
@@ -77,6 +78,7 @@ export type CliRequest =
   | { mode: 'landed-cost'; source: LandedCostSource; options: LandedCostOptions }
   | { mode: 'stock-transfer'; baseline: CliFile; rules?: StockTransferRulesSource; options?: StockTransferOptions }
   | ({ mode: 'rma-reconcile' } & RmaInput)
+  | ({ mode: 'vat-audit' } & VatInput)
   | ({ mode: 'categorize' } & CategorizationInput)
   | { mode: 'migrate'; source: CliFile; sourcePlatform: StorePlatform; targetPlatform: StorePlatform };
 
@@ -314,6 +316,14 @@ export async function dispatchCli(request: CliRequest): Promise<CliResult> {
         artifact('restock-delta-csv', rmaFilenames.restockDelta, files.restockDelta),
         artifact('writeoff-ledger-csv', rmaFilenames.writeoffLedger, files.writeoffLedger),
         artifact('sign-off-html', rmaFilenames.html, files.html), audit);
+    }
+    case 'vat-audit': {
+      const { status, files } = await auditVat(request);
+      const audit = artifact('audit-json', vatFilenames.audit, files.audit);
+      return status === 'blocked' ? result(status, audit) : result(status,
+        artifact('filing-summary-csv', vatFilenames.filingSummary, files.filingSummary),
+        artifact('verified-register-csv', vatFilenames.register, files.register),
+        artifact('sign-off-html', vatFilenames.html, files.html), audit);
     }
     case 'supplier-delta': return supplierDelta(request.previous, request.next);
     case 'cost-creep': {

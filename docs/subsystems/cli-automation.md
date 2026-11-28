@@ -356,6 +356,29 @@ The first command passes with USD, EUR, and AED totals shown separately. Compare
 
 Exit `0` writes `rma-refund-ledger.csv`, `rma-restock-delta.csv`, `rma-writeoff-ledger.csv`, `rma-audit.json`, `rma-reconciliation-sign-off.html`, and `custody-manifest.json`. Exit `2` retains only the audit and custody manifest. Check the issues and physical source lines in the audit. Verify SHA-256 against the original bytes before resaving files. [Supported headers, refund cap, and review artifact contract](rma-reconcile.md)
 
+## vat-audit
+
+Provide `--ledger <csv>`, a fresh `--out-dir <dir>`, and exactly one schedule option.
+
+| Flag | Use |
+| --- | --- |
+| `--vat-preset <uk\|uae\|ksa\|eu-france\|au\|demo>` | Built-in rate schedule. `eu-france` is a France example and `demo` is the combined UK, UAE, and KSA example. |
+| `--rate-schedule <json>` | Local version 1 schedule with a rate in integer basis points for each jurisdiction and tax-code pair. |
+| `--allow-sequence-gaps` | Allow gaps between observed invoice slots, retaining the sequence findings in the audit. |
+| `--allow-one-cent-tolerance` | Allow a one-cent difference from the computed tax. Net plus tax must still equal gross exactly. |
+| `--workspace-profile <json>` | Apply saved Agency Sign-Off Branding to the offline report. |
+
+```sh
+npm run --silent repair-cli -- --mode vat-audit --ledger fixtures/m30/invoice-ledger.csv --vat-preset demo --out-dir ./batches/vat-demo
+npm run --silent repair-cli -- --mode vat-audit --ledger fixtures/m30/sequence-gap.csv --vat-preset demo --out-dir ./batches/vat-gap
+npm run --silent repair-cli -- --mode vat-audit --ledger fixtures/m30/duplicate-invoice.csv --vat-preset demo --out-dir ./batches/vat-duplicate
+npm run --silent repair-cli -- --mode vat-audit --ledger fixtures/m30/rate-mismatch.csv --vat-preset demo --out-dir ./batches/vat-rate-hold
+```
+
+The first command passes with separate GBP, AED, and SAR buckets. The next three hold for a sequence gap, a duplicate invoice number, and a one-cent scheduled tax mismatch. The gap and rate options can be used independently when the relevant difference is accepted for the batch. Duplicate invoice numbers and chronological inversions always hold.
+
+Exit `0` writes `vat-filing-summary.csv`, `verified-invoice-register.csv`, `vat-prefiling-sign-off.html`, `vat-audit.json`, and `custody-manifest.json`. Exit `2` leaves `vat-audit.json` and `custody-manifest.json`. Compare the input and output hashes against the file bytes and use the audit to review the issue lines and options. [Ledger fields, schedules, and audit rules](vat-audit.md)
+
 ## Legacy single-file repair
 
 Keep `--mode` absent for the original single-file interface.

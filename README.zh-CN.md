@@ -2,7 +2,7 @@
 
 [English](README.md) · [العربية](README.ar.md) · **简体中文**
 
-**ImportMedic** 是一款纯浏览器本地运行、零文件上传的跨境电商表格运营与财务对账工作台（配套 16 模式离线命令行工具）。支持 Shopify、Shopify Markets、WooCommerce、传统 BigCommerce、Amazon Seller Central 以及 QuickBooks Online / Stripe / PayPal / Xero / FreshBooks 表格处理。所有文件解析、计算、回滚校验与签字报告生成都在用户本机内存和 Web Worker 中执行，页面启用严格内容安全策略（`Content-Security-Policy: connect-src 'none'`），敏感价格表、成本表和银行流水不会离开你的设备。
+**ImportMedic** 是一款纯浏览器本地运行、零文件上传的跨境电商表格运营与财务对账工作台（配套 17 模式离线命令行工具）。支持 Shopify、Shopify Markets、WooCommerce、传统 BigCommerce、Amazon Seller Central 以及 QuickBooks Online / Stripe / PayPal / Xero / FreshBooks 表格处理。所有文件解析、计算、回滚校验与签字报告生成都在用户本机内存和 Web Worker 中执行，页面启用严格内容安全策略（`Content-Security-Policy: connect-src 'none'`），敏感价格表、成本表和银行流水不会离开你的设备。
 
 ---
 
@@ -19,6 +19,7 @@
 - [集装箱到岸成本分摊（Landed Cost Calculator）](#集装箱到岸成本分摊landed-cost-calculator)
 - [套装 BOM 成本汇总、供应商涨价监控与跨平台迁移](#套装-bom-成本汇总供应商涨价监控与跨平台迁移)
 - [财务表格修复、自动分类、回款对账与退货 RMA 核对（Accounting Workbench）](#财务表格修复自动分类回款对账与退货-rma-核对accounting-workbench)
+- [VAT/GST 税率与发票编号审计](#vatgst-税率与发票编号审计)
 - [配方与工作区配置复用](#配方与工作区配置复用)
 - [本地命令行工具（CLI）](#本地命令行工具cli)
 - [构建、测试与公开导出校验](#构建测试与公开导出校验)
@@ -133,6 +134,14 @@ npm run preview -- --port 4173 --strictPort
 
 ---
 
+## VAT/GST 税率与发票编号审计
+
+1. 在首页 `/` 的 **Accounting workflow** 里打开 **VAT & Invoice Sequence Auditor**。点 **Load Synthetic Multi-Jurisdiction Demo** 可体验英国、阿联酋和沙特示例，也可先选 **Rate schedule**，再选择本地 **Invoice Ledger CSV**。用 **Custom JSON** 加载自己的税率表。欧盟预设仅用法国举例，含 20% 标准税率和 10% 减免税率，成员国税率各异。
+2. 按发票编号前缀复核缺号、重复和日期倒序，并查看原始物理行号。审计核对发票和贷项通知单金额的正负号，要求 `净额 + 税额 = 总额` 精确到分，并根据选定税率用四舍六入五成双计算带符号税额。汇总按币种、税务辖区和税码分开。默认严格检查。仅在确认适用于本批次时开启 **Allow sequence gaps** 或 **Allow ±1 cent tax tolerance**，并复核审计中保留的发现。
+3. 出现 **Filing pack ready** 后可下载 **VAT Filing Summary CSV**、**Verified Register CSV**、**Offline Sign-Off HTML** 和 **Audit JSON**。可加载 **Workspace Profile** 或填写 **Agency Sign-Off Branding** 设置离线报告抬头。出现 **HOLD — review required** 时，只能下载 **Audit JSON**，按提示修正原始文件后重跑。申报前可用这些文件按所选税率表复核台账。 [字段、税率表和审计规则](docs/subsystems/vat-audit.md)
+
+---
+
 ## 配方与工作区配置复用
 
 - **供应商配方（Supplier Recipe JSON，v1–v6 兼容）**：保存单个供应商的列映射、工作表名、加价阶梯与护栏配置；下次换新文件加载时自动校验表头、汇率与关键确认项。
@@ -142,7 +151,7 @@ npm run preview -- --port 4173 --strictPort
 
 ## 本地命令行工具（CLI）
 
-无需启动浏览器，直接用 Node 24 离线批处理全部 16 种模式（`repair`、`price-diff`、`verify`、`promo`、`supplier-delta`、`migrate`、`inventory-sync`、`stock-transfer`、`cost-creep`、`purchase-order`、`categorize`、`wholesale-sheet`、`catalog-hygiene`、`reconcile-payouts`、`landed-cost`、`rma-reconcile`）：
+无需启动浏览器，直接用 Node 24 离线批处理全部 17 种模式（`repair`、`price-diff`、`verify`、`promo`、`supplier-delta`、`migrate`、`inventory-sync`、`stock-transfer`、`cost-creep`、`purchase-order`、`categorize`、`wholesale-sheet`、`catalog-hygiene`、`reconcile-payouts`、`landed-cost`、`rma-reconcile`、`vat-audit`）。
 
 ```sh
 # 1) 多仓库存调拨规划（退出 0 生成调拨与回滚包；重复仓/非法箱规退出 2 并扣留原生 CSV）
@@ -164,7 +173,12 @@ npm run --silent repair-cli -- --mode landed-cost \
   --currency USD --method by-value --duty-base CIF \
   --freight-cents 10103 --insurance-cents 211 --handling-cents 307 --other-charges-cents 19 \
   --out-dir ./batches/landed-cost-demo
+
+# 4) VAT/GST 税率与发票编号审计
+npm run --silent repair-cli -- --mode vat-audit --ledger fixtures/m30/invoice-ledger.csv --vat-preset demo --out-dir ./batches/vat-demo
 ```
+
+用 `--mode vat-audit --ledger <csv>` 指定发票台账，在 `--vat-preset <uk|uae|ksa|eu-france|au|demo>` 和 `--rate-schedule <json>` 中选一项，并用 `--out-dir <dir>` 指定新建或空的目录。可选参数为 `--allow-sequence-gaps`、`--allow-one-cent-tolerance` 和 `--workspace-profile <json>`。退出码 `2` 表示批次待复核，目录只保留 `vat-audit.json` 和 `custody-manifest.json`。 [VAT/GST 命令和阻断示例](docs/subsystems/cli-automation.md#vat-audit)
 
 全部 CLI 参数、退出码及验证步骤见 [docs/subsystems/cli-automation.md](docs/subsystems/cli-automation.md)，各模块技术合同见 [docs/subsystems/README.md](docs/subsystems/README.md)。
 

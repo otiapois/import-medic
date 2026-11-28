@@ -1,5 +1,11 @@
 # Changelog
 
+## v3.0.0 (M30)
+
+- Open **VAT & Invoice Sequence Auditor** in the home Accounting Workbench to check an invoice ledger against a selected VAT/GST rate schedule. Review missing invoice numbers, duplicates, and date inversions within each observed prefix series.
+- Check invoice and credit-note signs, exact net-plus-tax arithmetic, and signed half-even rounding at the scheduled rate. Review totals separately by currency, jurisdiction, and tax code. Gap allowance and a one-cent tax tolerance require explicit opt-in and remain visible in the audit.
+- Download the filing summary CSV, verified register CSV, audit JSON, and branded offline pre-filing sign-off from a passing run. Run the same checks with `repair-cli --mode vat-audit`. A hold keeps the audit available. The CLI returns exit `2` and also keeps the custody manifest.
+
 ## v2.9.0 (M29)
 
 - Open **RMA Returns Reconciler** in the Accounting Workbench to compare original orders and warehouse inspections with an optional refund payout CSV. Review gross refunds, restocking fees, and net refunds by currency. The reconciler checks cumulative gross refunds against the original order payment in exact cents.

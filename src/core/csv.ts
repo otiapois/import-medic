@@ -30,8 +30,8 @@ export function decodeCsv(bytes: Uint8Array, { retainNulls = false } = {}): { te
 
 export type CsvDelimiter = ',' | '\t';
 
-export function hasMalformedCsvQuotes(record: CsvRecord): boolean {
-  if (!record.cells.some(value => value.includes('"'))) return false;
+export function hasMalformedCsvQuotes(record: CsvRecord, strictDelimiter?: CsvDelimiter): boolean {
+  if (strictDelimiter === undefined ? !record.cells.some(value => value.includes('"')) : !record.raw.includes('"')) return false;
   // Papa has already split the cells. Confirm that quotes in their values were escaped in the source.
   let cursor = 0;
   for (const [index, value] of record.cells.entries()) {
@@ -39,10 +39,13 @@ export function hasMalformedCsvQuotes(record: CsvRecord): boolean {
     const written = quoted ? '"' + value.replaceAll('"', '""') + '"' : value;
     if (!quoted && value.includes('"') || !record.raw.startsWith(written, cursor)) return true;
     cursor += written.length;
-    if (quoted) while (record.raw[cursor] === ' ' || record.raw[cursor] === '\t') cursor++;
-    if (index < record.cells.length - 1) cursor++;
+    if (quoted && strictDelimiter === undefined) while (record.raw[cursor] === ' ' || record.raw[cursor] === '\t') cursor++;
+    if (index < record.cells.length - 1) {
+      if (strictDelimiter !== undefined && record.raw[cursor] !== strictDelimiter) return true;
+      cursor++;
+    }
   }
-  return false;
+  return strictDelimiter !== undefined && cursor !== record.raw.length;
 }
 
 export function parseCsv(text: string, delimiter: CsvDelimiter = ','): { records: CsvRecord[]; lineEnding: DetectedLineEnding } {

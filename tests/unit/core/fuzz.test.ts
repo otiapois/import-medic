@@ -37,6 +37,8 @@ import type { SupplierRecipe } from '../../../src/core/shopify-price-diff/recipe
 import { createWorkspaceProfile, parseWorkspaceProfile, serializeWorkspaceProfile } from '../../../src/core/shopify-price-diff/workspace-profile';
 import { createSignoffHtml } from '../../../src/core/shopify-price-diff/signoff-html';
 import type { RowResolution } from '../../../src/core/shopify-price-diff/types';
+import { auditVat, type VatInput } from '../../../src/core/vat-audit/engine';
+import { vatLedgerHeaders } from '../../../src/core/vat-audit/source';
 import { buildStockTransfer } from '../../../src/core/stock-transfer/engine';
 import { parseWooCommerceBaseline } from '../../../src/core/woocommerce-price-diff';
 import { inspectImport } from '../../../src/core/verify-import/inspector';
@@ -3028,7 +3030,103 @@ describe('M29 deterministic RMA refund and restock adversaries', () => {
   }, 120_000);
 });
 
-it('accounts for all 60,470 seeded executions without skips', () => {
-  expect(fuzzExecutions).toEqual({ accepted: 60_470, discarded: 0, properties: 92 });
+describe('M30 deterministic VAT and sequence adversaries', () => {
+  const encode = (rows: string[][]) => serializeCsv(vatLedgerHeaders, rows, 'vat-audit');
+  const vat = (text: string, options: Partial<VatInput> = {}) =>
+    auditVat({ ledger: { filename: 'invoices.csv', bytes: bytes(text) }, schedule: { preset: 'demo' }, ...options });
+  const invoice = (id: string, date: string) => [id, date, 'invoice', 'UK', 'STANDARD', 'GBP', '100', '20', '120'];
+
+  it('identifies exact prefixes, numeric aliases and inversions at original physical lines', async () => {
+    await checkAsyncFuzz(fc.asyncProperty(
+      fc.integer({ min: 1, max: 9000 }), fc.integer({ min: 1, max: 95 }), fc.boolean(), fc.boolean(), fc.nat({ max: 3 }),
+      fc.constantFrom('clean', 'gap', 'duplicate', 'alias', 'inversion', 'gap-and-inversion'),
+      async (start, missing, allowSequenceGaps, reversed, blanks, mutation) => {
+        const digits = (n: number) => String(n).padStart(5, '0');
+        const hasGap = mutation === 'gap' || mutation === 'gap-and-inversion';
+        const inversion = mutation === 'inversion' || mutation === 'gap-and-inversion';
+        const duplicate = mutation === 'duplicate' || mutation === 'alias';
+        const second = mutation === 'duplicate' ? digits(start) : mutation === 'alias' ? String(start) : digits(start + 1 + (hasGap ? missing : 0));
+        const first = invoice('INV-' + digits(start), '2026-10-02');
+        const higher = invoice('INV-' + second, inversion ? '2026-10-01' : '2026-10-03');
+        const other = invoice('OTHER, "quoted"\r\n\nprefix-' + digits(start), '2026-10-04');
+        const text = encode(reversed ? [higher, other, first] : [first, other, higher]).replace('\r\n', '\r\n'.repeat(1 + blanks));
+        const result = await vat(text, { allowSequenceGaps });
+        expect(result.status).toBe(inversion || duplicate || (hasGap && !allowSequenceGaps) ? 'blocked' : 'ready');
+        expect(result.summary.sequence).toEqual({ seriesCount: 2, gapCount: Number(hasGap), missingCount: hasGap ? String(missing) : '0',
+          duplicateCount: Number(duplicate), inversionCount: Number(inversion) });
+        const lines = (reversed ? [6, 2] : [2, 6]).map(line => line + blanks);
+        if (hasGap) expect(result.issues.find(issue => issue.code === 'sequence-gap')).toMatchObject({
+          lines, severity: allowSequenceGaps ? 'accepted' : 'hold',
+          range: { count: String(missing), missingNumbers: Array.from({ length: missing }, (_, i) => 'INV-' + digits(start + 1 + i)) },
+        });
+        if (inversion) expect(result.issues.find(issue => issue.code === 'date-inversion')).toMatchObject({ lines });
+        if (duplicate) expect(result.issues[0]).toMatchObject({
+          code: mutation === 'alias' ? 'duplicate-sequence-slot' : 'duplicate-invoice-number', pairs: [[blanks + 2, blanks + 6]],
+        });
+        if (result.status === 'ready') expect(parseCsv(strFromU8(result.files.register)).records.slice(1).map(record => record.cells[9]))
+          .toEqual([2, 3, 6].map(line => String(line + blanks)));
+      },
+    ), { seed: seed + 3000, numRuns: 1_000 });
+  }, 120_000);
+
+  it('matches an independent nearest-even reference across signed amounts, presets and isolated currencies', async () => {
+    const rates = [
+      ['uk', 'UK', 'STANDARD', 2000, 'GBP'], ['uk', 'UK', 'REDUCED', 500, 'GBP'], ['uk', 'UK', 'ZERO', 0, 'GBP'],
+      ['uae', 'UAE', 'STANDARD', 500, 'AED'], ['ksa', 'KSA', 'STANDARD', 1500, 'SAR'],
+      ['au', 'AU', 'STANDARD', 1000, 'AUD'], ['eu-france', 'FR', 'REDUCED', 1000, 'EUR'],
+    ] as const;
+    await checkAsyncFuzz(fc.asyncProperty(
+      fc.constantFrom(...rates), fc.bigInt({ min: 0n, max: 10n ** 30n }), fc.nat({ max: 39 }), fc.boolean(),
+      async ([preset, jurisdiction, taxCode, bps, currency], amount, residue, credit) => {
+        const magnitude = amount * 40n + BigInt(residue);
+        const sign = credit ? -1n : 1n;
+        const net = magnitude * sign;
+        const product = magnitude * BigInt(bps);
+        const lower = product / 10_000n;
+        const upper = lower + 1n;
+        const midpoint = (lower + upper) * 10_000n;
+        const tax = (product * 2n < midpoint || (product * 2n === midpoint && lower % 2n === 0n) ? lower : upper) * sign;
+        const line = (id: string, code: string) => [id, '2000-02-29', credit ? 'credit-note' : 'invoice',
+          jurisdiction, taxCode, code, cents(net), cents(tax), cents(net + tax)];
+        const result = await vat(encode([line('0005', currency), line('0006', 'USD')]), { schedule: { preset } });
+        expect(result.status, result.files.audit).toBe('ready');
+        expect(result.summary.buckets.map(bucket => [bucket.currency, bucket.netCents, bucket.taxCents, bucket.grossCents]))
+          .toEqual([currency, 'USD'].sort().map(code => [code, String(net), String(tax), String(net + tax)]));
+        expect(JSON.parse(result.files.audit).rows.map((row: { expectedTaxCents: string }) => row.expectedTaxCents))
+          .toEqual([String(tax), String(tax)]);
+      },
+    ), { seed: seed + 3001, numRuns: 1_000 });
+  }, 120_000);
+
+  it('keeps both overrides from bypassing identity, signs, unknown rates and larger tax differences', async () => {
+    await checkAsyncFuzz(fc.asyncProperty(
+      fc.bigInt({ min: 1n, max: 10n ** 30n }), fc.boolean(), fc.boolean(), fc.boolean(),
+      fc.constantFrom('one-cent', 'unbalanced', 'sign-flipped', 'unknown', 'two-cents'),
+      async (dollars, credit, allowOneCentTolerance, zeroRate, error) => {
+        const sign = credit ? -1n : 1n;
+        const net = dollars * 100n * sign;
+        const expected = zeroRate ? 0n : dollars * 5n * sign;
+        const tax = expected + (error === 'one-cent' ? sign : error === 'two-cents' ? sign * 2n : 0n);
+        const gross = net + tax + (error === 'unbalanced' ? sign : 0n);
+        const direction = error === 'sign-flipped' ? -1n : 1n;
+        const input = encode([['P-0001', '2026-01-01', credit ? 'credit-note' : 'invoice', 'UAE',
+          error === 'unknown' ? 'standard' : zeroRate ? 'ZERO' : 'STANDARD', 'AED',
+          cents(net * direction), cents(tax * direction), cents(gross * direction)]]);
+        const result = await vat(input, { schedule: { preset: 'uae' }, allowSequenceGaps: true, allowOneCentTolerance });
+        const code = error === 'unbalanced' ? 'unbalanced-amounts' : error === 'sign-flipped' ? 'document-sign' :
+          error === 'unknown' ? 'unknown-tax-code' : error === 'one-cent' && allowOneCentTolerance ? 'rate-tolerance-applied' : 'rate-mismatch';
+        expect(result.issues[0]?.code).toBe(code);
+        expect(result.status).toBe(code === 'rate-tolerance-applied' ? 'ready' : 'blocked');
+        if (result.status === 'blocked') expect(result.custody.outputs).toEqual({});
+        if (error === 'one-cent' || error === 'two-cents') expect(result.issues[0]).toMatchObject({
+          rateBps: zeroRate ? 0 : 500, expectedCents: String(expected), actualCents: String(tax), deltaCents: String(tax - expected),
+        });
+      },
+    ), { seed: seed + 3002, numRuns: 500 });
+  }, 120_000);
+});
+
+it('accounts for all 62,970 seeded executions without skips', () => {
+  expect(fuzzExecutions).toEqual({ accepted: 62_970, discarded: 0, properties: 95 });
   console.info(`Deterministic fuzz: ${fuzzExecutions.accepted} accepted, ${fuzzExecutions.discarded} discarded across ${fuzzExecutions.properties} properties.`);
 });

@@ -1,0 +1,43 @@
+.vat-auditor, .vat-review { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.vat-heading > div { flex: 1 1 27rem; }
+.vat-heading > .button, .vat-auditor .price-file .button, .vat-downloads .button { max-width: 100%; white-space: normal; }
+.vat-setup, .vat-policies { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.vat-setup .price-file, .vat-policies, .vat-schedule { background: var(--canvas); }
+.vat-setup .drop-zone { background: var(--surface); }
+.vat-setup .drop-zone[data-dragging='true'] { background: var(--teal-soft); }
+.vat-schedule, .vat-policies { min-width: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+.vat-schedule { display: grid; align-content: start; gap: 6px; }
+.vat-schedule .price-file { padding: 0; border: 0; }
+.vat-schedule > label { font-size: .9rem; font-weight: 650; }
+.vat-schedule select {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  padding: 6px 9px;
+  border: 1px solid var(--control-line);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 500;
+}
+.vat-policies legend, .vat-downloads h4, .vat-issues h4 { font-size: .95rem; font-weight: 700; }
+.vat-policies legend { padding-inline: 4px; }
+.vat-policies .field-help { margin-top: 3px; }
+.vat-review { gap: 9px; padding-top: 14px; border-top: 1px solid var(--line); }
+.vat-review-heading, .vat-receipt-heading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
+.vat-review-heading { justify-content: space-between; }
+.vat-receipt { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--canvas); }
+.vat-receipt-heading span { color: var(--muted); font-size: .85rem; }
+.vat-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
+.vat-metrics > div { padding: 7px 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface); }
+.vat-metrics dt { color: var(--muted); font-size: .8rem; font-weight: 650; }
+.vat-metrics dd { font-size: 1.1rem; font-weight: 720; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.vat-totals td { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.vat-issues [data-severity='accepted'] { border-inline-start-color: var(--teal-strong); background: var(--teal-soft); }
+.vat-downloads { display: grid; gap: 7px; }
+
+@media (max-width: 650px) {
+  .vat-setup, .vat-policies { grid-template-columns: minmax(0, 1fr); }
+  .vat-setup .drop-zone { min-height: 0; padding-block: 8px; }
+  .vat-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
