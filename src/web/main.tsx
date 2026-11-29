@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { AccountingWorkbench } from './AccountingWorkbench';
 import { App } from './App';
 import { getInitialWorkbenchKind } from './initial-workbench';
@@ -6,12 +7,22 @@ import type { WorkbenchClientPage } from './seo/routes';
 
 if (import.meta.env.DEV) {
   void (async () => {
-    const [{ createRoot }, { getPage }] = await Promise.all([import('react-dom/client'), import('./seo/routes')]);
+    const [{ createRoot }, { getPage, isStaticLandingPage }] = await Promise.all([import('react-dom/client'), import('./seo/routes')]);
     const page = getPage(pathname);
     document.title = page.title;
     if ('locale' in page) {
       document.documentElement.lang = page.locale;
       document.documentElement.dir = page.direction;
+      if (isStaticLandingPage(page)) {
+        const StaticLanding = lazy(async () => {
+          const { CsvViewerLandingShell, SupplierMapperLandingShell } = await import('./pages/CsvViewerLandingShell');
+          return { default: () => page.tool === 'viewer'
+            ? <CsvViewerLandingShell page={page} />
+            : <SupplierMapperLandingShell page={page} /> };
+        });
+        createRoot(root).render(<Suspense><StaticLanding /></Suspense>);
+        return;
+      }
       const { SeoLandingShell } = await import('./pages/SeoLandingShell');
       createRoot(root).render(<SeoLandingShell page={page} />);
       return;

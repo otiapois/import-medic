@@ -4,7 +4,9 @@ import { catalogErrors } from './catalog';
 import type { CatalogError, Faq } from './catalog';
 import { seoLandingPages } from './landing-pages';
 import type { SeoLandingPage } from './landing-pages';
-import { landingNavLinks, platformNavLinks, SHOPIFY_PRICE_UPDATE_PATH } from './navigation';
+import { CSV_VIEWER_PATH, landingNavLinks, platformNavLinks, SHOPIFY_PRICE_UPDATE_PATH, SUPPLIER_MAPPER_LANDING_PATH } from './navigation';
+import { staticLandingPages } from './static-landings';
+import type { StaticLandingPage } from './static-landings';
 
 export type { SeoLandingPage } from './landing-pages';
 export { SHOPIFY_PRICE_UPDATE_PATH } from './navigation';
@@ -27,14 +29,19 @@ export interface WorkbenchPage {
   footerLinks?: readonly { path: string; label: string }[];
 }
 
-export type Page = WorkbenchPage | SeoLandingPage;
+type LandingPage = SeoLandingPage | StaticLandingPage;
+export type Page = WorkbenchPage | LandingPage;
 export type WorkbenchClientPage = Pick<WorkbenchPage, 'path' | 'platform' | 'guide' | 'footerLinks'>;
 
-export function isSeoLandingPage(page: Page): page is SeoLandingPage {
+export function isSeoLandingPage(page: Page): page is LandingPage {
   return 'locale' in page;
 }
 
-export function getClientPage(page: Page): WorkbenchClientPage | SeoLandingPage {
+export function isStaticLandingPage(page: Page): page is StaticLandingPage {
+  return 'kind' in page && page.kind === 'static';
+}
+
+export function getClientPage(page: Page): WorkbenchClientPage | LandingPage {
   if (isSeoLandingPage(page)) return page;
   const { path, platform, guide, footerLinks } = page;
   return { path, platform, ...(guide ? { guide } : {}), ...(footerLinks ? { footerLinks } : {}) };
@@ -109,10 +116,15 @@ const homePage: WorkbenchPage = {
   examples: homeExamples,
   faq: homeExamples.map((error) => error.faq[0]),
   guide,
-  footerLinks: Object.values(landingNavLinks),
+  footerLinks: [
+    ...Object.values(landingNavLinks),
+    { path: CSV_VIEWER_PATH, label: 'CSV viewer and validator' },
+    { path: SUPPLIER_MAPPER_LANDING_PATH, label: 'Supplier CSV mapping guide' },
+  ],
 };
 
-export const LAUNCH_ROUTES: readonly string[] = ['/', SHOPIFY_PRICE_UPDATE_PATH, ...seoLandingPages.map(({ path }) => path)];
+const landingPages = [...seoLandingPages, ...staticLandingPages];
+export const LAUNCH_ROUTES: readonly string[] = ['/', SHOPIFY_PRICE_UPDATE_PATH, ...landingPages.map(({ path }) => path)];
 
 const priceUpdateExample: CatalogError = {
   code: 'supplier-price-update',
@@ -173,18 +185,18 @@ const workbenchPages: readonly WorkbenchPage[] = [
   priceUpdatePage,
 ];
 
-export const pages: readonly Page[] = [...workbenchPages, ...seoLandingPages];
+export const pages: readonly Page[] = [...workbenchPages, ...landingPages];
 
 export function validateRoutes() {
   const paths = new Set(pages.map(({ path }) => path));
   if (sluggedErrors.length !== fixPages.length || workbenchPages.length !== 13 ||
-      seoLandingPages.length !== 4 || paths.size !== pages.length) {
-    throw new Error('Expected 13 original workbench routes and four distinct A1 landing routes');
+      seoLandingPages.length !== 4 || staticLandingPages.length !== 3 || paths.size !== pages.length) {
+    throw new Error('Expected 13 workbench routes, four A1 landing routes and three A4 landing routes');
   }
   const launch = new Set(LAUNCH_ROUTES);
-  if (LAUNCH_ROUTES.length !== 6 || launch.size !== 6 || !launch.has('/') || !launch.has(SHOPIFY_PRICE_UPDATE_PATH) ||
-      seoLandingPages.some(({ path }) => !launch.has(path))) {
-    throw new Error('Expected the two original launch routes and four A1 landing routes in the sitemap');
+  if (LAUNCH_ROUTES.length !== 9 || launch.size !== 9 || !launch.has('/') || !launch.has(SHOPIFY_PRICE_UPDATE_PATH) ||
+      landingPages.some(({ path }) => !launch.has(path))) {
+    throw new Error('Expected the two workbench launch routes and seven landing routes in the sitemap');
   }
   for (const field of ['title', 'description', 'heading'] as const) {
     if (new Set(pages.map((page) => page[field])).size !== pages.length) {

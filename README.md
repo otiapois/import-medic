@@ -8,12 +8,16 @@ On the Accounting Workbench or Price Update Studio, open **What do you need to d
 
 [Open ImportMedic on GitHub Pages](https://otiapois.github.io/import-medic/)
 
-Use the live link above for the hosted demo. Build this v3.5.0 source locally to try the four A1 landing pages. The links below are their GitHub Pages addresses once the owner publishes v3.5.0. In the default local preview, open the same paths without the `/import-medic` prefix.
+Use the link above for the hosted demo. Build this v3.6.0 source locally to try the entry pages listed below. In the default local preview, open the same paths without the `/import-medic` prefix. GitHub Pages serves the entry pages once the owner publishes a build that includes them. The CSV viewer and supplier mapping pages first appear in v3.6.0.
 
 - Salla / Zid CSV import preflight · [English](https://otiapois.github.io/import-medic/salla-zid-csv-import-fix/) · [العربية](https://otiapois.github.io/import-medic/ar/salla-zid-csv-import-fix/)
 - Shopify / WooCommerce CSV repair · [English](https://otiapois.github.io/import-medic/shopify-woocommerce-csv-repair/) · [العربية](https://otiapois.github.io/import-medic/ar/shopify-woocommerce-csv-repair/)
+- CSV viewer and validator · [English](https://otiapois.github.io/import-medic/csv-viewer-and-validator/)
+- Supplier sheet to Salla, Zid, or Shopify · [English](https://otiapois.github.io/import-medic/supplier-csv-to-salla-zid/) · [العربية](https://otiapois.github.io/import-medic/ar/supplier-csv-to-salla-zid/)
 
 Use the bundled samples to try the existing Salla catalog preflight and Shopify Products fixer. Your own CSV and XLSX files are local engine inputs. The v3.5.0 before-and-after diagnostic helper summarizes findings and unchanged healthy rows from the current result. A sample result covers only its own input. Network observations, when supplied, identify the window measured. [Diagnostic summary contract](docs/subsystems/commercial-and-seo.md#before-and-after-diagnostic-summary)
+
+The CSV viewer entry opens a local repair demo with a Windows-1252 sample and SKU `00123`. The supplier entry opens the mapper in Price Update Studio. Choose Salla, Zid, or Shopify Products, then add a CSV or XLSX sheet or try the ten-row synthetic 1688 example. Review the suggested column matches, enter the exchange rate and a pricing rule, and resolve any blocking findings. A passing run offers a UTF-8 CSV with a BOM. Keep SKU cells such as `00881` as text in Excel, and check your store's current template and import settings before importing. [Supplier mapping workflow](docs/subsystems/supplier-mapper.md)
 
 ImportMedic compares a Shopify, WooCommerce, or legacy BigCommerce product export with one to three supplier CSV or XLSX files in your browser. Use supplier prices directly or calculate retail prices from wholesale costs, with optional manual currency conversion, cost brackets, and stock updates where supported. Attach a bundle bill of materials to recalculate kit costs when component prices change. Review proposed changes and competing offers before downloading matched update and rollback CSVs, audits, or a standalone Client Sign-Off HTML report. Save supplier mappings and store defaults as separate JSON files. A separate workbench repairs Shopify Products, QuickBooks Online Bank, Stripe or PayPal, Xero bank statement, and FreshBooks expense CSVs and offers a printable Bookkeeper Sign-Off HTML report.
 
@@ -333,10 +337,13 @@ Use a separate output directory for each run. Completed explicit modes write `cu
 | `rma-reconcile` | A refund ledger, resellable-only stock delta, damaged and quarantine ledger, JSON audit, and branded offline RMA sign-off for review |
 | `vat-audit` | A VAT/GST filing summary and verified invoice register, JSON audit, and branded offline pre-filing sign-off |
 | `mena-preflight` | Salla or Zid CSV parts, a SHA-256 audit, and an optional offline price check card and scoped rollback |
+| `supplier-map` | A checked Salla, Zid, or Shopify Products CSV from a local supplier sheet, with column decisions and source-line findings in the JSON audit |
 
 Exit `0` means the local run passed. Exit `2` means a hold, rejected candidate, or reconciliation with exceptions. The available files remain in the batch directory for review. Exit `1` means an argument, input/output, or execution error. The unsigned manifest lists the SHA-256 of the original input bytes and each emitted result. Keep it with the originals and outputs to check for byte changes.
 
 For Salla or Zid, use `--mode mena-preflight --preset <salla|zid> --input <csv>` with an optional `--baseline <csv>` and a fresh `--out-dir <dir>`. Add `--strict` for the same whole-batch yellow hold as the browser. Without it, a run with yellow findings can export a partial set of passing rows. Red always holds the batch. [Preflight commands, split limits, and exit codes](docs/subsystems/cli-automation.md#mena-preflight)
+
+Use `--mode supplier-map` to map a local supplier file and price it using your rate and rule. Exit `2` retains the audit and custody manifest so you can correct the source or mapping and rerun. [Supplier mapping command and options](docs/subsystems/cli-automation.md#supplier-map)
 
 Pass a saved Supplier Recipe JSON to `price-diff` with its supplier file. Review the current mapping, worksheet, and any currency or conflict settings before confirming them for this batch. For earlier single-file scripts, omitting `--mode` preserves `--platform`, the CSV stream on stdout or `--output`, and the optional `--audit` JSON. [CLI commands, options, and exit codes](docs/subsystems/cli-automation.md)
 
@@ -406,7 +413,7 @@ flowchart LR
   P --> Q[Target creation CSV, migration audit, and offline sign-off]
 ```
 
-Vite bundles and prerenders 17 pages. The browser reads file bytes and builds downloads in memory. React provides the workbench, Papa Parse handles CSV, and fflate with fast-xml-parser reads XLSX worksheet data. [Subsystem contracts](docs/subsystems/README.md)
+Vite bundles and prerenders 20 route pages. The browser reads file bytes and builds downloads in memory. React provides the workbench, Papa Parse handles CSV, and fflate with fast-xml-parser reads XLSX worksheet data. [Subsystem contracts](docs/subsystems/README.md)
 
 ## Build and checks
 
@@ -420,7 +427,7 @@ npm run test:e2e
 
 GitHub CI installs the locked dependencies and runs type checking, unit tests, seeded fuzz tests, and the build on pushes and pull requests. It also exports the committed public source and typechecks from that directory. The browser suite runs against the local production preview with installed Microsoft Edge. Use `npm run dev` for development.
 
-For Cloudflare Pages, build into `dist/` with `SITE_URL` set to the approved HTTPS origin. The build default `https://importmedic.example` is for local use. For GitHub Pages, the manually triggered workflow builds with `VITE_BASE=/import-medic/` and `SITE_URL=https://otiapois.github.io`. Both builds include six indexable pages in the sitemap and mark the other 11 pages `noindex,follow`. [Deployment and indexing contract](docs/subsystems/commercial-and-seo.md#static-routes-and-indexing)
+For Cloudflare Pages, build into `dist/` with `SITE_URL` set to the approved HTTPS origin. The build default `https://importmedic.example` is for local use. For GitHub Pages, the manually triggered workflow builds with `VITE_BASE=/import-medic/` and `SITE_URL=https://otiapois.github.io`. Both builds include nine indexable route pages in the sitemap and mark the other 11 route pages `noindex,follow`. [Deployment and indexing contract](docs/subsystems/commercial-and-seo.md#static-routes-and-indexing)
 
 To prepare a source snapshot from a Git checkout, use `npm run export:public -- <targetDir>` with a new or empty destination. The exporter verifies committed `HEAD` files, including the three manuals, the CI and Pages workflows, and production source with names such as `local-settings.ts`. Its public path allowlist keeps research, internal tasks, logs, and scratch material out of the snapshot. Keep the exclusion tokens `local`, `draft`, `scratch`, `temp`, `tmp`, `backup`, `cache`, `research`, `internal`, `private`, `secret`, and `secrets` out of new public fixture filenames. Run `npm run typecheck` from the exported directory with the release dependencies. Release changes are listed in the [changelog](CHANGELOG.md).
 
@@ -430,6 +437,7 @@ To prepare a source snapshot from a Git checkout, use `npm run export:public -- 
 
 ### 核心功能模块
 
+- **供应商表列映射（v3.6.0）**识别中文、阿语和英文表头，根据手工输入的汇率和定价规则计算零售价。核对映射与重复项后，可下载供 Salla、Zid 或 Shopify 使用的 CSV。 [中文操作说明](README.zh-CN.md#供应商表列映射与换汇定价)
 - **多平台安全改价与逐字节回滚（Build Update & Rollback）**：将 Shopify / Shopify Markets / WooCommerce / BigCommerce / Amazon 商品导出表与 1–3 份供应商 CSV/XLSX 对比，支持成本倍率、毛利率、阶梯成本档、人工汇率换算、套装 BOM 成本汇总及毛利 What-If 模拟；每次导出均成对生成**更新 CSV** 与**逐字节可回滚 CSV**，以及可离线打开的签字 HTML 报告。
 - **导入前独立核验（Verify Before Import）**：上传原始导出表与待导入/回滚 CSV，在不重建批次的情况下独立校验 SKU 身份、允许改动的列、商品分组规则与 SHA-256 指纹。
 - **Salla / Zid 商品目录预检（v3.3.0）**在本机按所选配置检查新 CSV，按文件、物理行号、SKU 和商品变体定位问题。通过后下载带 UTF-8 BOM 的分卷文件。提供旧表时，可核对可验证的价格变化。 [完整中文操作说明](README.zh-CN.md#salla--zid-商品目录预检)

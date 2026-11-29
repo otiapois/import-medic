@@ -3,15 +3,16 @@ import { RECOGNIZED_RULE_IDS } from '../core/index';
 import { AccountingWorkbench } from './AccountingWorkbench';
 import { App } from './App';
 import { getInitialWorkbenchKind } from './initial-workbench';
+import { CsvViewerLandingShell, SupplierMapperLandingShell } from './pages/CsvViewerLandingShell';
 import { SeoLandingShell } from './pages/SeoLandingShell';
 import { RepairSettingsWorkbench } from './RepairSettingsWorkbench';
 import { catalogErrors } from './seo/catalog';
-import { getClientPage, isSeoLandingPage, validateRoutes } from './seo/routes';
+import { getClientPage, isSeoLandingPage, isStaticLandingPage, validateRoutes } from './seo/routes';
 import type { Page } from './seo/routes';
 import { SiteGuidance, SiteHeader, SiteIntro } from './seo/SiteGuidance';
 import { PriceDiffWorkbench } from './workbench/PriceDiffWorkbench';
 
-export { getClientPage, isSeoLandingPage, LAUNCH_ROUTES, pages, SHOPIFY_PRICE_UPDATE_PATH } from './seo/routes';
+export { getClientPage, isSeoLandingPage, isStaticLandingPage, LAUNCH_ROUTES, pages, SHOPIFY_PRICE_UPDATE_PATH } from './seo/routes';
 export const siteBase = import.meta.env.BASE_URL;
 
 const workbenches = { accounting: AccountingWorkbench, studio: PriceDiffWorkbench, repair: RepairSettingsWorkbench };
@@ -38,6 +39,7 @@ function JsonLd({ data }: { data: object }) {
 
 export function renderPage(page: Page, canonical: string, indexable: boolean, alternates: readonly [string, string][] = []) {
   const language = isSeoLandingPage(page) ? { inLanguage: page.locale } : {};
+  const staticLanding = isStaticLandingPage(page);
   const kind = getInitialWorkbenchKind(page);
   const faq = {
     '@context': 'https://schema.org',
@@ -70,10 +72,13 @@ export function renderPage(page: Page, canonical: string, indexable: boolean, al
         {!indexable && <meta name="robots" content="noindex,follow" />}
         <JsonLd data={faq} />
         <JsonLd data={software} />
-        <script id="page-data" type="application/json" dangerouslySetInnerHTML={{ __html: inlineJson(getClientPage(page)) }} />
+        {!staticLanding && <script id="page-data" type="application/json" dangerouslySetInnerHTML={{ __html: inlineJson(getClientPage(page)) }} />}
       </>,
     ).replaceAll('<link rel="alternate" hrefLang=', '<link rel="alternate" hreflang='),
-    app: renderToString(isSeoLandingPage(page)
+    app: staticLanding ? renderToStaticMarkup(page.tool === 'viewer'
+      ? <CsvViewerLandingShell page={page} />
+      : <SupplierMapperLandingShell page={page} />)
+      : renderToString(isSeoLandingPage(page)
       ? <SeoLandingShell page={page} />
       : <App page={page} workbench={workbenches[kind!]} staticContent={{
         header: <SiteHeader page={page} />,

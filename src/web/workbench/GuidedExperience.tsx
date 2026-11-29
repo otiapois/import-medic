@@ -1,19 +1,21 @@
-import { createContext, useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from 'react';
+import { createContext, lazy, Suspense, useContext, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { MouseEvent, ReactNode } from 'react';
 import type { GuidedTask } from '../../core/ux/guided-catalog';
 import { deriveGuidedStepState } from '../../core/ux/guided-step-state';
 import type { GuidedStepInput } from '../../core/ux/guided-step-state';
 import { mountSitePath } from '../seo/base-path.mjs';
 import { readGuidedTaskHash } from '../seo/demo-intent';
+import { SHOPIFY_PRICE_UPDATE_PATH, SUPPLIER_MAPPER_HASH } from '../seo/navigation';
 import type { GuidedPageData } from '../seo/routes';
-import { downloadFile } from './downloadFile';
 import './guided-experience.css';
 
-type Request = { task: GuidedTask; demo?: boolean };
+type Request = { task: GuidedTask; demoHash?: string };
 type StepLabels = readonly [string, string, string];
 type Progress = ReturnType<typeof deriveGuidedStepState> & { labels?: StepLabels };
 
 const TaskRequest = createContext<Request | null>(null);
+const GuidedTaskOptions = lazy(() => import('./GuidedTaskOptions'));
+const SupplierMapperPanel = lazy(() => import('./SupplierMapperPanel'));
 const TaskNavigation = createContext<((event: MouseEvent<HTMLAnchorElement>, task: GuidedTask) => void) | null>(null);
 const GuidedSession = createContext<{
   findTask: (id: string) => GuidedTask | undefined;
@@ -47,6 +49,7 @@ const INITIAL: Progress = deriveGuidedStepState({ status: 'idle' });
 
 export function GuidedExperience({ route, guide, children }: { route: GuidedTask['route']; guide: GuidedPageData; children: ReactNode }) {
   const [request, setRequest] = useState<Request | null>(null);
+  const [mapperOpen, setMapperOpen] = useState(false);
   const [group, setGroup] = useState<string>();
   const [snapshot, setSnapshot] = useState<{ id: string; progress: Progress }>();
   const lastFocused = useRef<Request | null>(null);
@@ -65,7 +68,7 @@ export function GuidedExperience({ route, guide, children }: { route: GuidedTask
         return true;
       },
       claimDemo: (next: Request) => {
-        if (!next.demo || lastDemo.current === next || window.location.hash !== `#task=${next.task.id}&demo=1`) return false;
+        if (!next.demoHash || lastDemo.current === next || window.location.hash !== next.demoHash) return false;
         lastDemo.current = next;
         return true;
       },
@@ -74,14 +77,16 @@ export function GuidedExperience({ route, guide, children }: { route: GuidedTask
 
   useEffect(() => {
     function restoreTask(initial = false) {
-      const intent = readGuidedTaskHash(window.location.hash);
+      const hash = window.location.hash;
+      setMapperOpen(route === SHOPIFY_PRICE_UPDATE_PATH && hash === SUPPLIER_MAPPER_HASH);
+      const intent = readGuidedTaskHash(hash);
       const next = intent && updates.findTask(intent.id);
-      if (intent && next?.route === route) setRequest({ task: next, demo: intent.demo });
-      else if (!initial && !window.location.hash) {
+      if (intent && next?.route === route) setRequest({ task: next, demoHash: intent.demo ? hash : undefined });
+      else if (!initial && !hash) {
         const defaultTask = updates.findTask(route === '/' ? 'repair' : 'price-update');
         if (defaultTask) setRequest({ task: defaultTask });
       } else {
-        setRequest((previous) => previous?.demo ? null : previous);
+        setRequest((previous) => previous?.demoHash ? null : previous);
       }
     }
     const onHashChange = () => restoreTask();
@@ -101,6 +106,8 @@ export function GuidedExperience({ route, guide, children }: { route: GuidedTask
     setRequest({ task });
     setGroup(undefined);
   }
+
+  if (mapperOpen) return <Suspense><SupplierMapperPanel /></Suspense>;
 
   return (
     <TaskRequest.Provider value={request}>
@@ -123,17 +130,7 @@ export function GuidedExperience({ route, guide, children }: { route: GuidedTask
             ))}
           </div>
           <ul className="guided-task-options" id="guided-task-options" hidden={!currentGroup}>
-            {currentGroup?.tasks.map((task) => (
-              <li key={task.id}>
-                <a href={mountSitePath(`${task.route}#task=${task.id}`, import.meta.env.BASE_URL)}
-                  aria-labelledby={`guided-title-${task.id}`} aria-describedby={`guided-format-${task.id} guided-outcome-${task.id}`}
-                  onClick={(event) => followTask(event, task)}>
-                  <strong id={`guided-title-${task.id}`}>{task.title}</strong>
-                  <span className="guided-format" id={`guided-format-${task.id}`}>{task.formats}</span>
-                </a>
-                <p id={`guided-outcome-${task.id}`}>{task.outcome} {task.formatNote}</p>
-              </li>
-            ))}
+            {currentGroup && <Suspense><GuidedTaskOptions tasks={currentGroup.tasks} onFollow={followTask} /></Suspense>}
           </ul>
         </section>
         <section className="guided-strip" aria-label="Guided progress" data-step={progress.step} data-status={progress.status}>
@@ -211,8 +208,8 @@ export function GuidedActions({ taskId, active = true, progress, steps, onDemo, 
       {taskId !== updates.featuredId ? (
         <>
           <button className="guided-template" type="button" onClick={async () => {
-            const { generateStarterCsv } = await import('../../core/ux/guided-starter-csv');
-            downloadFile(`${taskId}-sample.csv`, new Uint8Array(generateStarterCsv(taskId)).buffer, 'text/csv;charset=utf-8');
+            const { downloadStarterCsv } = await import('./GuidedTaskOptions');
+            await downloadStarterCsv(taskId);
           }}>
             Download Sample CSV Template
           </button>

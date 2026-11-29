@@ -15,6 +15,8 @@ import { purchaseOrderPolicies } from '../src/core/purchase-order/engine';
 import { hasDuplicateKeys, profileText } from '../src/core/shopify-price-diff/settings-validation';
 import { conflictPolicies } from '../src/core/shopify-price-diff/types';
 import { parseWorkspaceProfile } from '../src/core/shopify-price-diff/workspace-profile';
+import { maxSupplierMapperSourceBytes, supplierMapperFields, supplierMapperTargets, supplierRetailRoundings,
+  supplierSourceCurrencies, supplierTargetCurrencies, type SupplierMapperField } from '../src/core/supplier-mapper/engine';
 import { vatPresetIds } from '../src/core/vat-audit/engine';
 import { wholesaleSettings } from '../src/core/wholesale-pricelist/engine';
 
@@ -130,6 +132,8 @@ const modeFlags = {
   'reorder-forecast': ['velocity', 'supplier-lead-time', 'sheet', 'sheet-b64', 'safety-buffer-days', 'target-cover-days', 'workspace-profile'],
   'mena-preflight': ['preset', 'input', 'baseline', 'max-chunk-bytes', 'max-rows-per-chunk', 'strict'],
   'order-picklist': ['order', 'stock', 'allow-partial-pick', 'workspace-profile'],
+  'supplier-map': ['target', 'input', 'worksheet', 'source-currency', 'target-currency', 'fx-rate', 'markup-multiplier',
+    'target-margin', 'rounding', 'map', 'ignore-column'],
   migrate: ['source-platform', 'target-platform'],
 };
 const booleanFlags = new Set(['help', 'exclude-paypal-memo', 'formula-guard', ...checks.map(check => `confirm-${check}`),
@@ -137,7 +141,7 @@ const booleanFlags = new Set(['help', 'exclude-paypal-memo', 'formula-guard', ..
   'allow-sequence-gaps', 'allow-one-cent-tolerance', 'strict', 'allow-partial-pick']);
 const sharedFlags = ['mode', 'help', 'out-dir'];
 const repeatable = new Set([...supplierFlags, ...inventorySupplierFlags, ...periodFlags, ...orderSupplierFlags,
-  ...checks.map(check => `confirm-${check}-supplier`), 'sku', 'sku-b64', 'skip-line', 'order', ...transferLocations]);
+  ...checks.map(check => `confirm-${check}-supplier`), 'sku', 'sku-b64', 'skip-line', 'order', 'map', 'ignore-column', ...transferLocations]);
 const allOptions = Object.fromEntries([...new Set([...sharedFlags, ...Object.values(modeFlags).flat()])].map(name =>
   [name, { type: booleanFlags.has(name) ? 'boolean' as const : 'string' as const, ...(name === 'help' ? { short: 'h' } : {}) }]));
 
@@ -161,6 +165,7 @@ const modeUsage = {
   'reorder-forecast': '--velocity <csv> --supplier-lead-time <csv|xlsx> [--sheet <name> | --sheet-b64 <name>] [--safety-buffer-days <integer>] [--target-cover-days <integer>] [--workspace-profile <json>]',
   'mena-preflight': '--preset <salla|zid> --input <csv> [--baseline <csv>] [--max-chunk-bytes <integer>] [--max-rows-per-chunk <integer>] [--strict]',
   'order-picklist': `--order <${orderPicklistChannels.join('|')}>=<csv> [--order <channel>=<csv>] … [--stock <csv>] [--allow-partial-pick] [--workspace-profile <json>]`,
+  'supplier-map': '--target <salla|zid|shopify> --input <csv|xlsx> [--worksheet <exact visible name>] --source-currency <CNY|USD|EUR> --target-currency <SAR|AED|USD> --fx-rate <decimal> (--markup-multiplier <decimal>|--target-margin <percent>) [--rounding <none|ending-95|ending-99|nearest-whole>] [--map <column=field>]... [--ignore-column <column>]...',
   migrate: '--source-platform <store> --target-platform <store> <input.csv>',
 };
 
@@ -641,6 +646,43 @@ async function explicitMain(args: string[]) {
         maxChunkBytes: maxChunkBytes === undefined ? undefined : number(maxChunkBytes),
         maxRowsPerChunk: maxRowsPerChunk === undefined ? undefined : number(maxRowsPerChunk),
         strict: flag('strict'),
+      };
+      break;
+    }
+    case 'supplier-map': {
+      const chosen = z.enum(['salla', 'zid', 'shopify', ...supplierMapperTargets]).parse(required('target'));
+      const target = chosen === 'salla' ? 'salla-v1' : chosen === 'zid' ? 'zid-v1' : chosen === 'shopify' ? 'shopify-products' : chosen;
+      const multiplier = option('markup-multiplier');
+      const marginPercent = option('target-margin');
+      if ((multiplier === undefined) === (marginPercent === undefined)) {
+        throw new Error('Provide exactly one of --markup-multiplier or --target-margin.');
+      }
+      const fields = supplierMapperFields(target).map(({ field }) => field);
+      const overrides: Record<number, SupplierMapperField | 'ignore'> = {};
+      const setOverride = (position: string, field: SupplierMapperField | 'ignore') => {
+        const index = Number(rowNumber.parse(position));
+        if (overrides[index] !== undefined) throw new Error('Use one override for source column ' + index + '.');
+        overrides[index] = field;
+      };
+      for (const mapping of repeated('map')) {
+        const [position, field, extra] = mapping.split('=');
+        const confirmed = fields.find(value => value === field);
+        if (confirmed === undefined || extra !== undefined) {
+          throw new Error('Use --map <one-based column=field>. Available fields: ' + fields.join(', ') + '.');
+        }
+        setOverride(position, confirmed);
+      }
+      for (const position of repeated('ignore-column')) setOverride(position, 'ignore');
+      request = {
+        mode, target, overrides,
+        source: { ...read('input', option('input'), /\.(csv|xlsx)$/i, maxSupplierMapperSourceBytes), worksheet: option('worksheet') },
+        pricing: {
+          sourceCurrency: z.enum(supplierSourceCurrencies).parse(required('source-currency')),
+          targetCurrency: z.enum(supplierTargetCurrencies).parse(required('target-currency')),
+          fxRate: required('fx-rate'),
+          rule: multiplier !== undefined ? { mode: 'multiplier', multiplier } : { mode: 'target-margin', marginPercent: marginPercent! },
+          rounding: z.enum(supplierRetailRoundings).optional().parse(option('rounding')),
+        },
       };
       break;
     }

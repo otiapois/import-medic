@@ -380,6 +380,71 @@
   line-height: 1.55;
 }
 
+/* Stage A4-UI: Visual Before/After Column-Mapping Showcase on static Low-KD landings */
+.seo-mapping-grid {
+  display: grid;
+  gap: 9px;
+  margin-top: 12px;
+}
+
+.seo-map-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) auto minmax(0, 1.25fr);
+  align-items: center;
+  gap: 10px 14px;
+  padding: 11px 14px;
+  border: 1px solid var(--line);
+  border-inline-start: 4px solid var(--teal);
+  border-radius: 11px;
+  background: #f6fbfa;
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+
+.seo-map-row-amber {
+  border-color: #e4c188;
+  border-inline-start-color: #b46c0a;
+  background: #fffaf0;
+}
+
+.seo-map-source {
+  color: var(--ink);
+  font-weight: 680;
+  overflow-wrap: anywhere;
+}
+
+.seo-map-target {
+  color: #254442;
+  font-weight: 620;
+  overflow-wrap: anywhere;
+}
+
+.seo-map-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 740;
+  white-space: nowrap;
+}
+
+.seo-map-badge-teal {
+  background: #d8f0ec;
+  color: var(--teal-strong);
+}
+
+.seo-map-badge-green {
+  background: #d8f2e6;
+  color: #0b533b;
+}
+
+.seo-map-badge-amber {
+  background: #fde8be;
+  color: #6b4104;
+}
+
 .seo-check-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -531,8 +596,13 @@
   .seo-trust-strip,
   .seo-proof-grid,
   .seo-check-grid,
-  .seo-related-links {
+  .seo-related-links,
+  .seo-map-row {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .seo-map-badge {
+    justify-self: start;
   }
 }
 

@@ -1,4 +1,8 @@
 export const SHOPIFY_PRICE_UPDATE_PATH = '/shopify-price-update-diff';
+export const CSV_VIEWER_PATH = '/csv-viewer-and-validator';
+export const SUPPLIER_MAPPER_LANDING_PATH = '/supplier-csv-to-salla-zid';
+export const SUPPLIER_MAPPER_HASH = '#task=supplier-mapper';
+export const SUPPLIER_MAPPER_PATH = SHOPIFY_PRICE_UPDATE_PATH + SUPPLIER_MAPPER_HASH;
 
 export const platformNavLinks = {
   shopify: { path: '/shopify-csv-fixer', label: 'Shopify' },

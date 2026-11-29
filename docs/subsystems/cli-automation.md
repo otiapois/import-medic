@@ -443,6 +443,40 @@ npm run --silent repair-cli -- --mode mena-preflight --preset zid --input fixtur
 
 The Salla example exits `0` and writes two numbered CSV parts, the audit, the price comparison, and a scoped rollback. The Zid trap example exits `2` and leaves the audit, custody manifest, and historical price comparison for review. A red blocker in either input always holds the catalog and rollback files. Without `--strict`, `partial` with exit `0` means the CLI emitted a checked subset and excluded every current row that still needs review. If all current rows are held, the exit is `2`. Read the audit before acting on a partial output. [File names, SHA-256, and rollback scope](mena-catalog-preflight.md#prices-rollback-and-sha-256)
 
+## supplier-map
+
+Save the following UTF-8 CSV as `supplier.csv`.
+
+```csv
+货号,品名,单价,库存,币种
+00881,زجاجة ماء / Water bottle,12.50,120,CNY
+```
+
+Run this command from the source checkout with a new or empty output directory.
+
+```sh
+npm run --silent repair-cli -- --mode supplier-map \
+  --target salla --input supplier.csv \
+  --source-currency CNY --target-currency SAR --fx-rate 0.52 \
+  --markup-multiplier 2 --out-dir ./batches/supplier-map-demo
+```
+
+This example produces `salla-v1-supplier-map.csv` with SKU `00881` and a retail price of `13.00` SAR.
+
+| Option | Meaning |
+| --- | --- |
+| `--target <salla\|zid\|shopify>` | Select the destination. The canonical profile IDs `salla-v1`, `zid-v1`, and `shopify-products` are also accepted. |
+| `--input <csv\|xlsx>` | Read a UTF-8 CSV or an XLSX workbook |
+| `--worksheet <exact visible name>` | Required for XLSX. Choose a visible worksheet. |
+| `--source-currency <CNY\|USD\|EUR>` and `--target-currency <SAR\|AED\|USD>` | Declare the cost and retail currencies |
+| `--fx-rate <decimal>` | Positive number of target currency units per source currency unit |
+| `--markup-multiplier <decimal>` or `--target-margin <percent>` | Choose one. The multiplier must be positive, and margin must be at least 0% and below 100%. |
+| `--rounding <none\|ending-95\|ending-99\|nearest-whole>` | Default `none` rounds to cents. `nearest-whole` requires SAR. |
+| `--map <column=field>` | Confirm a destination field from the selected profile for a one-based source column, for example `--map 3=price` |
+| `--ignore-column <column>` | Explicitly exclude a one-based source column |
+
+Repeat `--map` and `--ignore-column` for different source columns. A column can have one override. Exit `0` writes the checked catalog CSV, `supplier-map-audit.json`, and `custody-manifest.json`. Exit `2` keeps the audit and manifest only. The audit identifies columns requiring confirmation and source rows with duplicate SKUs or other blocking findings. [Input, pricing, and output contract](supplier-mapper.md)
+
 ## Legacy single-file repair
 
 Keep `--mode` absent for the original single-file interface.

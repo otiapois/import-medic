@@ -12,6 +12,7 @@ import { maxMenaCatalogSourceBytes, menaCatalogFilenames } from '../../../src/co
 import { orderPicklistFilenames } from '../../../src/core/order-picklist/engine';
 import { createSupplierRecipe, serializeSupplierRecipe } from '../../../src/core/shopify-price-diff/recipe';
 import { serializeWorkspaceProfile } from '../../../src/core/shopify-price-diff/workspace-profile';
+import { buildSupplierMapperDemo, supplierMapperAuditFilename } from '../../../src/core/supplier-mapper/engine';
 import { listWorkbookSheets } from '../../../src/core/xlsx';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
@@ -48,6 +49,86 @@ beforeAll(() => {
   scratch = mkdtempSync(resolve(directory, 'run-'));
 });
 afterAll(() => { if (scratch) rmSync(scratch, { recursive: true, force: true }); });
+
+describe('A4 supplier-map CLI', () => {
+  const spawnTimeout = 75_000;
+  const testTimeout = 180_000;
+  const audit = supplierMapperAuditFilename;
+  const baseFlags = ['--source-currency', 'CNY', '--target-currency', 'SAR', '--fx-rate', '0.52'];
+
+  it('writes native BOM CSV, stable audit and exact custody for the real supplier demo', () => {
+    const demo = buildSupplierMapperDemo();
+    const input = content(demo.source.filename, demo.source.bytes);
+    const dir = resolve(scratch, 'supplier-map-ready');
+    const filename = 'salla-v1-supplier-map.csv';
+    verifyReceipt('supplier-map', 0, 'ready', dir, ['--target', 'salla', '--input', input, ...baseFlags,
+      '--markup-multiplier', '2', '--rounding', 'none', '--ignore-column', '7'],
+      { input }, [filename, audit], undefined, spawnTimeout);
+    const data = readFileSync(resolve(dir, filename));
+    expect([...data.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+    const [header, first, ...rows] = parseCsv(decodeCsv(data).text).records;
+    expect(header.cells).toEqual(['Product Name', 'Price', 'SKU', 'Variant', 'Quantity', 'Images', 'Currency']);
+    expect(first.cells).toEqual(['زجاجة ماء معزولة / Insulated water bottle', '13.00', '00881',
+      'أزرق Blue', '120', 'https://example.com/bottle.jpg', 'SAR']);
+    expect(rows).toHaveLength(9);
+    const checked = JSON.parse(readFileSync(resolve(dir, audit), 'utf8'));
+    expect(checked).toMatchObject({
+      target: 'salla-v1', rowCount: 10,
+      source: { sha256: digest(readFileSync(input)) },
+      output: { filename, sha256: digest(data), byteLength: data.length },
+    });
+    expect(checked.columns[6]).toMatchObject({ confirmed: true, disposition: 'ignored', nonemptyCount: 10 });
+  }, testTimeout);
+
+  it('applies a confirmed fuzzy column and target-margin roundings via a short target flag', () => {
+    const input = content('supplier-fuzzy.csv', 'Vendor SKU,Product Ttle,Unit Price\r\n00881,قارورة / Flask,12.50');
+    const dir = resolve(scratch, 'supplier-map-confirmed');
+    const filename = 'zid-v1-supplier-map.csv';
+    verifyReceipt('supplier-map', 0, 'ready', dir, ['--target', 'zid', '--input', input, ...baseFlags,
+      '--map', '2=name', '--target-margin', '20', '--rounding', 'ending-95'],
+      { input }, [filename, audit], undefined, spawnTimeout);
+    const data = readFileSync(resolve(dir, filename));
+    expect(parseCsv(decodeCsv(data).text).records.map(row => row.cells)).toEqual([
+      ['Arabic Name', 'Price', 'SKU', 'Currency'], ['قارورة / Flask', '8.95', '00881', 'SAR'],
+    ]);
+  }, testTimeout);
+
+  it('reads a selected XLSX worksheet through the same CLI boundary and keeps its text SKU', () => {
+    const workbook = unzipSync(readFileSync(fixture('supplier-delta/synthetic-pricebook.xlsx')));
+    const sheet = Object.keys(workbook).find(name => /\/worksheets\/sheet1\.xml$/i.test(name))!;
+    workbook[sheet] = strToU8('<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>' +
+      '<row r="4"><c t="inlineStr"><is><t>SKU编码</t></is></c><c t="inlineStr"><is><t>商品名称</t></is></c><c t="inlineStr"><is><t>成本价</t></is></c></row>' +
+      '<row r="7"><c t="inlineStr"><is><t>00881</t></is></c><c t="inlineStr"><is><t>قارورة / Flask</t></is></c><c><v>12.50</v></c></row>' +
+      '</sheetData></worksheet>');
+    const bytes = zipSync(workbook);
+    const [worksheet] = listWorkbookSheets(bytes);
+    const input = content('supplier-quotes.xlsx', bytes);
+    const dir = resolve(scratch, 'supplier-map-xlsx');
+    const filename = 'shopify-products-supplier-map.csv';
+    verifyReceipt('supplier-map', 0, 'ready', dir, ['--target', 'shopify', '--input', input, '--worksheet', worksheet, ...baseFlags,
+      '--markup-multiplier', '2'], { input }, [filename, audit], undefined, spawnTimeout);
+    const checked = JSON.parse(readFileSync(resolve(dir, audit), 'utf8'));
+    expect(checked).toMatchObject({ worksheet, rowCount: 1, source: { requestedWorksheet: worksheet, sha256: digest(bytes) } });
+    const rows = parseCsv(decodeCsv(readFileSync(resolve(dir, filename))).text).records;
+    expect(rows[1].cells).toEqual(['sku-00881', 'قارورة / Flask', 'Title', 'Default Title', '00881', '13.00']);
+  }, testTimeout);
+
+  it.each([
+    ['competing-columns', 'SKU,Item Code,Title,Cost\n00881,00882,Flask,12.50', 1],
+    ['missing-required-mapping', 'SKU,Cost\n00881,12.50', 1],
+    ['duplicate-sku', 'SKU,Title,Cost\n00881,"قارورة\nFlask",12.50\n00881,Bottle,10.00', 2],
+  ] as const)('withholds import bytes and records the physical source line for %s', (code, source, line) => {
+    const input = content('supplier-' + code + '.csv', source);
+    const dir = resolve(scratch, 'supplier-map-' + code);
+    verifyReceipt('supplier-map', 2, 'blocked', dir, ['--target', 'shopify', '--input', input, ...baseFlags, '--markup-multiplier', '2'],
+      { input }, [audit], undefined, spawnTimeout);
+    const checked = JSON.parse(readFileSync(resolve(dir, audit), 'utf8'));
+    expect(checked.output).toBeNull();
+    expect(checked.diagnostics).toContainEqual(expect.objectContaining({
+      code, line, ...(code === 'duplicate-sku' ? { relatedLines: [2, 4] } : {}),
+    }));
+  }, testTimeout);
+});
 
 describe('M34 order pick-list CLI', () => {
   const spawnTimeout = 75_000;

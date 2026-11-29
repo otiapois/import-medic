@@ -24,7 +24,7 @@ await build({
   },
 });
 
-const { getClientPage, isSeoLandingPage, LAUNCH_ROUTES, pages, renderPage, siteBase, SHOPIFY_PRICE_UPDATE_PATH, validateContent } = await import(ssr.href);
+const { getClientPage, isSeoLandingPage, isStaticLandingPage, LAUNCH_ROUTES, pages, renderPage, siteBase, SHOPIFY_PRICE_UPDATE_PATH, validateContent } = await import(ssr.href);
 validateContent();
 
 const mounted = siteBase !== '/';
@@ -34,6 +34,9 @@ const manifest = JSON.parse(await readFile(new URL('.vite/manifest.json', dist),
 const repairTemplate = withClientEntry('src/web/repair-entry.tsx');
 const studioTemplate = withClientEntry('src/web/studio-entry.tsx');
 const landingTemplate = withClientEntry('src/web/landing-entry.tsx');
+const staticLandingTemplate = template
+  .replace(/^\s*<script type="module" crossorigin src="[^"]+"><\/script>\r?\n/gm, '\n')
+  .replace(/^\s*<link rel="modulepreload" crossorigin href="[^"]+">\r?\n/gm, '\n');
 const headSlot = '<!--page-head-->';
 const appSlot = '<div id="root"><!--app--></div>';
 const languageSlot = '<html lang="en">';
@@ -44,12 +47,12 @@ for (const slot of [headSlot, appSlot, languageSlot]) {
 const output = pages.map((page) => {
   const canonical = canonicalSiteUrl(page.path, siteBase, siteUrl);
   const landing = isSeoLandingPage(page);
-  const alternates = landing ? Object.entries(page.alternates).map(
+  const alternates = landing && page.alternates ? Object.entries(page.alternates).map(
     ([language, path]) => [language, canonicalSiteUrl(path, siteBase, siteUrl)],
   ) : [];
   const indexable = LAUNCH_ROUTES.includes(page.path);
   const { head, app } = renderPage(page, canonical, indexable, alternates);
-  const routeTemplate = landing ? landingTemplate : page.path === '/' ? template
+  const routeTemplate = isStaticLandingPage(page) ? staticLandingTemplate : landing ? landingTemplate : page.path === '/' ? template
     : page.path === SHOPIFY_PRICE_UPDATE_PATH ? studioTemplate : repairTemplate;
   const html = routeTemplate
     .replace(languageSlot, landing ? `<html lang="${page.locale}" dir="${page.direction}">` : languageSlot)
@@ -154,8 +157,17 @@ function verifyPage(html, page, canonical, indexable, alternates) {
   );
   assert.equal(head.match(/<meta name="robots" content="([^"]*)"/)?.[1], indexable ? undefined : 'noindex,follow', `${page.path} robots meta`);
   const pageData = head.match(/<script id="page-data" type="application\/json">([^<]*)<\/script>/)?.[1];
-  assert(pageData, `${page.path} hydration data`);
-  assert.deepEqual(JSON.parse(pageData), getClientPage(page), `${page.path} hydration data agrees with the prerendered page`);
+  if (isStaticLandingPage(page)) {
+    assert.equal(pageData, undefined, `${page.path} needs no hydration data`);
+    assert(!/<script\b[^>]*(?:\bsrc=|type="module")|<link\b[^>]*rel="modulepreload"/.test(html),
+      `${page.path} requires no client JS assets`);
+    for (const [, href] of head.matchAll(/<link\b[^>]*rel="stylesheet"[^>]*href="([^"]+)"/g)) {
+      assert(href.startsWith(`${siteBase}assets/`) && href.endsWith('.css'), `${page.path} non-local stylesheet: ${href}`);
+    }
+  } else {
+    assert(pageData, `${page.path} hydration data`);
+    assert.deepEqual(JSON.parse(pageData), getClientPage(page), `${page.path} hydration data agrees with the prerendered page`);
+  }
   assert.deepEqual(
     [...body.matchAll(/<h1>([^<]*)<\/h1>/g)].map((match) => decodeText(match[1])),
     [page.heading],
@@ -164,9 +176,11 @@ function verifyPage(html, page, canonical, indexable, alternates) {
   assert(body.includes(`id="root" data-route="${page.path}"`), `${page.path} hydration route`);
   if (isSeoLandingPage(page)) {
     assert(html.includes(`<html lang="${page.locale}" dir="${page.direction}">`), `${page.path} document language and direction`);
-    const otherLocale = page.locale === 'ar' ? 'en' : 'ar';
-    const otherHref = mountSitePath(page.alternates[otherLocale], siteBase);
-    assert(body.includes(`<a href="${otherHref}" lang="${otherLocale}" hrefLang="${otherLocale}">`), `${page.path} language link`);
+    if (page.alternates) {
+      const otherLocale = page.locale === 'ar' ? 'en' : 'ar';
+      const otherHref = mountSitePath(page.alternates[otherLocale], siteBase);
+      assert(body.includes(`<a href="${otherHref}" lang="${otherLocale}" hrefLang="${otherLocale}">`), `${page.path} language link`);
+    }
   } else {
     verifyWorkbench(body, page);
   }

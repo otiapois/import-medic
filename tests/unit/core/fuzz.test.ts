@@ -56,6 +56,7 @@ import { readStockTransferBaseline } from '../../../src/core/stock-transfer/sour
 import { parseWooCommerceBaseline } from '../../../src/core/woocommerce-price-diff';
 import { inspectImport } from '../../../src/core/verify-import/inspector';
 import { brandSupplierDeltaReports, buildSupplierDelta, inspectSupplierDeltaSource } from '../../../src/core/supplier-delta/engine';
+import { mapSupplierCatalog, normalizeSupplierList, supplierMapperTargets, type SupplierMapperInput } from '../../../src/core/supplier-mapper/engine';
 import { deriveGuidedStepState, generateStarterCsv, getGuidedTask, GUIDED_TASK_GROUPS,
   type GuidedStepStatus, type GuidedTaskId } from '../../../src/core/ux/guided-tasks';
 import { runPriceComparison, simulatePriceScenarios, type PriceComparison, type WhatIfScenario } from '../../../src/core/whatif/simulator';
@@ -3664,7 +3665,110 @@ describe('M34 seeded warehouse order pick list', () => {
   }, 120_000);
 });
 
-it('accounts for all 73,310 seeded executions without skips', () => {
-  expect(fuzzExecutions).toEqual({ accepted: 73_310, discarded: 0, properties: 124 });
+describe('A4 seeded supplier mapper', () => {
+  const normalPricing: SupplierMapperInput['pricing'] = {
+    sourceCurrency: 'CNY', targetCurrency: 'SAR', fxRate: '1', rule: { mode: 'multiplier', multiplier: '1' },
+  };
+  const make = (headers: string[], row: string[], target: SupplierMapperInput['target'] = 'salla-v1',
+    pricing = normalPricing): SupplierMapperInput => ({
+    target, pricing, source: { filename: 'supplier.csv', bytes: bytes('\uFEFF' + serializeCsv(headers, [row], target)) },
+  });
+  const singleRow = (output: Uint8Array) => parseCsv(decodeCsv(output).text).records[1].cells;
+
+  it('uses deterministic synonyms and holds nonempty unmapped data until explicit disposition', () => {
+    checkFuzz(fc.property(
+      fc.constantFrom('货号', 'SKU编码', 'رَمْزُ المنتج', 'Ｖｅｎｄｏｒ＿ＳＫＵ', 'Item　Code'),
+      fc.constantFrom('品名', '商品名称', 'اسم المنتج', 'Product—Title', 'Product Name'),
+      fc.constantFrom('单价', '成本价', 'السعر', 'Unit-Price', 'Cost'),
+      fc.constantFrom(...supplierMapperTargets), fc.integer({ min: 1, max: 999_999 }), fc.boolean(),
+      (skuHeader, nameHeader, costHeader, target, id, reverse) => {
+        const sku = '00' + id;
+        const note = 'Source note #' + id;
+        const pairs = [[skuHeader, sku], [nameHeader, 'قارورة / Flask'], [costHeader, '4.95'], [note, 'valuable']];
+        if (reverse) pairs.reverse();
+        const request = make(pairs.map(pair => pair[0]), pairs.map(pair => pair[1]), target);
+        const held = mapSupplierCatalog(request);
+        expect(mapSupplierCatalog(request)).toEqual(held);
+        expect(held).toMatchObject({ status: 'blocked', output: null, diagnostics: [{ code: 'unmapped-nonempty-column' }] });
+        expect(Object.fromEntries(held.columns.map(column => [column.sourceHeader, column.field])))
+          .toEqual({ [skuHeader]: 'sku', [nameHeader]: 'name', [costHeader]: 'price', [note]: null });
+        const ready = mapSupplierCatalog({ ...request, overrides: { [reverse ? 1 : 4]: 'ignore' } });
+        expect(ready.columns[reverse ? 0 : 3]).toMatchObject({ disposition: 'ignored', nonemptyCount: 1 });
+        expect(singleRow(ready.output!.bytes)).toContain(sku);
+      },
+    ), { seed: seed + 3600, numRuns: 700 });
+  }, 120_000);
+
+  it('checks exact cent rounding with independently scaled quotient and remainder bounds', () => {
+    checkFuzz(fc.property(
+      fc.bigInt({ min: 100n, max: 10n ** 36n }),
+      fc.bigInt({ min: 10_000n, max: 1_970_000n }),
+      fc.bigInt({ min: 100n, max: 9_999n }), fc.boolean(),
+      fc.constantFrom('none', 'ending-95', 'ending-99', 'nearest-whole'),
+      fc.constantFrom('SAR', 'AED', 'USD'), fc.constantFrom('CNY', 'EUR', 'USD'),
+      (costInCents, rateTenThousandths, factor, margin, rounding, selectedCurrency, sourceCurrency) => {
+        const targetCurrency = rounding === 'nearest-whole' ? 'SAR' : selectedCurrency;
+        const rateText = rateTenThousandths.toString().padStart(5, '0');
+        const fxRate = rateText.slice(0, -4) + '.' + rateText.slice(-4);
+        const rule = margin ? { mode: 'target-margin', marginPercent: cents(factor) } as const
+          : { mode: 'multiplier', multiplier: cents(factor) } as const;
+        const pricing = { sourceCurrency, targetCurrency, fxRate, rule, rounding };
+        const request = make(['SKU', 'Product Name', 'Price'], ['00881', 'Bottle', cents(costInCents)], 'salla-v1', pricing);
+        const result = mapSupplierCatalog(request);
+        expect(result.status).toBe('ready');
+        const [, retail, , currency] = singleRow(result.output!.bytes);
+        expect(currency).toBe(targetCurrency);
+        const retailCents = BigInt(retail.replace('.', ''));
+        const scaledCost = costInCents * rateTenThousandths;
+        const exactCentsNumerator = margin ? scaledCost : scaledCost * factor;
+        const exactCentsDenominator = margin ? 10_000n - factor : 1_000_000n;
+        if (rounding === 'ending-95' || rounding === 'ending-99') {
+          expect(retailCents % 100n).toBe(rounding === 'ending-95' ? 95n : 99n);
+          expect(retailCents * exactCentsDenominator >= exactCentsNumerator).toBe(true);
+          expect((retailCents - 100n) * exactCentsDenominator < exactCentsNumerator).toBe(true);
+        } else {
+          const step = rounding === 'nearest-whole' ? 100n : 1n;
+          const denominator = exactCentsDenominator * step;
+          const quotient = exactCentsNumerator / denominator;
+          const remainder = exactCentsNumerator % denominator;
+          expect(retailCents).toBe((quotient + (remainder >= (denominator + 1n) / 2n ? 1n : 0n)) * step);
+        }
+      },
+    ), { seed: seed + 3601, numRuns: 850 });
+  }, 120_000);
+
+  it('removes repeated list values while retaining their first spelling and order across replays', () => {
+    checkFuzz(fc.property(fc.uniqueArray(fc.integer({ min: 0, max: 9999 }), { minLength: 1, maxLength: 12 }),
+      fc.constantFrom(',', '،', '，'), fc.boolean(), (ids, separator, reversedDuplicate) => {
+        const unique = ids.map(id => 'Item ' + id);
+        const source = unique.flatMap(item => reversedDuplicate
+          ? ['  ' + item.toUpperCase() + '  ', item] : ['  ' + item.replace(' ', '\u3000 ') + ' ', item.toLowerCase()]).join(separator);
+        const expected = unique.map(item => reversedDuplicate ? item.toUpperCase() : item).join(', ');
+        expect(normalizeSupplierList(source)).toBe(expected);
+        expect(normalizeSupplierList(normalizeSupplierList(source))).toBe(expected);
+      },
+    ), { seed: seed + 3602, numRuns: 500 });
+  }, 120_000);
+
+  it('re-parses output BOM and compares exact Arabic and leading-zero SKU UTF-8 bytes', () => {
+    checkFuzz(fc.property(fc.constantFrom(...supplierMapperTargets), fc.integer({ min: 1, max: 999_999 }),
+      fc.constantFrom('قهوة / Coffee', 'هاتف "أزرق", Blue', 'مِصْباح / Lamp', 'بطاقة 🎁 / Card'), (target, id, title) => {
+        const sku = id.toString().padStart(10, '0');
+        const result = mapSupplierCatalog(make(['货号', '品名', '单价'], [sku, title, '9.75'], target));
+        expect(result.status).toBe('ready');
+        const output = result.output!.bytes;
+        expect([...output.slice(0, 3)]).toEqual([239, 187, 191]);
+        const [headers, row] = parseCsv(decodeCsv(output).text).records.map(value => value.cells);
+        const skuIndex = headers.indexOf(target === 'shopify-products' ? 'Variant SKU' : 'SKU');
+        const titleIndex = headers.indexOf(target === 'shopify-products' ? 'Title' : target === 'zid-v1' ? 'Arabic Name' : 'Product Name');
+        expect([...bytes(row[skuIndex])]).toEqual([...bytes(sku)]);
+        expect([...bytes(row[titleIndex])]).toEqual([...bytes(title)]);
+      },
+    ), { seed: seed + 3603, numRuns: 500 });
+  }, 120_000);
+});
+
+it('accounts for all 75,860 seeded executions without skips', () => {
+  expect(fuzzExecutions).toEqual({ accepted: 75_860, discarded: 0, properties: 128 });
   console.info(`Deterministic fuzz: ${fuzzExecutions.accepted} accepted, ${fuzzExecutions.discarded} discarded across ${fuzzExecutions.properties} properties.`);
 });

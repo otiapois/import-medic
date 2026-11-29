@@ -24,6 +24,7 @@ import { issue, type BatchDiffOptions, type StorePlatform } from '../shopify-pri
 import { buildStockTransfer, stockTransferFilenames, type StockTransferOptions, type StockTransferRulesSource } from '../stock-transfer/engine';
 import { buildSupplierDelta, inspectSupplierDeltaSource } from '../supplier-delta/engine';
 import type { SupplierDeltaMapping, SupplierDeltaSide } from '../supplier-delta/types';
+import { createSupplierMapperAudit, mapSupplierCatalog, supplierMapperAuditFilename, type SupplierMapperInput } from '../supplier-mapper/engine';
 import { auditVat, vatFilenames, type VatInput } from '../vat-audit/engine';
 import { inspectImport, type ImportPlatform } from '../verify-import/inspector';
 import { parseWooCommerceBaseline } from '../woocommerce-price-diff';
@@ -32,7 +33,7 @@ import { runPriceComparison } from '../whatif/simulator';
 import type { SignoffBrand } from '../branding/signoff-brand';
 import { buildWholesalePriceList, type WholesaleOptions } from '../wholesale-pricelist/engine';
 
-export const cliModes = ['repair', 'price-diff', 'verify', 'promo', 'supplier-delta', 'migrate', 'inventory-sync', 'cost-creep', 'purchase-order', 'categorize', 'wholesale-sheet', 'catalog-hygiene', 'reconcile-payouts', 'landed-cost', 'stock-transfer', 'rma-reconcile', 'vat-audit', 'reorder-forecast', 'mena-preflight', 'order-picklist'] as const;
+export const cliModes = ['repair', 'price-diff', 'verify', 'promo', 'supplier-delta', 'migrate', 'inventory-sync', 'cost-creep', 'purchase-order', 'categorize', 'wholesale-sheet', 'catalog-hygiene', 'reconcile-payouts', 'landed-cost', 'stock-transfer', 'rma-reconcile', 'vat-audit', 'reorder-forecast', 'mena-preflight', 'order-picklist', 'supplier-map'] as const;
 export const storePlatforms = ['shopify', 'woocommerce', 'bigcommerce'] as const satisfies readonly StorePlatform[];
 export const importPlatforms = [...storePlatforms, 'amazon'] as const satisfies readonly ImportPlatform[];
 export type CliMode = typeof cliModes[number];
@@ -90,6 +91,7 @@ export type CliRequest =
   | ({ mode: 'reorder-forecast' } & ReorderForecastInput)
   | ({ mode: 'mena-preflight' } & MenaCatalogInput)
   | ({ mode: 'order-picklist' } & OrderPicklistInput)
+  | ({ mode: 'supplier-map' } & SupplierMapperInput)
   | ({ mode: 'categorize' } & CategorizationInput)
   | { mode: 'migrate'; source: CliFile; sourcePlatform: StorePlatform; targetPlatform: StorePlatform };
 
@@ -368,6 +370,13 @@ export async function dispatchCli(request: CliRequest): Promise<CliResult> {
       return { ...result(status), artifacts };
     }
     case 'supplier-delta': return supplierDelta(request.previous, request.next);
+    case 'supplier-map': {
+      const checked = mapSupplierCatalog(request);
+      const audit = artifact('audit-json', supplierMapperAuditFilename, await createSupplierMapperAudit(request, checked));
+      return checked.output
+        ? result(checked.status, artifact('supplier-catalog-csv', checked.output.filename, checked.output.bytes), audit)
+        : result(checked.status, audit);
+    }
     case 'cost-creep': {
       const { status, auditJson, historyCsv, briefHtml } = await buildCostCreep(request.periods, request.options);
       const audit = artifact('audit-json', costCreepFilenames.auditJson, auditJson);

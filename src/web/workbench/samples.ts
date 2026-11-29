@@ -64,3 +64,9 @@ const LIVE_SAMPLES: Record<PlatformId, string> = {
 export function getLiveSample(platform: PlatformId) {
   return { filename: `synthetic-${platform}-live.csv`, bytes: new TextEncoder().encode(LIVE_SAMPLES[platform]) };
 }
+
+export function getCsvViewerSample() {
+  const csv = 'Handle,Title,Variant SKU,Variant Price\r\nCafe Tray,Café Tray,00123,$24.00\r\n';
+  // Every character in this sample is ASCII or Windows-1252 é.
+  return { filename: 'synthetic-leading-zero-windows-1252.csv', bytes: Uint8Array.from(csv, char => char.charCodeAt(0)) };
+}

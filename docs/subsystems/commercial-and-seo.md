@@ -17,9 +17,14 @@ Render a configured billing label with its price label so the billed total and c
 | `/salla-zid-csv-import-fix` | `/ar/salla-zid-csv-import-fix` | The Price Update Studio opens the Salla / Zid preflight and runs its bundled ten-row Salla trap sample. |
 | `/shopify-woocommerce-csv-repair` | `/ar/shopify-woocommerce-csv-repair` | The home workbench runs the bundled Shopify Products CSV through the existing repair engine. WooCommerce price review uses Price Update Studio. |
 
-The build emits 17 prerendered page documents. The sitemap contains `/`, `/shopify-price-update-diff`, and the four paths above. The other 11 documents retain `noindex,follow` and remain crawlable so a crawler can read the directive. Mounted builds also emit a `noindex,follow` fallback for unknown paths.
+| A4 search intent | English (`lang="en"`, `dir="ltr"`) | Arabic (`lang="ar"`, `dir="rtl"`) |
+| --- | --- | --- |
+| View a CSV and spot encoding or leading-zero problems | `/csv-viewer-and-validator` | |
+| Map a supplier sheet for a store catalog | `/supplier-csv-to-salla-zid` | `/ar/supplier-csv-to-salla-zid` |
 
-Each landing document has one absolute self-canonical plus reciprocal `hreflang="en"` and `hreflang="ar"` alternates. `hreflang="x-default"` points to the English canonical for its own pair. Locale sets `lang` and `dir` on the document root. The title, description, H1, visible FAQs, and `inLanguage` in both JSON-LD objects match the landing locale. `FAQPage` repeats the visible questions and answers. `SoftwareApplication.url` uses the canonical URL. Both omit ratings and review counts.
+A4 adds two search intents across three URLs, including the Arabic supplier page. The build emits 20 prerendered route documents. The sitemap contains `/`, `/shopify-price-update-diff`, the four A1 paths and the three A4 paths. The other 11 route documents retain `noindex,follow` and remain crawlable so a crawler can read the directive. Mounted builds also emit a separate `noindex,follow` fallback for unknown paths.
+
+Each landing document has one absolute self-canonical. Bilingual pairs have reciprocal `hreflang="en"` and `hreflang="ar"` alternates. Their `hreflang="x-default"` points to the English canonical for that pair. The English-only CSV viewer has no language alternates. Locale sets `lang` and `dir` on the document root. The title, description, H1, visible FAQs, and `inLanguage` in both JSON-LD objects match the landing locale. `FAQPage` repeats the visible questions and answers. `SoftwareApplication.url` uses the canonical URL. Structured data omits ratings and review counts.
 
 [`base-path.mjs`](../../src/web/seo/base-path.mjs) resolves page URLs against the `SITE_URL` origin and normalized `VITE_BASE`. At `/`, the root canonical ends in `/` and a non-root canonical uses its route as written in the table. Mounted paths end in `/`, including alternate URLs and sitemap entries. For example, the Arabic Salla canonical is `https://otiapois.github.io/import-medic/ar/salla-zid-csv-import-fix/` with `VITE_BASE=/import-medic/`. With `VITE_BASE=/tools/import-medic/`, the same path becomes `/tools/import-medic/ar/salla-zid-csv-import-fix/` at the configured origin. Use the same base for preview. See the [workbench and static host contract](web-ui-seo.md#static-routes).
 
@@ -30,6 +35,8 @@ Each landing document has one absolute self-canonical plus reciprocal `hreflang=
 - [`PricingComparisonSlot({ tiers })`](../../src/web/components/PricingComparisonSlot.tsx) takes `readonly CommercialTier[]` from `getCommercialTiers()`. [`MoreToolsGroup({ label, children })`](../../src/web/components/MoreToolsGroup.tsx) takes a string label and React children. Both are available for the presentation stage.
 
 Stage A1-UI will use these inputs for the Gemini-designed landing pages, Studio and Home presentation, and comparison and diagnostic slots. Preserve the typed actions, base-aware links, local report semantics, and SSR metadata when changing presentation. Visual acceptance and publication follow in Stage A1-QA.
+
+The A4 landing shells are prerendered semantic HTML. The viewer action opens `/#task=repair&demo=leading-zero` to run a Windows-1252 sample in the existing Repair workbench. The supplier action opens `/shopify-price-update-diff#task=supplier-mapper` in Price Update Studio. The mapper loads when selected and processes local files or the bundled synthetic 1688 sheet. [Supplier mapping and CLI contract](supplier-mapper.md)
 
 ## Before and after diagnostic summary
 

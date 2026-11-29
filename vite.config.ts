@@ -70,7 +70,8 @@ function clientBundleBudget(): Plugin {
             measured.add(name);
             pending.push(...chunk.imports);
             const deferredModule = Object.keys(chunk.modules).find(id =>
-              /[/\\](?:node_modules[/\\](?:fast-xml-parser|zod)|src[/\\]core[/\\]xlsx)[/\\]/.test(id));
+              /[/\\](?:node_modules[/\\](?:fast-xml-parser|zod)|src[/\\]core[/\\](?:xlsx|supplier-mapper))[/\\]/.test(id) ||
+              /[/\\]src[/\\]web[/\\](?:workbench[/\\]SupplierMapperPanel\.tsx|seo[/\\]static-landings\.ts)$/.test(id));
             if (deferredModule) this.error('Client entry ' + entry.fileName + ' eagerly imports ' + deferredModule);
             let cost = costs.get(name);
             if (!cost) {

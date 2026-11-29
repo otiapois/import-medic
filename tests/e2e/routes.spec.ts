@@ -83,6 +83,9 @@ test('all 12 direct URLs serve independent, complete static pages and hydrate th
     '/ar/salla-zid-csv-import-fix',
     '/shopify-woocommerce-csv-repair',
     '/ar/shopify-woocommerce-csv-repair',
+    '/csv-viewer-and-validator',
+    '/supplier-csv-to-salla-zid',
+    '/ar/supplier-csv-to-salla-zid',
   ].map((path) => new URL(path, canonicals[0]).href).sort());
   const robots = await page.request.get('/robots.txt');
   expect(robots.ok()).toBe(true);

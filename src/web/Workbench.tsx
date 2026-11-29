@@ -11,6 +11,7 @@ import type {
 } from '../core/types';
 import { SHOPIFY_PRICE_UPDATE_PATH } from './seo/navigation';
 import { mountSitePath } from './seo/base-path.mjs';
+import { CSV_VIEWER_DEMO_HASH } from './seo/demo-intent';
 import { GuidedActions, guidedProgress, useGuidedRequest } from './workbench/GuidedExperience';
 import { LocalCliCommand } from './workbench/LocalCliCommand';
 import type { Results as RepairResults } from './workbench/Results';
@@ -114,8 +115,11 @@ export function Workbench({ initialPlatform, accountingHome = false, active = tr
 
   async function openSample(live: boolean) {
     const attempt = ++sampleAttempt.current;
-    const { getLiveSample, getSample } = await import('./workbench/samples');
-    if (attempt === sampleAttempt.current) replaceSource({ ...(live ? getLiveSample(platform) : getSample(platform)), sample: true });
+    const { getCsvViewerSample, getLiveSample, getSample } = await import('./workbench/samples');
+    const viewer = live && request?.demoHash === CSV_VIEWER_DEMO_HASH;
+    if (attempt !== sampleAttempt.current) return;
+    if (viewer) selectPlatform('shopify-products');
+    replaceSource({ ...(viewer ? getCsvViewerSample() : live ? getLiveSample(platform) : getSample(platform)), sample: true });
   }
 
   function selectPlatform(next: PlatformId) {

@@ -1,5 +1,11 @@
 # Changelog
 
+## v3.6.0 (A4-Infra)
+
+- Prepare a local catalog CSV for Salla, Zid, or Shopify Products from a supplier sheet. Review Chinese, Arabic, or English header matches, duplicate SKU and title findings, and vendor tag cleanup before export. The ten-row synthetic 1688 sample includes SKU `00881`.
+- Convert supplier costs to retail prices with a manually entered rate, a markup multiplier or target margin, and optional price rounding. Run the same mapper offline with `repair-cli --mode supplier-map`. Completed runs keep an audit, and blocking findings withhold the catalog CSV. [Supplier mapper contract](docs/subsystems/supplier-mapper.md)
+- Add a CSV viewer and validator entry page and English and Arabic supplier mapping pages. The build emits 20 route documents and includes nine in the sitemap. Visual design and publication follow in separate stages. [Routes and indexing](docs/subsystems/commercial-and-seo.md#static-routes-and-indexing)
+
 ## v3.5.0 (A1-Infra)
 
 - Load low-frequency workbenches, spreadsheet parsing, and report code on demand. The production build checks the initial JavaScript budget of under 260,000 bytes raw and under 82,000 bytes gzip.

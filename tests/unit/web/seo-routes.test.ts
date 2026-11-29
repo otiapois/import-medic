@@ -10,8 +10,11 @@ const site = new URL('https://catalog.example:8443');
 describe('A1 static SEO routes', () => {
   it('renders four distinct bilingual records alongside the legacy workbenches', () => {
     expect(() => validateRoutes()).not.toThrow();
-    expect(pages).toHaveLength(17);
-    expect(LAUNCH_ROUTES).toEqual(['/', '/shopify-price-update-diff', salla, '/ar' + salla, shopify, '/ar' + shopify]);
+    expect(pages).toHaveLength(20);
+    expect(LAUNCH_ROUTES).toEqual([
+      '/', '/shopify-price-update-diff', salla, '/ar' + salla, shopify, '/ar' + shopify,
+      '/csv-viewer-and-validator', '/supplier-csv-to-salla-zid', '/ar/supplier-csv-to-salla-zid',
+    ]);
     for (const [path, action] of [[salla, 'salla-zid'], [shopify, 'repair']]) {
       const alternatePaths = { en: path, ar: '/ar' + path, 'x-default': path };
       const english = getPage(path);
@@ -35,7 +38,9 @@ describe('A1 static SEO routes', () => {
   it('keeps prerendered workbench copy out of the client page data', () => {
     const home = getClientPage(getPage('/'));
     expect(Object.keys(home)).toEqual(['path', 'platform', 'guide', 'footerLinks']);
-    expect(home).toMatchObject({ footerLinks: [{ path: salla }, { path: shopify }] });
+    expect(home).toMatchObject({
+      footerLinks: [{ path: salla }, { path: shopify }, { path: '/csv-viewer-and-validator' }, { path: '/supplier-csv-to-salla-zid' }],
+    });
     expect(Object.keys(getClientPage(getPage('/shopify-csv-fixer')))).toEqual(['path', 'platform']);
     const landing = getPage(salla);
     expect(getClientPage(landing)).toEqual(landing);
