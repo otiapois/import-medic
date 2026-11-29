@@ -1,3 +1,4 @@
+import { GuidedActions, guidedProgress } from '../GuidedExperience';
 import { useEffect, useId, useMemo, useState } from 'react';
 import { vatDemo } from '../../../core/vat-audit/demo';
 import type { VatPresetId } from '../../../core/vat-audit/engine';
@@ -87,7 +88,7 @@ function useVatResult(job?: VatJob) {
   return completion?.reply;
 }
 
-export default function VatAuditor() {
+export default function VatAuditor({ active }: { active: boolean }) {
   const id = useId();
   const { branding } = useSignoffBranding();
   const [ledgerSlot, setLedger] = useState<FileSlot>({});
@@ -134,6 +135,9 @@ export default function VatAuditor() {
           <p className="field-help">Check invoice numbering, credit notes and VAT/GST amounts against your chosen rate schedule. Files stay in this browser.</p>
         </div>
         <button type="button" className="button button-secondary" onClick={loadDemo}>Load Synthetic Multi-Jurisdiction Demo</button>
+        <GuidedActions taskId="vat" active={active} onDemo={loadDemo}
+          progress={guidedProgress({ blocked: Boolean(error || ledgerSlot.error || (choice === 'custom' && customSlot.error) || state === 'hold'), pending: state === 'working',
+            ready: state === 'ready', downloadLabel: 'the tax summary and invoice register', holdReason: error })} />
       </header>
       <div className="vat-setup">
         <PriceFileInput side="vat-ledger" field={LEDGER} file={ledgerSlot.selection} message={ledgerSlot}

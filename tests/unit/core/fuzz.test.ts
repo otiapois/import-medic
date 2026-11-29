@@ -2,10 +2,12 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import fc from 'fast-check';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { repairCsv, repairCsvWithBytes } from '../../../src/core';
 import { categorizeTransactions, serializeRulePack, splitInclusiveTax, validateRulePack, type BookkeeperRule } from '../../../src/core/accounting/categorization-rules';
+import { readCategorizationSource } from '../../../src/core/accounting/categorization-source';
 import { buildAmazonPriceDiff } from '../../../src/core/amazon-price-diff';
+import { readAmazonTable } from '../../../src/core/amazon-price-diff/source';
 import { sha256 } from '../../../src/core/audit/custody';
 import { analyzeCatalogImpact, createCatalogImpact } from '../../../src/core/analytics/catalog-impact';
 import { parseBigCommerceBaseline } from '../../../src/core/bigcommerce-price-diff/source';
@@ -13,6 +15,7 @@ import { SIGNOFF_ACCENTS, brandSignoffHtml, type SignoffBrand } from '../../../s
 import { brandCatalogMigrationReports, buildCatalogMigration, type CatalogPlatform } from '../../../src/core/catalog-migrator/engine';
 import { auditCatalogHygiene, validateGtin } from '../../../src/core/catalog-hygiene/engine';
 import { allocateLandedCost, allocationMethods } from '../../../src/core/landed-cost/allocator';
+import { readInvoice } from '../../../src/core/landed-cost/source';
 import { readBigCommerce } from '../../../src/core/catalog-migrator/bigcommerce';
 import { readShopify } from '../../../src/core/catalog-migrator/shopify';
 import { readWooCommerceCatalog } from '../../../src/core/catalog-migrator/woocommerce';
@@ -22,10 +25,15 @@ import { buildCostCreep } from '../../../src/core/cost-creep/engine';
 import { decodeCsv, parseCsv, serializeCsv, serializeCsvRecords } from '../../../src/core/csv';
 import { guardSpreadsheetCell } from '../../../src/core/formula-guard';
 import { buildInventorySync } from '../../../src/core/inventory-sync/engine';
+import { inventoryIdentity, readInventoryBaseline } from '../../../src/core/inventory-sync/source';
 import { buildPromoCampaign, type PromoCampaignOptions } from '../../../src/core/promo-campaign/engine';
 import { buildPurchaseOrder } from '../../../src/core/purchase-order/engine';
+import { readPurchaseOrderInventory } from '../../../src/core/purchase-order/source';
 import { reconcilePayouts } from '../../../src/core/reconciliation/payout-matcher';
+import { parseReconciliationSource } from '../../../src/core/reconciliation/source';
 import { reconcileRma } from '../../../src/core/rma-reconcile/engine';
+import { readOrders } from '../../../src/core/rma-reconcile/source';
+import type { RmaIssue } from '../../../src/core/rma-reconcile/types';
 import { createBookkeeperSignoffHtml } from '../../../src/core/repair/bookkeeper-signoff';
 import { escapeReportText, offlineReportCsp } from '../../../src/core/report-html';
 import { buildMultiSupplierDiff, buildPriceDiff, parseBaseline, parseSupplier } from '../../../src/core/shopify-price-diff';
@@ -38,15 +46,22 @@ import { createWorkspaceProfile, parseWorkspaceProfile, serializeWorkspaceProfil
 import { createSignoffHtml } from '../../../src/core/shopify-price-diff/signoff-html';
 import type { RowResolution } from '../../../src/core/shopify-price-diff/types';
 import { auditVat, type VatInput } from '../../../src/core/vat-audit/engine';
-import { vatLedgerHeaders } from '../../../src/core/vat-audit/source';
+import { readLedger, vatLedgerHeaders } from '../../../src/core/vat-audit/source';
+import type { VatIssue } from '../../../src/core/vat-audit/types';
 import { buildStockTransfer } from '../../../src/core/stock-transfer/engine';
+import { readStockTransferBaseline } from '../../../src/core/stock-transfer/source';
 import { parseWooCommerceBaseline } from '../../../src/core/woocommerce-price-diff';
 import { inspectImport } from '../../../src/core/verify-import/inspector';
-import { brandSupplierDeltaReports, buildSupplierDelta } from '../../../src/core/supplier-delta/engine';
+import { brandSupplierDeltaReports, buildSupplierDelta, inspectSupplierDeltaSource } from '../../../src/core/supplier-delta/engine';
+import { deriveGuidedStepState, generateStarterCsv, getGuidedTask, GUIDED_TASK_GROUPS,
+  type GuidedStepStatus, type GuidedTaskId } from '../../../src/core/ux/guided-tasks';
 import { runPriceComparison, simulatePriceScenarios, type PriceComparison, type WhatIfScenario } from '../../../src/core/whatif/simulator';
 import { listWorkbookSheets } from '../../../src/core/xlsx';
 import { parseBom, rollupBom, type BomCost } from '../../../src/core/bom/rollup';
 import { buildWholesalePriceList, type WholesaleOptions, type WholesaleTier } from '../../../src/core/wholesale-pricelist/engine';
+import { readWholesaleBaseline } from '../../../src/core/wholesale-pricelist/source';
+import type { WholesaleIssue } from '../../../src/core/wholesale-pricelist/types';
+import { LAUNCH_ROUTES } from '../../../src/web/seo/routes';
 import { syntheticBomBaseline } from './bom-fixtures';
 
 
@@ -3128,5 +3143,205 @@ describe('M30 deterministic VAT and sequence adversaries', () => {
 
 it('accounts for all 62,970 seeded executions without skips', () => {
   expect(fuzzExecutions).toEqual({ accepted: 62_970, discarded: 0, properties: 95 });
+  console.info(`Deterministic fuzz: ${fuzzExecutions.accepted} accepted, ${fuzzExecutions.discarded} discarded across ${fuzzExecutions.properties} properties.`);
+});
+
+describe('M31 deterministic guided intake and progress', () => {
+  let prior: typeof fuzzExecutions;
+  beforeAll(() => { prior = { ...fuzzExecutions }; });
+
+  const studio = '/shopify-price-update-diff';
+  const destinations: Record<GuidedTaskId, readonly [string, string, string?]> = {
+    repair: ['/', 'repair'], categorize: ['/', 'repair', 'categorize'],
+    payouts: ['/', 'payouts'], rma: ['/', 'rma'], vat: ['/', 'vat'],
+    'price-update': [studio, 'build', 'shopify'], promo: [studio, 'campaign', 'retail'],
+    wholesale: [studio, 'campaign', 'wholesale'], amazon: [studio, 'build', 'amazon'],
+    'stock-transfer': [studio, 'inventory-sync', 'stock-transfer'], 'inventory-sync': [studio, 'inventory-sync', 'update'],
+    'purchase-order': [studio, 'inventory-sync', 'po'], 'landed-cost': [studio, 'inventory-sync', 'landed-cost'],
+    verify: [studio, 'verify', 'verify'], hygiene: [studio, 'verify', 'hygiene'],
+    'supplier-delta': [studio, 'delta', 'delta'], migration: [studio, 'migrate'],
+  };
+
+  type Starter = { filename: string; bytes: Uint8Array };
+  const checkSource: Record<GuidedTaskId, (file: Starter) => void | Promise<void>> = {
+    repair(file) {
+      const result = repairCsv(file.bytes, file.filename, 'shopify-products');
+      expect(result.canDownload).toBe(true);
+      expect(result.needsManualReviewCount).toBe(0);
+      expect(result.rows).toHaveLength(1);
+    },
+    categorize(file) {
+      const input = { csv: file, rulePack: { filename: 'rules.json', bytes: bytes('{"version":1,"rules":[]}') } };
+      const parsed = readCategorizationSource(input);
+      expect(parsed.issues).toEqual([]);
+      expect(parsed.rows[0].amount?.currency).toBe('USD');
+      expect(parsed.rows[0].amount?.grossCents).toBeLessThan(0n);
+    },
+    payouts(file) {
+      const parsed = parseReconciliationSource(file, 'payouts');
+      expect(parsed.exceptions).toEqual([]);
+      expect(parsed.candidates).toHaveLength(1);
+      expect(parsed.candidates[0].amount).toBeGreaterThan(0n);
+    },
+    rma(file) {
+      const issues: RmaIssue[] = [];
+      const parsed = readOrders(file, issues);
+      expect(issues).toEqual([]);
+      expect(parsed.records[0]).toMatchObject({ sku: '00123', sold: 2n });
+    },
+    vat(file) {
+      const issues: VatIssue[] = [];
+      const parsed = readLedger(file, issues);
+      expect(issues).toEqual([]);
+      expect(parsed.rows[0]).toMatchObject({ currency: 'AED', jurisdiction: 'UAE', taxCode: 'STANDARD' });
+    },
+    'price-update'(file) {
+      const parsed = parseBaseline(file.bytes, file.filename);
+      expect(parsed.issues).toEqual([]);
+      expect(parsed.variants[0].sku).toBe('00123');
+    },
+    async promo(file) {
+      const result = await buildPromoCampaign('shopify', file.bytes, {
+        scope: { skus: ['00123'] },
+        rule: { mode: 'percent-off', amount: '10', rounding: 'none', minimumRetail: '0.01', preserveHigherCompareAt: false },
+      });
+      expect(result.canExport, JSON.stringify(result.issues)).toBe(true);
+      expect(result.rows[0].sku).toBe('00123');
+    },
+    wholesale(file) {
+      const issues: WholesaleIssue[] = [];
+      const rows = readWholesaleBaseline('shopify', file.bytes, 'USD', issues);
+      expect(issues).toEqual([]);
+      expect(rows[0].sku).toBe('00123');
+    },
+    amazon(file) {
+      const parsed = readAmazonTable(file.bytes, 'baseline');
+      expect(parsed.issues).toEqual([]);
+      expect(parsed.delimiter).toBe(',');
+      expect([...parsed.rows.keys()]).toEqual(['00123']);
+    },
+    'stock-transfer'(file) {
+      const parsed = readStockTransferBaseline(file);
+      expect(parsed.issues).toEqual([]);
+      expect(parsed.rows.map(({ sku }) => sku)).toEqual(['00123', '00123']);
+      expect(parsed.baseline.locations).toEqual(['Main Warehouse', 'Second Warehouse']);
+    },
+    'inventory-sync'(file) {
+      const parsed = readInventoryBaseline(file);
+      expect(parsed.issues).toEqual([]);
+      expect(inventoryIdentity(parsed.records[0], parsed.columns)).toMatchObject({ sku: '00123', valid: true });
+    },
+    'purchase-order'(file) {
+      const parsed = readPurchaseOrderInventory(file);
+      expect(parsed.issues).toEqual([]);
+      expect(parsed.quantityBasis).toBe('Available');
+      expect(parsed.rows[0].cells[parsed.columns.sku]?.value).toBe('00123');
+    },
+    'landed-cost'(file) {
+      for (const method of allocationMethods) {
+        const parsed = readInvoice({ name: file.filename, bytes: file.bytes }, method, 'USD');
+        expect(parsed.issues).toEqual([]);
+        expect(parsed.rows[0].sku).toBe('00123');
+      }
+    },
+    async verify(file) {
+      const parsed = await inspectImport('shopify', file.bytes, file.bytes);
+      expect(parsed.verdict, JSON.stringify(parsed.issues)).toBe('PASS');
+      expect(parsed.matchedRows).toBe(1);
+    },
+    async hygiene(file) {
+      const result = await auditCatalogHygiene([{ ...file, platform: 'shopify' }]);
+      expect(result.issues).toEqual([]);
+      expect(result.status).toBe('READY');
+    },
+    'supplier-delta'(file) {
+      const parsed = inspectSupplierDeltaSource(file);
+      expect(parsed.issues).toEqual([]);
+      expect(parsed.rowCount).toBe(1);
+      expect(parsed.suggestions.mapping).toMatchObject({ skuColumn: 0, costColumn: 1 });
+      expect(parseSupplier(file.bytes, file.filename).sheets[0].rows[0].cells[0]?.value).toBe('00123');
+    },
+    migration(file) {
+      const parsed = readShopify(file.bytes, file.filename);
+      expect(parsed.issues).toEqual([]);
+      expect(parsed.products[0].sku).toBe('00123');
+    },
+  };
+
+  function alterStarterCell(header: string, value: string, label: string, sample: number): string {
+    if (header === 'Description' || header === 'Title') return `${value} ${label} ${sample}`;
+    if (header === 'Payout ID' || header === 'Order ID' || header === 'Invoice Number') return `${value}-${sample}`;
+    if (['price', 'Variant Price', 'Amount', 'Net Payout Amount', 'Paid Gross', 'Unit Cost', 'FOB Unit Cost'].includes(header)) {
+      const amount = BigInt(1_001 + sample % 1_499);
+      return cents(header === 'Amount' ? -amount : amount);
+    }
+    if (header === 'Available' || header === 'On hand (current)') return String(Number(value) + sample % 19);
+    return value;
+  }
+
+  it.each(GUIDED_TASK_GROUPS.flatMap(({ tasks }) => tasks).map((task, index) => ({ task, index })))('replays 120 $task.id starters through the real intake', async ({ task, index }) => {
+    await checkAsyncFuzz(fc.asyncProperty(
+      fc.nat({ max: 1_000_000 }), fc.constantFrom('small shop', 'café, "mugs"', 'متجر', '箱 📦'), fc.boolean(), fc.boolean(),
+      async (sample, label, useLf, trailingNewline) => {
+        expect(getGuidedTask(task.id)).toBe(task);
+        const [route, mode, subMode] = destinations[task.id];
+        expect([task.route, task.mode, task.subMode]).toEqual([route, mode, subMode]);
+        expect(LAUNCH_ROUTES).toContain(task.route);
+        const original = generateStarterCsv(task.id);
+        const decoded = decodeCsv(original);
+        expect(decoded.encoding).toBe('utf-8-bom');
+        const [header, ...rows] = parseCsv(decoded.text).records;
+        const filename = `starter-${sample}.csv`;
+        await checkSource[task.id]({ filename, bytes: original });
+
+        const records = [header.cells, ...rows.map(({ cells }) => cells.map((value, column) => alterStarterCell(header.cells[column], value, label, sample)))];
+        const csv = serializeCsvRecords(records, useLf ? 'shopify-products' : 'quickbooks-bank');
+        const revised = bytes('\uFEFF' + csv + (trailingNewline ? (useLf ? '\n' : '\r\n') : ''));
+        const replay = decodeCsv(revised);
+        expect(replay.encoding).toBe('utf-8-bom');
+        expect(parseCsv(replay.text).records.map(record => record.cells)).toEqual(records);
+        const skuIndex = header.cells.findIndex(value => /^(?:Variant )?SKU$/i.test(value));
+        for (const record of records) expect(record).toEqual(record.map(guardSpreadsheetCell));
+        if (skuIndex >= 0) expect(records.slice(1).every(row => row[skuIndex] === '00123')).toBe(true);
+        await checkSource[task.id]({ filename, bytes: revised });
+      },
+    ), { seed: seed + 3100 + index, numRuns: 120 });
+  }, 120_000);
+
+  it('replays 600 ordered guided setup, review and artifact combinations without advertising held exports', () => {
+    const statuses: GuidedStepStatus[] = ['idle', 'processing', 'blocked', 'ready-with-warnings', 'ready-clean', 'idle'];
+    checkFuzz(fc.property(
+      fc.constantFrom(undefined, ' ', 'Add the supplier price sheet next.'),
+      fc.constantFrom(undefined, ' ', 'Correct the invoice total on line 2.'),
+      fc.constantFrom(undefined, ' ', 'the audit report'),
+      fc.oneof(fc.constant(undefined), fc.nat({ max: 30_000 })),
+      (setupHint, holdReason, downloadLabel, changeCount) => {
+        for (const canDownload of [undefined, false, true]) for (const hasRollback of [undefined, false, true]) {
+          const trace = statuses.map(status => deriveGuidedStepState({ status, setupHint, holdReason, downloadLabel, changeCount, canDownload, hasRollback }));
+          expect(trace.map(state => [state.status, state.step])).toEqual(statuses.map((status, index) =>
+            [status, index === 0 || index === 5 ? 1 : index === 4 && canDownload ? 3 : 2]));
+          for (const state of trace) expect(state.nextAction).toMatch(/^[A-Z][^.]+\.$/);
+          expect(trace[0].nextAction).toBe(setupHint?.trim() || 'Add your files or try the demo.');
+          expect(trace[2].nextAction).toBe(holdReason?.trim() || 'Fix the highlighted problem before downloading the checked files.');
+          const download = trace[4].nextAction;
+          expect(/\bdownload\b/i.test(download)).toBe(canDownload === true);
+          expect(download.includes('matching undo file')).toBe(canDownload === true && hasRollback === true);
+          if (canDownload && !hasRollback && downloadLabel?.trim()) expect(download).toContain(downloadLabel);
+          expect(trace[5]).toEqual(trace[0]);
+        }
+      },
+    ), { seed: seed + 3117, numRuns: 600 });
+  }, 120_000);
+
+  it('accounts for all 2,640 guided executions without skips', () => {
+    expect(fuzzExecutions.accepted - prior.accepted).toBe(2_640);
+    expect(fuzzExecutions.discarded - prior.discarded).toBe(0);
+    expect(fuzzExecutions.properties - prior.properties).toBe(18);
+    console.info('M31 deterministic fuzz: 2,640 accepted, 0 discarded across 18 guided properties.');
+  });
+});
+
+it('accounts for all 65,610 seeded executions without skips', () => {
+  expect(fuzzExecutions).toEqual({ accepted: 65_610, discarded: 0, properties: 113 });
   console.info(`Deterministic fuzz: ${fuzzExecutions.accepted} accepted, ${fuzzExecutions.discarded} discarded across ${fuzzExecutions.properties} properties.`);
 });

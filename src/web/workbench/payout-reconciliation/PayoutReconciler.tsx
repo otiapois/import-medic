@@ -1,3 +1,4 @@
+import { GuidedActions, guidedProgress } from '../GuidedExperience';
 import { useEffect, useId, useMemo, useState } from 'react';
 import demoPayouts from '../../../../fixtures/m26/shopify-payouts.csv?raw';
 import demoBank from '../../../../fixtures/m26/bank-matched.csv?raw';
@@ -52,7 +53,7 @@ function useReconciliation(job?: ReconciliationJob) {
   return completed;
 }
 
-export default function PayoutReconciler() {
+export default function PayoutReconciler({ active }: { active: boolean }) {
   const id = useId();
   const { branding } = useSignoffBranding();
   const [sources, setSources] = useState<Record<keyof typeof SOURCES, FileSlot>>({ payouts: {}, bank: {} });
@@ -103,6 +104,9 @@ export default function PayoutReconciler() {
           <p className="field-help">Compare month-end CSVs by currency, exact amount, and settlement date. Both files stay in your browser.</p>
         </div>
         <button type="button" className="button button-secondary" onClick={loadDemo}>Load Synthetic Month-End Shopify Payout vs Bank Demo</button>
+        <GuidedActions taskId="payouts" active={active} onDemo={loadDemo}
+          progress={guidedProgress({ blocked: Boolean(error || hold || sources.payouts.error || sources.bank.error), pending: Boolean(job && !completed),
+            ready, downloadLabel: 'the payout and deposit review files', holdReason: error })} />
       </header>
 
       <div className="price-files payout-sources" role="group" aria-label="Reconciliation source files">

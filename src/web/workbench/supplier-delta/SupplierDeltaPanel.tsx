@@ -254,6 +254,11 @@ function TwoSheetDelta({ active }: { active: boolean }) {
         <button type="button" className="button button-secondary" onClick={() => void loadDemo()} disabled={demoPending}>
           Load Synthetic Supplier Delta Demo
         </button>
+        <GuidedActions taskId="supplier-delta" active={active} onDemo={() => void loadDemo()} demoDisabled={demoPending}
+          progress={guidedProgress({
+            blocked: Boolean(current?.error || (report && !ready)), pending: Boolean(demoPending || previous.reading || next.reading || (inputs && !current)),
+            ready, downloadLabel: 'the supplier cost changes CSV', holdReason: current?.error,
+          })} />
       </div>
       {demoPending ? <p className="field-help" role="status">Opening the synthetic demo…</p> : null}
       {demoError ? <p className="file-message file-error" role="alert">{demoError}</p> : null}
@@ -290,6 +295,10 @@ function TwoSheetDelta({ active }: { active: boolean }) {
 export default function SupplierDeltaPanel({ active }: { active: boolean }) {
   const [mode, setMode] = useState<'delta' | 'creep'>('delta');
   const [creepVisited, setCreepVisited] = useState(false);
+  const request = useGuidedRequest();
+  useEffect(() => {
+    if (request?.task.subMode === 'delta') setMode('delta');
+  }, [request]);
   const id = useId();
   return (
     <>
@@ -312,3 +321,4 @@ export default function SupplierDeltaPanel({ active }: { active: boolean }) {
     </>
   );
 }
+import { GuidedActions, guidedProgress, useGuidedRequest } from '../GuidedExperience';

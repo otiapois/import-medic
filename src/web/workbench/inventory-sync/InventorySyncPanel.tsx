@@ -1,3 +1,4 @@
+import { GuidedActions, guidedProgress } from '../GuidedExperience';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { InventoryBaselineInspection, InventoryMapping, InventorySupplierInspection } from '../../../core/inventory-sync/types';
 import { LocalCliCommand, encodeCliText, exampleSheetPath } from '../LocalCliCommand';
@@ -66,7 +67,7 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : 'The local inventory operation could not finish.';
 }
 
-export default function InventorySyncPanel({ characterKeys }: { characterKeys: boolean }) {
+export default function InventorySyncPanel({ guidedActive, characterKeys }: { guidedActive: boolean; characterKeys: boolean }) {
   const id = useId();
   const { branding } = useSignoffBranding();
   const workerRef = useRef<InventoryWorker | null>(null);
@@ -245,6 +246,10 @@ export default function InventorySyncPanel({ characterKeys }: { characterKeys: b
           <p className="field-help">Apply a safety buffer to supplier stock before updating Shopify. Files stay in this browser.</p>
         </div>
         <button className="button button-secondary inventory-demo" type="button" onClick={loadDemo}>Load Synthetic Multi-Location Demo</button>
+        <GuidedActions taskId="inventory-sync" active={guidedActive} onDemo={loadDemo}
+          progress={guidedProgress({ blocked: Boolean(held || current?.error || baseline.error || suppliers.some(({ error }) => error)),
+            pending: Boolean(reading || (job && !current)), ready, hasRollback: true, downloadLabel: 'the inventory update CSV',
+            holdReason: current?.error || baseline.error || (locations.length > 1 && !targetLocation ? 'Choose the Shopify location to update.' : undefined) })} />
       </header>
       <div className="price-files inventory-files" role="group" aria-label="Inventory sync files">
         <PriceFileInput side="inventory-baseline" field={BASELINE_FIELD} file={baseline.input} clearLabel="Clear Shopify Inventory CSV"

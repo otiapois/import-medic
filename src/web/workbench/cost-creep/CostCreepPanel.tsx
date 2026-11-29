@@ -1,3 +1,4 @@
+import { GuidedActions, guidedProgress } from '../GuidedExperience';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CostCreepMapping } from '../../../core/cost-creep/types';
 import { PriceFileInput } from '../PriceFileInput';
@@ -296,6 +297,9 @@ export default function CostCreepPanel({ active }: { active: boolean }) {
           <p className="field-help">Compare 2–6 supplier price sheets from oldest to newest. Files stay in this browser.</p>
         </div>
         <button type="button" className="button button-secondary" onClick={loadDemo}>Load Synthetic 4-Quarter Cost-Creep Demo</button>
+        <GuidedActions taskId="supplier-delta" active={active} onDemo={loadDemo}
+          progress={guidedProgress({ blocked: Boolean(current?.error || sourceError || (report && !ready)), pending: loading || Boolean(inputs && !current),
+            ready, downloadLabel: 'the supplier cost history CSV', holdReason: current?.error })} />
       </div>
       {allSynthetic ? <p className="field-help creep-demo-note">Synthetic demo with four quarters of sample supplier costs.</p> : null}
       <div className="creep-settings">

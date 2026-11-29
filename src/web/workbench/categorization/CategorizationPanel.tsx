@@ -1,3 +1,4 @@
+import { GuidedActions, guidedProgress } from '../GuidedExperience';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   hasCategorizationHeaders, maxRulePackBytes, serializeRulePack, validateRulePack,
@@ -30,7 +31,8 @@ interface SourceSelection {
   source: SourceFile;
 }
 
-export default function CategorizationPanel({ currentSource }: {
+export default function CategorizationPanel({ active, currentSource }: {
+  active: boolean;
   currentSource: { source: SourceFile; headers: readonly string[] } | null;
 }) {
   const id = useId();
@@ -153,6 +155,9 @@ export default function CategorizationPanel({ currentSource }: {
       <header className="categorization-heading-row categorization-intro">
         <h2>Bookkeeper auto-categorization</h2>
         <button className="button button-secondary" type="button" onClick={loadDemo}>Load Synthetic SaaS &amp; GCC/UK VAT Rule Pack Demo</button>
+        <GuidedActions taskId="categorize" active={active} onDemo={loadDemo}
+          progress={guidedProgress({ blocked: Boolean(sourceError || thresholdInvalid || !validCurrencyLength || (reply && 'error' in reply) || result?.status === 'blocked'), pending: processing,
+            ready: result?.status === 'ready', downloadLabel: 'the categorized transactions and summary files' })} />
         <p className="field-help">Apply ordered account and tax rules to a local accounting CSV. The demo uses synthetic transactions and sample rates.</p>
       </header>
 

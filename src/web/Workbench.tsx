@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { DragEvent } from 'react';
 import type { WorkbenchWorker } from '../core/worker/client';
 import type { RepairSummary } from '../core/worker/protocol';
@@ -13,11 +13,13 @@ import type {
   StripePayPalOutput,
 } from '../core/types';
 import { SHOPIFY_PRICE_UPDATE_PATH } from './seo/routes';
+import { mountSitePath } from './seo/base-path.mjs';
+import { GuidedActions, guidedProgress, useGuidedRequest } from './workbench/GuidedExperience';
 import { LocalCliCommand } from './workbench/LocalCliCommand';
 import { Results } from './workbench/Results';
 import { ModeNavigation } from './workbench/ModeNavigation';
 import { useSignoffBranding } from './workbench/SignoffBranding';
-import { getSample } from './workbench/samples';
+import { getLiveSample, getSample } from './workbench/samples';
 import { TabBar } from './workbench/TabBar';
 import { downloadFile } from './workbench/downloads';
 import type { RepairDownload } from './workbench/downloads';
@@ -43,7 +45,7 @@ const DEFAULT_OPTIONS: Record<PlatformId, RepairOptions> = {
 
 export type SourceFile = { filename: string } & ({ sample: true; bytes: Uint8Array } | { sample: false; file: File });
 
-export function Workbench({ initialPlatform, accountingHome = false }: { initialPlatform: PlatformId; accountingHome?: boolean }) {
+export function Workbench({ initialPlatform, accountingHome = false, active = true }: { initialPlatform: PlatformId; accountingHome?: boolean; active?: boolean }) {
   const { branding } = useSignoffBranding();
   const id = useId();
   const [platform, setPlatform] = useState(initialPlatform);
@@ -55,6 +57,9 @@ export function Workbench({ initialPlatform, accountingHome = false }: { initial
   const [fileError, setFileError] = useState('');
   const [confirmedSuggestion, setConfirmedSuggestion] = useState(false);
   const [categorizationOpened, setCategorizationOpened] = useState(false);
+  const [categorizationOpen, setCategorizationOpen] = useState(false);
+  const categorizationDrawer = useRef<HTMLDetailsElement>(null);
+  const request = useGuidedRequest();
   const loaded = useRef<{ source: SourceFile; worker: WorkbenchWorker } | null>(null);
   const { run, invalidate, reset, cancel, resume, paused, progress, error, finished } = useWorkerSession();
   const options = platformOptions[platform];
@@ -64,6 +69,15 @@ export function Workbench({ initialPlatform, accountingHome = false }: { initial
   const [report, setReport] = useState<{ result: RepairSummary; worker: WorkbenchWorker; inputs: typeof inputs } | null>(null);
   const current = !paused && report?.inputs === inputs;
   const suggestions = !current || source?.sample ? [] : report?.result.suggestions ?? [];
+  const checked = current ? report.result : null;
+
+  useLayoutEffect(() => {
+    if (!categorizationDrawer.current || request?.task.mode !== 'repair') return;
+    const open = request.task.subMode === 'categorize';
+    categorizationDrawer.current.open = open;
+    setCategorizationOpen(open);
+    if (open) setCategorizationOpened(true);
+  }, [request]);
 
   useEffect(() => {
     const { source, platform, options, edits } = inputs;
@@ -197,6 +211,21 @@ export function Workbench({ initialPlatform, accountingHome = false }: { initial
                 <label className="button button-primary" htmlFor={`${id}-file`}>Choose CSV file</label>
               </div>
             </div>
+            <GuidedActions taskId="repair" active={active && !categorizationOpen}
+              onDemo={() => replaceSource({ ...getLiveSample(platform), sample: true })}
+              progress={guidedProgress({
+                blocked: Boolean(fileError || error || paused || (checked && !checked.canDownload)),
+                pending: Boolean(source && !checked && !error && !paused),
+                ready: checked?.canDownload, warnings: Boolean(checked && (checked.warnings || checked.needsManualReviewCount)),
+                changeCount: checked ? checked.fixed + checked.manuallyEdited : undefined,
+                downloadLabel: 'the repaired CSV',
+                holdReason: fileError || error || (paused ? 'Resume the file check to continue.' : undefined),
+              })}>
+              {checked?.canDownload && !checked.warnings && !checked.needsManualReviewCount ? (
+                <button className="button button-primary button-small guided-ready" type="button" disabled={Boolean(progress)}
+                  onClick={() => download('repair-csv')}>Save checked CSV</button>
+              ) : null}
+            </GuidedActions>
             <div className="workbench-file-actions">
               <button
                 className="sample-button"
@@ -304,7 +333,7 @@ export function Workbench({ initialPlatform, accountingHome = false }: { initial
               <div className="platform-note">
                 <h3>Shopify Products CSV</h3>
                 <p>Check product headers, variant prices, duplicate SKUs, and image URLs before importing.</p>
-                <a className="text-button" href={SHOPIFY_PRICE_UPDATE_PATH}>Compare a supplier price sheet</a>
+                <a className="text-button" href={mountSitePath(SHOPIFY_PRICE_UPDATE_PATH, import.meta.env.BASE_URL)}>Compare a supplier price sheet</a>
               </div>
             )}
           </aside>
@@ -338,13 +367,16 @@ export function Workbench({ initialPlatform, accountingHome = false }: { initial
         </LocalCliCommand>
       </div>
       {accountingHome ? (
-        <details className="categorization-drawer" onToggle={(event) => {
-          if (event.target === event.currentTarget && event.currentTarget.open) setCategorizationOpened(true);
+        <details className="categorization-drawer" ref={categorizationDrawer} onToggle={(event) => {
+          if (event.target !== event.currentTarget) return;
+          setCategorizationOpen(event.currentTarget.open);
+          if (event.currentTarget.open) setCategorizationOpened(true);
         }}>
           <summary data-testid="categorization-toggle">Auto-Categorize Rules</summary>
           {categorizationOpened ? (
             <Suspense fallback={<p className="field-help" role="status">Opening auto-categorization…</p>}>
-              <CategorizationPanel currentSource={current && source && platform !== 'shopify-products' && platform !== 'freshbooks-expenses'
+              <CategorizationPanel active={active && categorizationOpen}
+                currentSource={current && source && platform !== 'shopify-products' && platform !== 'freshbooks-expenses'
                 && report.result.canDownload && !report.result.warnings && !report.result.needsManualReviewCount
                 && !report.result.removedRowCount && !edits.length ? { source, headers: report.result.sourceHeaders } : null} />
             </Suspense>
@@ -364,11 +396,12 @@ function DateFormatField({ value, onChange, helpId }: {
   return (
     <label htmlFor={id}>
       <span id={`${id}-label`}>Date format</span>
-      <select id={id} value={value} aria-labelledby={`${id}-label`} aria-describedby={helpId} onChange={(event) => onChange(event.currentTarget.value as DateOrder)}>
+      <select id={id} value={value} aria-labelledby={`${id}-label`} aria-describedby={[`${id}-auto`, helpId].filter(Boolean).join(' ')} onChange={(event) => onChange(event.currentTarget.value as DateOrder)}>
         <option value="auto">Auto (Fail-Closed)</option>
         <option value="MDY">MM/DD/YYYY</option>
         <option value="DMY">DD/MM/YYYY</option>
       </select>
+      <span id={`${id}-auto`} className="field-help">In Auto, an ambiguous date holds the export until you choose its date order.</span>
     </label>
   );
 }

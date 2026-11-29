@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ColumnSelection, ColumnSuggestions, DiffIssue } from '../../core/shopify-price-diff/types';
 import type { SupplierRecipe } from '../../core/shopify-price-diff/recipe';
 import type { StorePlatform, WorkspaceProfile } from '../../core/shopify-price-diff/workspace-profile';
@@ -11,6 +11,7 @@ import wooDemoBaseline from '../../../fixtures/woocommerce-price-diff/baseline.c
 import wooDemoSupplier from '../../../fixtures/woocommerce-price-diff/supplier.csv?raw';
 import { BIGCOMMERCE_DEMO } from './bigCommerceDemo';
 import { kitBomDemo, kitDemoBaselineName } from './kitBomDemo';
+import { GuidedActions, guidedProgress, useGuidedRequest } from './GuidedExperience';
 import { ModeNavigation } from './ModeNavigation';
 import { PriceDiffIssues } from './PriceDiffIssues';
 import { PriceFileInput } from './PriceFileInput';
@@ -155,6 +156,7 @@ const worksheetNames = (supplier: SupplierMeta) => supplier.sheetNames ?? suppli
 
 export function PriceDiffWorkbench({ characterKeys }: { characterKeys: boolean }) {
   const heading = useId();
+  const request = useGuidedRequest();
   const [mode, setMode] = useState<StudioMode>('build');
   const [verifyVisited, setVerifyVisited] = useState(false);
   const [hygieneSelected, setHygieneSelected] = useState(false);
@@ -394,12 +396,15 @@ export function PriceDiffWorkbench({ characterKeys }: { characterKeys: boolean }
     else switchPlatform(next);
   }
 
-  function loadDemo() {
+  function loadDemo(guided = false) {
     resetBatch();
     const demo = DEMOS[platform];
+    const supplier = guided && platform === 'shopify'
+      ? 'SKU,New Price,Compare-at price\r\n00123,80.00,130.00\r\n00045-XL,24.00,32.00\r\n'
+      : demo.supplier;
     setBaselineFile({ file: new File([demo.baseline], demo.baselineName, { type: 'text/csv' }), synthetic: true });
     setSupplierInputs({
-      [PRIMARY]: { file: { file: new File([demo.supplier], demo.supplierName, { type: 'text/csv' }), synthetic: true } },
+      [PRIMARY]: { file: { file: new File([supplier], demo.supplierName, { type: 'text/csv' }), synthetic: true } },
     });
   }
 
@@ -516,6 +521,23 @@ export function PriceDiffWorkbench({ characterKeys }: { characterKeys: boolean }
     if (next === 'inventory-sync') setInventoryVisited(true);
   }
 
+  const openGuidedMode = useEffectEvent((next: StudioMode, subMode?: string) => {
+    changeMode(next);
+    if (next === 'build' && (subMode === 'shopify' || subMode === 'amazon')) choosePlatform(subMode);
+    if (next === 'verify') setHygieneSelected(subMode === 'hygiene');
+  });
+
+  useLayoutEffect(() => {
+    if (!request) return;
+    const { mode, subMode } = request.task;
+    for (const item of STUDIO_MODES) {
+      if (item.id === mode) {
+        openGuidedMode(item.id, subMode);
+        break;
+      }
+    }
+  }, [request]);
+
   function openCampaignVerification() {
     setHygieneSelected(false);
     changeMode('verify');
@@ -559,7 +581,7 @@ export function PriceDiffWorkbench({ characterKeys }: { characterKeys: boolean }
           </div>
           {amazon ? (
             <Suspense fallback={<p className="price-section price-build-files" role="status">Opening Amazon Price &amp; Quantity…</p>}>
-              <AmazonPricePanel onBatchStarted={setAmazonBatchStarted} onPairAvailable={setBuildPair} />
+              <AmazonPricePanel active={mode === 'build'} onBatchStarted={setAmazonBatchStarted} onPairAvailable={setBuildPair} />
             </Suspense>
           ) : null}
           {!amazon ? <div className="price-section price-build-files">
@@ -570,8 +592,24 @@ export function PriceDiffWorkbench({ characterKeys }: { characterKeys: boolean }
                   ? 'Add up to three supplier sheets. The order applies when you prefer the first or last supplier. Files stay in this browser.'
                   : `Use a current ${platformLabel} product export and a supplier price sheet. Both files stay in this browser.`}</p>
               </div>
-              <button type="button" className="button button-secondary" onClick={loadDemo}>{DEMOS[platform].label}</button>
+              <button type="button" className="button button-secondary" onClick={() => loadDemo()}>{DEMOS[platform].label}</button>
             </div>
+            <GuidedActions taskId="price-update" active={mode === 'build'} onDemo={() => loadDemo(true)}
+              progress={reviewSources ? undefined : guidedProgress({
+                blocked: Boolean(baselineError || bomError || error || paused ||
+                  active?.baseline?.issues.some(({ blocking }) => blocking) ||
+                  Object.values(active?.suppliers ?? {}).some(({ supplier, mapping }) =>
+                    mapping?.sheetMissing || mapping?.recipeBlocked || supplier?.issues.some(({ blocking }) => blocking)) ||
+                  Object.values(supplierInputs).some(({ error }) => error)),
+                pending: Boolean(progress),
+                holdReason: baselineError || bomError || error || (paused ? 'Resume the file check to continue.' : undefined),
+                setupHint: baselineFile ? 'Add your supplier sheet to compare store prices.' : 'Add the store export and supplier sheet, or try the demo.',
+              })}>
+              {buildPair && !busy ? <button className="button button-primary button-small guided-ready" type="button"
+                onClick={() => document.querySelector<HTMLElement>('[data-guided-price-export]:not([hidden] *)')?.focus()}>
+                Review update and rollback files
+              </button> : null}
+            </GuidedActions>
             {woo && !usingKitDemo && baselineFile?.synthetic && supplierInputs[PRIMARY]?.file?.synthetic ? <p className="field-help">
               For the synthetic cost sheet, select Tiered cost brackets before confirming the columns. You can also map Sale price and Stock.
             </p> : null}

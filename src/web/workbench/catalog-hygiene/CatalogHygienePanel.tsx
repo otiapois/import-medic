@@ -1,3 +1,4 @@
+import { GuidedActions, guidedProgress } from '../GuidedExperience';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import demoCatalog from '../../../../fixtures/m25/shopify-hold.csv?raw';
 import { PriceFileInput } from '../PriceFileInput';
@@ -117,6 +118,11 @@ export default function CatalogHygienePanel({ active }: { active: boolean }) {
           <p className="field-help">Check catalog SKUs, GS1 barcodes, and retail prices. Compare two stores for collisions. Files stay in this browser.</p>
         </div>
         <button className="button button-secondary" type="button" onClick={loadDemo}>Load Synthetic GS1 &amp; Duplicate SKU Audit Demo</button>
+        <GuidedActions taskId="hygiene" active={active} onDemo={loadDemo}
+          progress={guidedProgress({ blocked: Boolean(error || status === 'HOLD' ||
+            (draft.primary && 'error' in draft.primary) || (draft.secondary && 'error' in draft.secondary)),
+            pending: Boolean(input && !current), ready: status === 'READY', hasRollback: true,
+            downloadLabel: 'the cleaned catalog CSV', holdReason: error })} />
       </div>
       <div className="price-files catalog-hygiene-sources">
         <div>

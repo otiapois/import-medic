@@ -6,6 +6,7 @@ import type { ShopifyMarket } from '../../core/shopify-price-diff/markets';
 import type { StorePlatform } from '../../core/shopify-price-diff/workspace-profile';
 import type { WorkbenchWorker } from '../../core/worker/client';
 import type { BomMeta, DiffFilter, DiffSummary, DownloadFormat, PricePreviewRow } from '../../core/worker/protocol';
+import { guidedProgress, useGuidedProgress } from './GuidedExperience';
 import type { WhatIfResult, WhatIfScenario } from '../../core/whatif/simulator';
 import { BatchImpact } from './BatchImpact';
 import { BundleCostRollup } from './BundleCostRollup';
@@ -84,7 +85,7 @@ export function PriceDiffReview({ platform, workspaceCurrency, session, worker, 
   const { branding } = useSignoffBranding();
   const catalog = platform !== 'shopify';
   const platformLabel = STORE_PLATFORMS[platform];
-  const { run, invalidate, progress, paused } = session;
+  const { run, invalidate, progress, paused, error } = session;
   const [policyChoice, setPolicyChoice] = useState<ConflictPolicy>();
   const [bomPricingChoice, setBomPricingChoice] = useState<string>();
   const [notice, setNotice] = useState('');
@@ -165,6 +166,20 @@ export function PriceDiffReview({ platform, workspaceCurrency, session, worker, 
   const overlapCount = (market || targetChanged ? summary : report?.summary)?.overlapCount ?? 0;
   const policyPending = multiple && overlapCount > 0 && conflictPolicy !== 'block-conflicts' && !conflictPolicyConfirmed;
   const ready = nativePairReady(summary) && !policyPending && (!bom || Boolean(summary?.bom));
+  useGuidedProgress(active, guidedProgress({
+    blocked: Boolean(error || paused || policyPending || !allConfirmed || (summary && !ready)),
+    pending: Boolean(progress || (canCompare && !summary)),
+    ready,
+    warnings: Boolean(summary?.counts.flagged),
+    changeCount: summary?.counts.updated,
+    hasRollback: true,
+    downloadLabel: 'the update CSV',
+    holdReason: error || (paused ? 'Resume the comparison to continue.'
+      : !allConfirmed ? 'Confirm the supplier columns before downloading.'
+      : policyPending ? 'Confirm which supplier price to use before downloading.'
+      : summary?.status === 'no-changes' ? 'There are no changes to export. You can still save the audit.'
+      : undefined),
+  }));
   const bomPricingSuppliers = report?.summary.bom?.pricingSuppliers ?? [];
   const scenarioReport = active && whatIfOpen && allConfirmed && summary && !summary.mappingBlocked && !policyPending ? report : null;
   const compareScenarios = useMemo(() => scenarioReport
@@ -1045,7 +1060,7 @@ function PriceExports({ platform, market, summary, busy, ready, policyPending, g
   const canDownload = ready && !busy;
   const blocks = summary?.formulaGuard.blockedCount ?? 0;
   return (
-    <div className="export-actions price-exports">
+    <div className="export-actions price-exports" data-guided-price-export tabIndex={-1}>
       <h3>Download the update, rollback, and audit</h3>
       {woo ? <>
         <p><strong>ID, Type, SKU, Parent preserved.</strong> Descriptions, Images, Meta omitted. Categories and tags are also omitted.</p>
@@ -1055,6 +1070,7 @@ function PriceExports({ platform, market, summary, busy, ready, policyPending, g
         <p>For both files, use the legacy BigCommerce Bulk Edit importer and enable <strong>Ignore blank values</strong> so blank cells preserve existing values.</p>
       </> : market ? <p>Both files retain Shopify’s required Title, handles, SKUs and options. Complete product groups retain sibling variants’ original values for the selected market. Base and other market prices, descriptions, tags and images are omitted.</p>
         : <p>Shopify requires Title. The CSV retains the original Title, handles, SKUs, and options. Complete product groups include any unchanged or skipped sibling variants at their original prices. Descriptions, tags, and image columns are omitted.</p>}
+      <p className="field-help">Keep the rollback CSV with the update. It restores the original prices if you undo the import.</p>
       <p id={`${id}-rollback`}>{woo
         ? `The rollback CSV restores exact baseline regular prices and any mapped sale prices${inventory ? ' and stock quantities' : ''}.`
         : platform === 'bigcommerce' ? `The rollback CSV restores exact baseline values for changed prices, sale prices${inventory ? ' and stock quantities' : ''}.`

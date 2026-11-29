@@ -1,5 +1,12 @@
 # Changelog
 
+## v3.1.0 (M31)
+
+- **What do you need to do?** groups 17 workflows by goal on the Accounting Workbench and Price Update Studio. Pick a task to open its workflow and try a built-in demo or download a starter CSV with example columns.
+- The three steps guide you from adding files through reviewing changes to downloading the available results. Blocking issues explain what needs review and keep unsafe downloads unavailable.
+- Static builds support a subpath via `VITE_BASE`. The GitHub Pages workflow builds the app for `/import-medic/` and is included in the public source export.
+- Seeded tests check workflow destinations, starter CSV round trips, and the guided step state.
+
 ## v3.0.0 (M30)
 
 - Open **VAT & Invoice Sequence Auditor** in the home Accounting Workbench to check an invoice ledger against a selected VAT/GST rate schedule. Review missing invoice numbers, duplicates, and date inversions within each observed prefix series.

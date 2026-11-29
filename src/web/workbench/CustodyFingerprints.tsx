@@ -50,6 +50,7 @@ export function CustodyFingerprints({ entries, open }: { entries: readonly Finge
   return (
     <details className="custody-fingerprints" data-testid="custody-fingerprints" open={open}>
       <summary>SHA-256 file fingerprints</summary>
+      <p className="field-help">Compare these fingerprints to check whether a file's bytes changed.</p>
       <ul>
         {entries.map(({ field, label, detail, sha256 }) => sha256 ? (
           <FingerprintRow key={`${field}-${sha256}`} field={field} label={label} detail={detail} sha256={sha256} />

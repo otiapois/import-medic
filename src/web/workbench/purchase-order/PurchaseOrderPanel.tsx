@@ -1,3 +1,4 @@
+import { GuidedActions, guidedProgress } from '../GuidedExperience';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { purchaseOrderPolicies } from '../../../core/purchase-order/types';
 import type { PurchaseOrderInventoryInspection, PurchaseOrderPolicy, PurchaseOrderSupplierInspection } from '../../../core/purchase-order/types';
@@ -223,6 +224,9 @@ export default function PurchaseOrderPanel({ active }: { active: boolean }) {
           <p className="field-help">Plan replenishment from inventory and supplier pack sizes. Files stay in this browser.</p>
         </div>
         <button type="button" className="button button-secondary inventory-demo" onClick={loadDemo}>Load Synthetic Multi-Supplier PO Demo</button>
+        <GuidedActions taskId="purchase-order" active={active} onDemo={loadDemo}
+          progress={guidedProgress({ blocked: held, pending: Boolean(reading || (job && !current)), ready,
+            downloadLabel: 'the purchase orders', holdReason: current?.error || (missingLocation ? 'Choose the inventory location.' : missingWorksheet ? 'Choose the supplier worksheet.' : undefined) })} />
       </header>
       <div className="price-files inventory-files" role="group" aria-label="Purchase order source files">
         <PriceFileInput side="po-inventory" field={INVENTORY_FIELD} inputTestId="po-inventory-file" file={inventory.input}

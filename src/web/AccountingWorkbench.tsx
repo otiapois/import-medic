@@ -1,7 +1,8 @@
-import { lazy, Suspense, useId, useState } from 'react';
+import { lazy, Suspense, useId, useLayoutEffect, useState } from 'react';
 import type { PlatformId } from '../core/types';
 import { Workbench } from './Workbench';
 import { ModeNavigation } from './workbench/ModeNavigation';
+import { useGuidedRequest } from './workbench/GuidedExperience';
 
 const PayoutReconciler = lazy(() => import('./workbench/payout-reconciliation/PayoutReconciler'));
 const RmaReconciler = lazy(() => import('./workbench/rma-reconcile/RmaReconciler'));
@@ -13,6 +14,19 @@ export function AccountingWorkbench({ initialPlatform }: { initialPlatform: Plat
   const [reconcilerVisited, setReconcilerVisited] = useState(false);
   const [rmaVisited, setRmaVisited] = useState(false);
   const [vatVisited, setVatVisited] = useState(false);
+  const request = useGuidedRequest();
+
+  function selectWorkflow(next: typeof workflow) {
+    if (next === 'payouts') setReconcilerVisited(true);
+    if (next === 'rma') setRmaVisited(true);
+    if (next === 'vat') setVatVisited(true);
+    setWorkflow(next);
+  }
+
+  useLayoutEffect(() => {
+    const mode = request?.task.mode;
+    if (mode === 'repair' || mode === 'payouts' || mode === 'rma' || mode === 'vat') selectWorkflow(mode);
+  }, [request]);
 
   return (
     <section className="workbench accounting-workbench" aria-label="Accounting Workbench">
@@ -20,38 +34,38 @@ export function AccountingWorkbench({ initialPlatform }: { initialPlatform: Plat
         <ModeNavigation current="repair" />
         <div className="accounting-workflow" role="group" aria-label="Accounting workflow">
           <button type="button" className="button button-secondary" aria-pressed={workflow === 'vat'}
-            aria-controls={`${id}-vat`} onClick={() => { setVatVisited(true); setWorkflow('vat'); }}>VAT &amp; Invoice Sequence Auditor</button>
+            aria-controls={`${id}-vat`} onClick={() => selectWorkflow('vat')}>VAT &amp; Invoice Sequence Auditor</button>
           <button type="button" className="button button-secondary" aria-pressed={workflow === 'repair'}
-            aria-controls={`${id}-single-file`} onClick={() => setWorkflow('repair')}>Single-File Bank Repair</button>
+            aria-controls={`${id}-single-file`} onClick={() => selectWorkflow('repair')}>Single-File Bank Repair</button>
           <button type="button" className="button button-secondary" aria-pressed={workflow === 'payouts'}
-            aria-controls={`${id}-payouts`} onClick={() => { setReconcilerVisited(true); setWorkflow('payouts'); }}>Payout vs Bank Reconciler</button>
+            aria-controls={`${id}-payouts`} onClick={() => selectWorkflow('payouts')}>Payout vs Bank Reconciler</button>
           <button type="button" className="button button-secondary" aria-pressed={workflow === 'rma'}
-            aria-controls={`${id}-rma`} onClick={() => { setRmaVisited(true); setWorkflow('rma'); }}>RMA Returns Reconciler</button>
+            aria-controls={`${id}-rma`} onClick={() => selectWorkflow('rma')}>RMA Returns Reconciler</button>
         </div>
         <div id={`${id}-payouts`} hidden={workflow !== 'payouts'}>
           {reconcilerVisited ? (
             <Suspense fallback={<p className="price-section" role="status">Opening the payout reconciler…</p>}>
-              <PayoutReconciler />
+              <PayoutReconciler active={workflow === 'payouts'} />
             </Suspense>
           ) : null}
         </div>
         <div id={`${id}-rma`} hidden={workflow !== 'rma'}>
           {rmaVisited ? (
             <Suspense fallback={<p className="price-section" role="status">Opening the RMA reconciler…</p>}>
-              <RmaReconciler />
+              <RmaReconciler active={workflow === 'rma'} />
             </Suspense>
           ) : null}
         </div>
         <div id={`${id}-vat`} hidden={workflow !== 'vat'}>
           {vatVisited ? (
             <Suspense fallback={<p className="price-section" role="status">Opening the VAT auditor…</p>}>
-              <VatAuditor />
+              <VatAuditor active={workflow === 'vat'} />
             </Suspense>
           ) : null}
         </div>
       </div>
       <div id={`${id}-single-file`} className="accounting-single-file" hidden={workflow !== 'repair'}>
-        <Workbench initialPlatform={initialPlatform} accountingHome />
+        <Workbench initialPlatform={initialPlatform} accountingHome active={workflow === 'repair'} />
       </div>
     </section>
   );

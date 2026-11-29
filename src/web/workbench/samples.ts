@@ -1,4 +1,6 @@
 import type { PlatformId } from '../../core/types';
+import xeroVerified from '../../../fixtures/xero-bank/balance-verified.csv?raw';
+import freshBooksVerified from '../../../fixtures/freshbooks-expenses/expenses-verified.csv?raw';
 
 const SAMPLES = {
   'shopify-products': {
@@ -48,4 +50,17 @@ const SAMPLES = {
 export function getSample(platform: PlatformId) {
   const { filename, lines } = SAMPLES[platform];
   return { filename, bytes: new TextEncoder().encode(`${lines.join('\r\n')}\r\n`) };
+}
+
+// These examples exercise the same repairs as the held samples, with an explicit source value wherever a choice was required.
+const LIVE_SAMPLES: Record<PlatformId, string> = {
+  'shopify-products': SAMPLES['shopify-products'].lines.join('\r\n').replace('LAMP-A,call for price', '00123,$24.00'),
+  'quickbooks-bank': SAMPLES['quickbooks-bank'].lines.join('\r\n').replace('03/04/2026', '2026-03-04').replace('06/07/2026', '2026-06-07'),
+  'stripe-paypal': SAMPLES['stripe-paypal'].lines.join('\r\n').replace('3.35,pending', '3.35,101.65'),
+  'xero-bank': xeroVerified,
+  'freshbooks-expenses': freshBooksVerified,
+};
+
+export function getLiveSample(platform: PlatformId) {
+  return { filename: `synthetic-${platform}-live.csv`, bytes: new TextEncoder().encode(LIVE_SAMPLES[platform]) };
 }

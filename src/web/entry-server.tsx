@@ -6,6 +6,7 @@ import { validateRoutes } from './seo/routes';
 import type { Page } from './seo/routes';
 
 export { LAUNCH_ROUTES, pages, SHOPIFY_PRICE_UPDATE_PATH } from './seo/routes';
+export const siteBase = import.meta.env.BASE_URL;
 
 export function validateContent() {
   validateRoutes();

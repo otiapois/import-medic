@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
+import { mountSitePath } from '../src/web/seo/base-path.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const dist = new URL('../dist/', import.meta.url);
@@ -23,10 +24,12 @@ await build({
   },
 });
 
-const { LAUNCH_ROUTES, pages, renderPage, SHOPIFY_PRICE_UPDATE_PATH, validateContent } = await import(ssr.href);
+const { LAUNCH_ROUTES, pages, renderPage, siteBase, SHOPIFY_PRICE_UPDATE_PATH, validateContent } = await import(ssr.href);
 validateContent();
 
-const template = await readFile(new URL('index.html', dist), 'utf8');
+const mounted = siteBase !== '/';
+const privacyMeta = mounted ? await readMountedPrivacyMeta() : '';
+const template = (await readFile(new URL('index.html', dist), 'utf8')).replace('<head>', '<head>' + privacyMeta);
 const headSlot = '<!--page-head-->';
 const appSlot = '<div id="root"><!--app--></div>';
 for (const slot of [headSlot, appSlot]) {
@@ -34,7 +37,7 @@ for (const slot of [headSlot, appSlot]) {
 }
 
 const output = pages.map((page) => {
-  const canonical = new URL(page.path, siteUrl).href;
+  const canonical = new URL(mountSitePath(page.path, siteBase), siteUrl).href;
   const indexable = LAUNCH_ROUTES.includes(page.path);
   const { head, app } = renderPage(page, canonical, indexable);
   const html = template
@@ -59,12 +62,44 @@ const sitemap = [
 ].join('\n');
 await Promise.all([
   writeFile(new URL('sitemap.xml', dist), sitemap),
-  writeFile(new URL('robots.txt', dist), `User-agent: *\nAllow: /\nSitemap: ${new URL('/sitemap.xml', siteUrl).href}\n`),
+  writeFile(new URL('robots.txt', dist), `User-agent: *\nAllow: ${siteBase}\nSitemap: ${new URL(siteBase + 'sitemap.xml', siteUrl).href}\n`),
   copyFile(new URL('../LICENSE', import.meta.url), new URL('LICENSE.txt', dist)),
   copyFile(new URL('../THIRD_PARTY_NOTICES.md', import.meta.url), new URL('THIRD_PARTY_NOTICES.txt', dist)),
 ]);
 
-console.log(`Prerendered and verified ${output.length} routes for ${siteUrl.origin} (${LAUNCH_ROUTES.length} in sitemap)`);
+if (mounted) {
+  await Promise.all([
+    writeFile(new URL('.nojekyll', dist), ''),
+    writeFile(new URL('404.html', dist), `<!doctype html>
+<html lang="en">
+  <head>${privacyMeta}
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex,follow" />
+    <link rel="icon" href="data:," />
+    <title>Page not found | ImportMedic</title>
+  </head>
+  <body>
+    <main>
+      <h1>Page not found</h1>
+      <p><a href="${siteBase}">Back to ImportMedic</a></p>
+    </main>
+  </body>
+</html>
+`),
+  ]);
+}
+
+console.log(`Prerendered and verified ${output.length} routes for ${siteUrl.origin}${mounted ? siteBase : ''} (${LAUNCH_ROUTES.length} in sitemap)`);
+
+async function readMountedPrivacyMeta() {
+  const headers = await readFile(new URL('_headers', dist), 'utf8');
+  const policy = headers.match(/^  Content-Security-Policy: (.+)$/m)?.[1];
+  assert(policy, 'Expected Content-Security-Policy in dist/_headers');
+  // Frame restrictions require an HTTP header, so keep them only in _headers.
+  const metaPolicy = policy.split('; ').filter(rule => !rule.startsWith('frame-ancestors ')).join('; ');
+  return `\n    <meta http-equiv="Content-Security-Policy" content="${metaPolicy}" />\n    <meta name="referrer" content="no-referrer" />`;
+}
 
 function verifyPage(html, page, canonical, indexable) {
   const head = html.match(/<head>([\s\S]*?)<\/head>/)?.[1] ?? '';

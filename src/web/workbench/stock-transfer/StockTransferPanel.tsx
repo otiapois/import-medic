@@ -218,6 +218,15 @@ export default function StockTransferPanel({ active }: { active: boolean }) {
           <p className="field-help">Move available stock between Shopify locations while protecting donor reserves. Files stay in this browser.</p>
         </div>
         <button type="button" className="button button-secondary button-small" onClick={loadDemo}>Synthetic 3-Warehouse Rebalance Demo</button>
+        <GuidedActions taskId="stock-transfer" active={active} onDemo={loadDemo}
+          progress={guidedProgress({
+            blocked: held || waitingForSheet || Boolean(inventory?.error || worksheet?.error) || summary?.status === 'no-changes',
+            pending: pending || readingBaseline || readingWorkbook,
+            ready, hasRollback: true, downloadLabel: 'the stock transfer update CSV',
+            holdReason: waitingForSheet ? 'Choose the transfer rules worksheet.'
+              : summary?.status === 'no-changes' ? 'No stock transfers meet the current rules.' : latest?.error || workerError,
+            setupHint: canBuild ? 'Select Build stock transfer plan to check the file and your rules.' : undefined,
+          })} />
       </div>
       <div className="stock-transfer-files">
         <PriceFileInput side="stock-transfer-baseline" field={BASELINE} inputTestId="stock-transfer-baseline-input" file={draft.baseline}
@@ -337,3 +346,4 @@ export default function StockTransferPanel({ active }: { active: boolean }) {
     </section>
   );
 }
+import { GuidedActions, guidedProgress } from '../GuidedExperience';

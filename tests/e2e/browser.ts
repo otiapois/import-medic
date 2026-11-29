@@ -3,6 +3,7 @@ import { basename, resolve } from 'node:path';
 import { expect, test as base } from '@playwright/test';
 import type { Page, Request } from '@playwright/test';
 import Papa from 'papaparse';
+import { normalizeSiteBase } from '../../src/web/seo/base-path.mjs';
 
 // File processing may start or restart a bundled Worker. Only exact, same-origin
 // script paths from the production build are allowed after local inputs arrive.
@@ -11,9 +12,10 @@ export const test = base.extend<{ beginProcessing: () => void }>({
     const violations: string[] = [];
     const errors: string[] = [];
     const origin = new URL(baseURL!).origin;
+    const siteBase = normalizeSiteBase(process.env.VITE_BASE);
     const scripts = new Set((await readdir(resolve('dist', 'assets')))
       .filter((filename) => filename.endsWith('.js'))
-      .map((filename) => `/assets/${filename}`));
+      .map((filename) => `${siteBase}assets/${filename}`));
     const isBuiltScript = (request: Request, url: URL) => url.origin === origin && !url.search &&
       scripts.has(url.pathname) && request.resourceType() === 'script' && request.method() === 'GET' && request.postData() === null;
     let processing = false;

@@ -4,6 +4,8 @@ import { AccountingWorkbench } from './AccountingWorkbench';
 import { Workbench } from './Workbench';
 import { PriceDiffWorkbench } from './workbench/PriceDiffWorkbench';
 import { SignoffBrandingProvider } from './workbench/SignoffBranding';
+import { GuidedExperience } from './workbench/GuidedExperience';
+import { mountSitePath } from './seo/base-path.mjs';
 import { platformPages, SHOPIFY_PRICE_UPDATE_PATH } from './seo/routes';
 import type { Page } from './seo/routes';
 
@@ -17,6 +19,7 @@ const reviewLabels = {
 
 export function App({ page }: { page: Page }) {
   const priceStudio = page.path === SHOPIFY_PRICE_UPDATE_PATH;
+  const guidedRoute = priceStudio ? SHOPIFY_PRICE_UPDATE_PATH : page.path === '/' ? '/' : undefined;
   const shortcutsButton = useRef<HTMLButtonElement>(null);
   const [shortcutOrigin, setShortcutOrigin] = useState<HTMLElement>();
   const [characterKeys, setCharacterKeys] = useState(true);
@@ -51,22 +54,26 @@ export function App({ page }: { page: Page }) {
     <>
       <header className="site-header">
         <div className="site-header-inner">
-          <a className="site-brand" href="/" aria-label="ImportMedic">ImportMedic</a>
+          <a className="site-brand" href={mountSitePath('/', import.meta.env.BASE_URL)} aria-label="ImportMedic">ImportMedic</a>
           <nav className="site-nav" aria-label="CSV fixers">
             {platformPages.map(({ path, label }) => (
-              <a href={path} key={path} aria-current={page.path === path ? 'page' : undefined}>{label}</a>
+              <a href={mountSitePath(path, import.meta.env.BASE_URL)} key={path} aria-current={page.path === path ? 'page' : undefined}>{label}</a>
             ))}
           </nav>
         </div>
       </header>
-      <main className="site-content">
+      <main className={guidedRoute ? 'site-content guided-entry' : 'site-content'}>
         <div className="site-intro">
           <h1>{page.heading}</h1>
-          <p>{page.description}</p>
+          <p>{priceStudio ? 'Check price changes before you import. Keep an undo file. Your files stay on this device.'
+            : guidedRoute ? 'Fix and check store and accounting files. Everything runs on this device.' : page.description}</p>
         </div>
         <SignoffBrandingProvider>
-          {priceStudio ? <PriceDiffWorkbench characterKeys={characterKeys} />
-            : page.path === '/' ? <AccountingWorkbench initialPlatform={page.platform} />
+          {guidedRoute ? (
+            <GuidedExperience route={guidedRoute}>
+              {priceStudio ? <PriceDiffWorkbench characterKeys={characterKeys} /> : <AccountingWorkbench initialPlatform={page.platform} />}
+            </GuidedExperience>
+          )
             : <Workbench initialPlatform={page.platform} />}
         </SignoffBrandingProvider>
         <div className="site-guidance">
@@ -82,7 +89,7 @@ export function App({ page }: { page: Page }) {
                   <tbody key={`${example.platform}:${example.code}`}>
                     <tr>
                       <th scope="rowgroup" colSpan={2}>
-                        {example.slug && path !== page.path ? <a href={path}>{example.title}</a> : example.title}
+                        {example.slug && path !== page.path ? <a href={mountSitePath(path, import.meta.env.BASE_URL)}>{example.title}</a> : example.title}
                         <p>{example.trigger}</p>
                         <p>{reviewLabels[example.fixMode]}</p>
                       </th>

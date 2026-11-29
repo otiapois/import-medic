@@ -1,3 +1,4 @@
+import { GuidedActions, guidedProgress } from '../GuidedExperience';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { containerDemoCsv, containerDemoOptions } from '../../../core/landed-cost/demo';
 import { downloadFile } from '../downloads';
@@ -205,6 +206,9 @@ export default function LandedCostPanel({ active }: { active: boolean }) {
           <p className="field-help">Allocate freight, fees, and customs duty across a shipment. Files stay in this browser.</p>
         </div>
         <button type="button" className="button button-secondary button-small" onClick={loadDemo}>Load Synthetic Container Import Demo</button>
+        <GuidedActions taskId="landed-cost" active={active} onDemo={loadDemo}
+          progress={guidedProgress({ blocked: held || waitingForSheet, pending: readingWorkbook || (readyToCalculate && !latest), ready,
+            downloadLabel: 'the landed-cost CSV', holdReason: draft.fileError || latest?.error || (waitingForSheet ? 'Choose the shipment worksheet.' : undefined) })} />
       </div>
       <div className="landed-cost-setup">
         <PriceFileInput side="landed-invoice" field={INVOICE_FIELD} inputTestId="landed-cost-invoice-input" file={file}

@@ -2,6 +2,12 @@
 
 [English](README.md) · **العربية** · [简体中文](README.zh-CN.md)
 
+## ابدأ بمهمة
+
+في واجهة المحاسبة أو استوديو تحديث الأسعار، افتح **What do you need to do?** واختر المهمة التي تريدها. أضف ملفاتك، أو جرّب المثال الجاهز عبر **Try Live Demo (No File Needed)**، أو نزّل قالب CSV لمعرفة الأعمدة المطلوبة عبر **Download Sample CSV Template**. اتّبع الخطوات الثلاث لمراجعة النتيجة وتنزيل الملفات المتاحة. إذا توقّف التنزيل، توضّح لك الخطوة الحالية ما يحتاج إلى مراجعة.
+
+سيصبح تطبيق الويب متاحًا بعد نشره على GitHub Pages. [عنوان ImportMedic على GitHub Pages](https://otiapois.github.io/import-medic/)
+
 **ImportMedic** مجموعة أدوات مفتوحة المصدر تعمل محليًا بالكامل داخل المتصفح دون رفع أي ملفات (مع أداة سطر أوامر دون اتصال بـ 17 وضعًا)، ومخصّصة لإصلاح وتحديث ومراجعة جداول CSV وXLSX لمتاجر **Shopify** و**Shopify Markets** و**WooCommerce** و**BigCommerce** (النسخة التقليدية) و**Amazon Seller Central**، إضافة إلى جداول المحاسبة في **QuickBooks Online** و**Stripe** و**PayPal** و**Xero** و**FreshBooks**. تُنفَّذ جميع عمليات التحليل والحساب والتراجع داخل ذاكرة جهازك وWeb Workers المحليين وفق سياسة أمان صارمة (`Content-Security-Policy: connect-src 'none'`).
 
 ---
@@ -141,4 +147,6 @@ npm run build
 npm run test:e2e
 ```
 
-لإخراج نسخة مصدرية عامة نظيفة من آخر التزام في Git، استخدم `npm run export:public -- <targetDir>`. سجل التغييرات متاح في [CHANGELOG.md](CHANGELOG.md) والترخيص في [LICENSE](LICENSE) و[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+يدعم البناء النشر في مجلد فرعي عبر `VITE_BASE`. يستخدم سير عمل GitHub Pages اليدوي `VITE_BASE=/import-medic/` و`SITE_URL=https://otiapois.github.io`. [إعدادات النشر والفهرسة](docs/subsystems/web-ui-seo.md#static-routes)
+
+استخدم `npm run export:public -- <targetDir>` لتصدير الشيفرة من آخر التزام في Git مع الأدلة الثلاثة وسيرَي عمل CI وPages. شغّل `npm run typecheck` من المجلد الناتج بعد توفير التبعيات المحدَّدة للإصدار. [سجل التغييرات](CHANGELOG.md) · [الترخيص](LICENSE) · [إشعارات الجهات الخارجية](THIRD_PARTY_NOTICES.md)

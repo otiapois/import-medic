@@ -1,4 +1,5 @@
-import { lazy, Suspense, useId, useState } from 'react';
+import { lazy, Suspense, useId, useLayoutEffect, useState } from 'react';
+import { useGuidedRequest } from '../GuidedExperience';
 import InventorySyncPanel from './InventorySyncPanel';
 
 const PurchaseOrderPanel = lazy(() => import('../purchase-order/PurchaseOrderPanel'));
@@ -13,21 +14,35 @@ export default function InventoryWorkflow({ active, characterKeys }: { active: b
   const [plannerVisited, setPlannerVisited] = useState(false);
   const [landedCostVisited, setLandedCostVisited] = useState(false);
   const [stockTransferVisited, setStockTransferVisited] = useState(false);
+  const request = useGuidedRequest();
+
+  function selectView(next: InventoryView) {
+    if (next === 'po') setPlannerVisited(true);
+    if (next === 'landed-cost') setLandedCostVisited(true);
+    if (next === 'stock-transfer') setStockTransferVisited(true);
+    setView(next);
+  }
+
+  useLayoutEffect(() => {
+    if (request?.task.mode !== 'inventory-sync') return;
+    const next = request.task.subMode;
+    if (next === 'update' || next === 'po' || next === 'landed-cost' || next === 'stock-transfer') selectView(next);
+  }, [request]);
 
   return (
     <>
       <div className="price-section inventory-workflow" role="group" aria-label="Inventory workflow">
         <button type="button" className="button button-secondary button-small" aria-pressed={view === 'update'}
-          aria-controls={`${id}-update`} onClick={() => setView('update')}>Inventory Update</button>
+          aria-controls={`${id}-update`} onClick={() => selectView('update')}>Inventory Update</button>
         <button type="button" className="button button-secondary button-small" aria-pressed={view === 'po'}
-          aria-controls={`${id}-po`} onClick={() => { setPlannerVisited(true); setView('po'); }}>Reorder PO Pack</button>
+          aria-controls={`${id}-po`} onClick={() => selectView('po')}>Reorder PO Pack</button>
         <button type="button" className="button button-secondary button-small" aria-pressed={view === 'landed-cost'}
-          aria-controls={`${id}-landed-cost`} onClick={() => { setLandedCostVisited(true); setView('landed-cost'); }}>Landed Cost Calculator</button>
+          aria-controls={`${id}-landed-cost`} onClick={() => selectView('landed-cost')}>Landed Cost Calculator</button>
         <button type="button" className="button button-secondary button-small" aria-pressed={view === 'stock-transfer'}
-          aria-controls={`${id}-stock-transfer`} onClick={() => { setStockTransferVisited(true); setView('stock-transfer'); }}>Stock Transfer</button>
+          aria-controls={`${id}-stock-transfer`} onClick={() => selectView('stock-transfer')}>Stock Transfer</button>
       </div>
       <div id={`${id}-update`} hidden={view !== 'update'}>
-        <InventorySyncPanel characterKeys={characterKeys} />
+        <InventorySyncPanel guidedActive={active && view === 'update'} characterKeys={characterKeys} />
       </div>
       <div id={`${id}-po`} hidden={view !== 'po'}>
         {plannerVisited ? (

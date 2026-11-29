@@ -114,6 +114,7 @@ export default function CatalogMigrationPanel({ active }: { active: boolean }) {
     }
   }
 
+  const loadDemo = () => replaceFile({ file: catalogDemo(source), synthetic: true });
   const result = report?.result;
   const ready = result?.ready ?? false;
   const held = Boolean(result && !ready);
@@ -155,7 +156,10 @@ export default function CatalogMigrationPanel({ active }: { active: boolean }) {
         <PriceFileInput side="migration-source" field={CATALOG_FIELD} file={file} message={{ error: fileError }}
           onLoad={load} onClear={() => replaceFile()} clearLabel="Clear source catalog CSV">
           <button type="button" className="button button-secondary button-small migration-demo"
-            onClick={() => replaceFile({ file: catalogDemo(source), synthetic: true })}>Load Synthetic Multi-Variant Demo</button>
+            onClick={loadDemo}>Load Synthetic Multi-Variant Demo</button>
+          <GuidedActions taskId="migration" active={active} onDemo={loadDemo}
+            progress={guidedProgress({ blocked: held || Boolean(fileError || runError), pending: reading, ready,
+              downloadLabel: 'the target catalog CSV', holdReason: fileError || runError })} />
         </PriceFileInput>
       </div>
       <div className="migration-review">
@@ -181,3 +185,4 @@ export default function CatalogMigrationPanel({ active }: { active: boolean }) {
     </div>
   );
 }
+import { GuidedActions, guidedProgress } from '../GuidedExperience';

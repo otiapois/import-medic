@@ -9,6 +9,7 @@ import { InspectionIssues, InspectionRows } from './InspectionDetails';
 import { LocalCliCommand } from './LocalCliCommand';
 import type { GeneratedPairSource } from './PriceDiffWorkbench';
 import { PriceFileInput } from './PriceFileInput';
+import { GuidedActions, guidedProgress, useGuidedProgress } from './GuidedExperience';
 import { useWorkerSession, WorkerStatus } from './workerSession';
 import { PRICE_UPDATE_PLATFORMS } from './WorkspaceProfile';
 
@@ -52,9 +53,9 @@ export default function VerifyImportPanel({ active, hygieneSelected, onViewChang
           }}>Catalog &amp; Barcode Hygiene</button>
         </div>
       </div>
-      <div id={`${id}-verify`} hidden={hygieneSelected}><VerifyUpdatePanel {...verify} /></div>
+      <div id={`${id}-verify`} hidden={hygieneSelected}><VerifyUpdatePanel active={active && !hygieneSelected} {...verify} /></div>
       <div id={`${id}-hygiene`} hidden={!hygieneSelected}>
-        {hygieneVisited ? (
+        {hygieneVisited || hygieneSelected ? (
           <Suspense fallback={<p className="price-section" role="status">Opening Catalog &amp; Barcode Hygiene…</p>}>
             <CatalogHygienePanel active={active && hygieneSelected} />
           </Suspense>
@@ -64,7 +65,7 @@ export default function VerifyImportPanel({ active, hygieneSelected, onViewChang
   );
 }
 
-function VerifyUpdatePanel({ pairSource, buildPlatform }: VerifyInput) {
+function VerifyUpdatePanel({ active, pairSource, buildPlatform }: VerifyInput & { active: boolean }) {
   const id = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const [localPlatform, setLocalPlatform] = useState<ImportPlatform>();
@@ -83,6 +84,13 @@ function VerifyUpdatePanel({ pairSource, buildPlatform }: VerifyInput) {
   const baseline = local.baseline?.file;
   const candidate = local.candidate?.file;
   const matched = usingPair ? kind === 'rollback' : Boolean(local.pairedUpdate?.file);
+  useGuidedProgress(active, guidedProgress({
+    blocked: Boolean(error || paused || visibleReport?.summary.verdict === 'FAIL_UNSAFE' || (!usingPair && Object.values(local).some(({ error }) => error))),
+    pending: Boolean(progress),
+    checkedWithoutDownload: visibleReport?.summary.verdict === 'PASS',
+    holdReason: error || (paused ? 'Resume the file check to continue.' : undefined),
+    setupHint: baseline && candidate ? 'Select Verify CSV to check these files before import.' : 'Add the original and the file you plan to import, or try the demo.',
+  }));
 
   useLayoutEffect(() => {
     if (!selectedPair || selectedPair === pairSource) return;
@@ -156,6 +164,8 @@ function VerifyUpdatePanel({ pairSource, buildPlatform }: VerifyInput) {
     const { baseline, baselineName, candidate, candidateName } = BIGCOMMERCE_DEMO;
     const baselineFile = new File([baseline], baselineName, { type: 'text/csv' });
     const candidateFile = new File([candidate], candidateName, { type: 'text/csv' });
+    setSelectedPair(null);
+    setGenerated(null);
     setLocalPlatform('bigcommerce');
     setLocal({ baseline: { file: baselineFile, synthetic: true }, candidate: { file: candidateFile, synthetic: true } });
     inspect({ platform: 'bigcommerce', baseline: baselineFile, candidate: candidateFile });
@@ -239,6 +249,7 @@ function VerifyUpdatePanel({ pairSource, buildPlatform }: VerifyInput) {
               <button className="button button-secondary" type="button" disabled={Boolean(progress)} onClick={loadBigCommerceDemo}>Load Synthetic BigCommerce Demo</button>
             </div>
           ) : null}
+          <GuidedActions taskId="verify" active={active} onDemo={loadBigCommerceDemo} demoDisabled={Boolean(progress)} />
           <div className="price-files">
             {filePicker('baseline', amazon ? 'Clear Amazon baseline file' : 'Clear baseline CSV')}
             {filePicker('candidate', amazon ? 'Clear Amazon update or rollback file' : 'Clear update or rollback CSV')}

@@ -126,6 +126,11 @@ export default function WholesalePanel({ active, initialPlatform }: { active: bo
   }
 
   const summary = run?.summary;
+  useGuidedProgress(active, guidedProgress({
+    blocked: Boolean(current?.error || draft.baselineError || costError || (summary && !summary.canExport)),
+    pending: Boolean((workbook && !workbookInspection) || (ready && !current)), ready: summary?.canExport,
+    downloadLabel: 'the wholesale buyer files', holdReason: draft.baselineError || costError || current?.error,
+  }));
   const status = summary ? summary.canExport ? 'Buyer files are ready.' : 'Buyer downloads held. Review the wholesale checks.'
     : current?.error ? 'Wholesale preview could not finish.'
     : ready ? 'Preparing the wholesale preview locally…'
@@ -146,7 +151,10 @@ export default function WholesalePanel({ active, initialPlatform }: { active: bo
           <button type="button" aria-pressed={isBuyer} onClick={() => chooseView(true)}>Buyer-safe preview</button>
         </div>
       </div>
-      {!isBuyer ? <WholesaleSetup draft={draft} workbook={workbook} inspection={workbookInspection} change={change} onDemo={loadDemo} onAddTier={addTier} /> : null}
+      {!isBuyer ? <>
+        <GuidedActions taskId="wholesale" active={active} onDemo={loadDemo} />
+        <WholesaleSetup draft={draft} workbook={workbook} inspection={workbookInspection} change={change} onDemo={loadDemo} onAddTier={addTier} />
+      </> : null}
       <div className="wholesale-review">
         <p className="wholesale-status" data-testid="wholesale-status" data-state={summary ? summary.canExport ? 'ready' : 'hold' : undefined} role="status">
           {isBuyer && !summary?.canExport ? (ready && !current?.error && !summary ? 'Preparing the buyer line sheet…' : 'Buyer prices are unavailable. Return to internal review to prepare the line sheet.') : status}
@@ -161,3 +169,4 @@ export default function WholesalePanel({ active, initialPlatform }: { active: bo
     </section>
   );
 }
+import { GuidedActions, guidedProgress, useGuidedProgress } from '../GuidedExperience';

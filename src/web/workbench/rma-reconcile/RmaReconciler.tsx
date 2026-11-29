@@ -1,3 +1,4 @@
+import { GuidedActions, guidedProgress } from '../GuidedExperience';
 import { useEffect, useId, useMemo, useState } from 'react';
 import { rmaDemo } from '../../../core/rma-reconcile/demo';
 import { downloadFile } from '../downloads';
@@ -65,7 +66,7 @@ function useRmaResult(job?: RmaJob) {
   return completion?.reply;
 }
 
-export default function RmaReconciler() {
+export default function RmaReconciler({ active }: { active: boolean }) {
   const id = useId();
   const { branding } = useSignoffBranding();
   const [sources, setSources] = useState<Partial<Record<Source, FileSlot>>>({});
@@ -114,6 +115,9 @@ export default function RmaReconciler() {
           <p className="field-help">Review return grades and refund limits locally. For the refund cap check, include the complete payout history for the supplied orders.</p>
         </div>
         <button type="button" className="button button-secondary" onClick={loadDemo}>Load Synthetic Multi-Currency RMA Demo</button>
+        <GuidedActions taskId="rma" active={active} onDemo={loadDemo}
+          progress={guidedProgress({ blocked: Boolean(blocked || error || hasSelectionError), pending: Boolean(job && !reply),
+            ready, downloadLabel: 'the returns review files', holdReason: error })} />
       </header>
       <div className="price-files rma-sources" role="group" aria-label="RMA source files">
         {SOURCES.map((field) => (

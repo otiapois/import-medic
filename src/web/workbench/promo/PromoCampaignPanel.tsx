@@ -1,3 +1,4 @@
+import { GuidedActions, guidedProgress } from '../GuidedExperience';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { PromoCampaignOptions } from '../../../core/promo-campaign/types';
 import { baselinePrice } from '../../../core/shopify-price-diff/prices';
@@ -51,7 +52,8 @@ interface Completion {
   error?: string;
 }
 
-export default function PromoCampaignPanel({ initialPlatform, onPairAvailable, onVerify }: {
+export default function PromoCampaignPanel({ guidedActive, initialPlatform, onPairAvailable, onVerify }: {
+  guidedActive: boolean;
   initialPlatform: StorePlatform;
   onPairAvailable: (source: GeneratedPairSource | null) => void;
   onVerify: () => void;
@@ -212,6 +214,10 @@ export default function PromoCampaignPanel({ initialPlatform, onPairAvailable, o
           <p className="field-help">Create matching launch and revert CSVs from your current {STORE_PLATFORMS[platform]} export. Files stay in this browser.</p>
         </div>
         <button className="button button-secondary" type="button" onClick={loadDemo}>Load Synthetic Promo Demo</button>
+        <GuidedActions taskId="promo" active={guidedActive} onDemo={loadDemo}
+          progress={guidedProgress({ blocked: Boolean(baselineError || (costCheck && costError) || current?.error || (report && !report.summary.canExport)),
+            pending: busy, ready: report?.summary.canExport, hasRollback: true, downloadLabel: 'the promo launch CSV',
+            holdReason: baselineError || (costCheck ? costError : '') || current?.error || undefined })} />
       </div>
       {platform === 'bigcommerce' ? <p className="field-help catalog-import-note">Legacy Bulk Edit campaigns require standalone products with an existing numeric Sale Price. Enable <strong>Ignore blank values</strong> when importing the pair.</p> : null}
       <div className="price-files campaign-files">

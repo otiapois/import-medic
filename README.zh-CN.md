@@ -2,6 +2,12 @@
 
 [English](README.md) · [العربية](README.ar.md) · **简体中文**
 
+## 开始一项任务
+
+在财务工作台或改价工作台打开 **What do you need to do?**，选择要处理的任务。可以添加自己的文件，点 **Try Live Demo (No File Needed)** 试用内置示例，也可以点 **Download Sample CSV Template** 下载模板查看所需列。按页面的三步提示核对结果、下载可用文件。遇到阻断时，当前步骤会指出需要核查的地方。
+
+网页应用将在发布后通过 GitHub Pages 地址开放。 [ImportMedic 的 GitHub Pages 地址](https://otiapois.github.io/import-medic/)
+
 **ImportMedic** 是一款纯浏览器本地运行、零文件上传的跨境电商表格运营与财务对账工作台（配套 17 模式离线命令行工具）。支持 Shopify、Shopify Markets、WooCommerce、传统 BigCommerce、Amazon Seller Central 以及 QuickBooks Online / Stripe / PayPal / Xero / FreshBooks 表格处理。所有文件解析、计算、回滚校验与签字报告生成都在用户本机内存和 Web Worker 中执行，页面启用严格内容安全策略（`Content-Security-Policy: connect-src 'none'`），敏感价格表、成本表和银行流水不会离开你的设备。
 
 ---
@@ -194,4 +200,6 @@ npm run build
 npm run test:e2e
 ```
 
-使用 `npm run export:public -- <targetDir>` 可从已提交的 Git `HEAD` 导出干净公开源码快照（自动排除内部研究、任务书与草稿文件），并在目标目录独立运行 `npm run typecheck`。完整变更日志见 [CHANGELOG.md](CHANGELOG.md)，开源许可见 [LICENSE](LICENSE) 与 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+构建支持通过 `VITE_BASE` 部署到子路径。GitHub Pages 手动发布工作流使用 `VITE_BASE=/import-medic/` 和 `SITE_URL=https://otiapois.github.io`。 [部署与索引配置](docs/subsystems/web-ui-seo.md#static-routes)
+
+使用 `npm run export:public -- <targetDir>` 从 Git `HEAD` 导出公开源码，包含三份手册以及 CI 和 Pages 工作流。导出会排除内部研究、任务书与草稿。在目标目录使用锁定的发行依赖运行 `npm run typecheck`。 [变更日志](CHANGELOG.md) · [许可](LICENSE) · [第三方许可声明](THIRD_PARTY_NOTICES.md)

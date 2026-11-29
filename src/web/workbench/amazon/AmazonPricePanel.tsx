@@ -1,3 +1,4 @@
+import { GuidedActions, guidedProgress } from '../GuidedExperience';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { WorkbenchWorker } from '../../../core/worker/client';
 import type { AmazonPriceSummary, WorkerDownload } from '../../../core/worker/protocol';
@@ -20,7 +21,8 @@ const DOWNLOADS = [
 ] as const;
 type Format = typeof DOWNLOADS[number]['format'];
 
-export default function AmazonPricePanel({ onBatchStarted, onPairAvailable }: {
+export default function AmazonPricePanel({ active, onBatchStarted, onPairAvailable }: {
+  active: boolean;
   onBatchStarted: (started: boolean) => void;
   onPairAvailable: (source: GeneratedPairSource | null) => void;
 }) {
@@ -122,6 +124,11 @@ export default function AmazonPricePanel({ onBatchStarted, onPairAvailable }: {
           <p className="field-help">Use one original Price &amp; Quantity export and one proposal. Files stay in this browser.</p>
         </div>
         <button className="button button-secondary" type="button" onClick={loadDemo}>Load Synthetic Amazon Demo</button>
+        <GuidedActions taskId="amazon" active={active} onDemo={loadDemo}
+          progress={guidedProgress({ blocked: held || paused || summary?.status === 'no-changes', pending: Boolean(baseline && proposal && !summary && !error),
+            ready, hasRollback: true, downloadLabel: 'the update file',
+            holdReason: error || (paused ? 'Resume the file check to continue.'
+              : summary?.status === 'no-changes' ? 'There are no changes to export.' : undefined) })} />
       </div>
       <div className="price-files" role="group" aria-label="Amazon Price and Quantity files">
         {(Object.keys(FIELDS) as FileRole[]).map((role) => {
