@@ -26,6 +26,7 @@ import { buildCostCreep } from '../../../src/core/cost-creep/engine';
 import { decodeCsv, parseCsv, serializeCsv, serializeCsvRecords } from '../../../src/core/csv';
 import { guardSpreadsheetCell } from '../../../src/core/formula-guard';
 import { buildInventorySync } from '../../../src/core/inventory-sync/engine';
+import { buildOrderPicklist, orderPicklistChannels, type OrderPicklistChannel } from '../../../src/core/order-picklist/engine';
 import { inventoryIdentity, readInventoryBaseline } from '../../../src/core/inventory-sync/source';
 import { buildPromoCampaign, type PromoCampaignOptions } from '../../../src/core/promo-campaign/engine';
 import { buildPurchaseOrder } from '../../../src/core/purchase-order/engine';
@@ -3574,7 +3575,96 @@ describe('M33 seeded local MENA catalog preflight', () => {
   }, 120_000);
 });
 
-it('accounts for all 70,760 seeded executions without skips', () => {
-  expect(fuzzExecutions).toEqual({ accepted: 70_760, discarded: 0, properties: 120 });
+describe('M34 seeded warehouse order pick list', () => {
+  const whole = fc.bigInt({ min: 1n, max: 10n ** 36n });
+  const code = fc.integer({ min: 1, max: 999_999 }).map(value => value.toString().padStart(8, '0'));
+  const orderCsv = (channel: OrderPicklistChannel, filename: string, rows: string[][]) => ({ channel, filename,
+    bytes: csvBytes(['Order ID', 'SKU', 'Qty', 'Bin', 'Line ID'], rows) });
+  const warehouse = (rows: string[][]) => ({ filename: 'warehouse-stock.csv', bytes: csvBytes(['SKU', 'Available Qty', 'Bin'], rows) });
+  const exported = (bytes: Uint8Array) => parseCsv(decodeCsv(bytes).text).records.slice(1).map(({ cells }) => cells);
+  const channel = fc.constantFrom(...orderPicklistChannels);
+
+  it('replays exact SKU and channel subtotals across one to three source files', async () => {
+    await checkAsyncFuzz(fc.asyncProperty(
+      fc.uniqueArray(channel, { minLength: 1, maxLength: 3 }), fc.tuple(whole, whole, whole), whole, code,
+      async (channels, shared, unique, sku) => {
+        const orders = channels.map((source, index) => orderCsv(source, `orders-${index}.csv`, [
+          ['0005', sku, String(shared[index]), 'A-01', '00010'],
+          ['0005', sku + '-' + index, String(unique), 'B-01', '00011'],
+        ]));
+        const expected = shared.slice(0, channels.length).reduce((sum, units) => sum + units, 0n);
+        const total = expected + unique * BigInt(channels.length);
+        const result = await buildOrderPicklist({ orders });
+        expect(result).toMatchObject({ status: 'ready', summary: { totalOrders: channels.length, totalValidUnits: String(total),
+          totalUnitsToPick: String(total), withheldDemandUnits: '0', distinctSkus: channels.length + 1 } });
+        const rows = exported(result.files.picklist!);
+        expect(rows[0].slice(0, 3)).toEqual(['A-01', sku, String(expected)]);
+        expect(rows.reduce((sum, row) => sum + BigInt(row[2]), 0n)).toBe(total);
+        expect(result.rows[0].channelBreakdown).toEqual(Object.fromEntries(channels.map((source, index) => [source, String(shared[index])])));
+        expect(result.rows[0].sources.map(({ orderId, lineId, line, sourceIndex }) => [orderId, lineId, line, sourceIndex]))
+          .toEqual(channels.map((_, index) => ['0005', '00010', 2, index + 1]));
+      }), { seed: seed + 3400, numRuns: 900 });
+  }, 120_000);
+
+  it('holds repeated channel/order/SKU and repeated explicit line IDs across source files', async () => {
+    await checkAsyncFuzz(fc.asyncProperty(channel, code, code, whole, fc.boolean(), async (source, sku, orderId, qty, sharedSku) => {
+      const first = orderCsv(source, 'first-orders.csv', [[orderId, sku, String(qty), 'A-01', '00010']]);
+      const second = orderCsv(source, 'second-orders.csv', [[orderId, sharedSku ? sku : sku + '-2', '1', 'A-01', sharedSku ? '00011' : '00010']]);
+      const result = await buildOrderPicklist({ orders: [first, second], allowPartialPick: true });
+      expect(result).toMatchObject({ status: 'blocked', summary: { duplicateCount: 1, totalUnitsToPick: '0',
+        totalValidUnits: String(qty), withheldDemandUnits: String(qty) },
+      rows: [], files: { picklist: null, html: null, shortages: null } });
+      const code = sharedSku ? 'duplicate-order-sku' : 'duplicate-line-id';
+      expect(result.issues.find(issue => issue.code === code)?.related).toMatchObject([
+        { channel: source, orderId, sku, filename: 'first-orders.csv', line: 2 },
+        { channel: source, orderId, sku: sharedSku ? sku : sku + '-2', filename: 'second-orders.csv', line: 2 },
+      ]);
+      expect(JSON.parse(result.files.audit).custody.outputs.map(({ filename }: { filename: string }) => filename)).toEqual(['picklist-exceptions.csv']);
+    }), { seed: seed + 3401, numRuns: 650 });
+  }, 120_000);
+
+  it('identifies a one-unit deficit and partitions entire short SKU demand only with approval', async () => {
+    await checkAsyncFuzz(fc.asyncProperty(code, whole, whole, whole, channel, async (sku, first, second, readyUnits, source) => {
+      const total = first + second + readyUnits;
+      const demand = first + second;
+      const shared = orderCsv(source, 'source-orders.csv', [
+        ['0001', sku, String(first), 'A-01', '001'], ['0002', sku, String(second), 'A-01', '002'],
+        ['0002', sku + '-R', String(readyUnits), 'B-01', '003'],
+      ]);
+      const input = { orders: [shared], stock: warehouse([[sku, String(demand - 1n), 'A-01'], [sku + '-R', String(readyUnits), 'B-01']]) };
+      const held = await buildOrderPicklist(input);
+      expect(held).toMatchObject({ status: 'blocked', summary: { withheldDemandUnits: String(total), totalUnitsToPick: '0',
+        shortfallUnits: '1', shortageCount: 1 }, files: { picklist: null, html: null } });
+      const partial = await buildOrderPicklist({ ...input, allowPartialPick: true });
+      expect(partial).toMatchObject({ status: 'partial', summary: { totalValidUnits: String(total), withheldDemandUnits: String(demand),
+        totalUnitsToPick: String(readyUnits), shortfallUnits: '1' } });
+      expect(exported(partial.files.picklist!).map(row => row.slice(0, 3))).toEqual([['B-01', sku + '-R', String(readyUnits)]]);
+      expect(exported(partial.files.shortages!)[0].slice(0, 5)).toEqual(['A-01', sku, String(demand), String(demand - 1n), '1']);
+      expect(BigInt(partial.summary.withheldDemandUnits) + BigInt(partial.summary.totalUnitsToPick)).toBe(total);
+    }), { seed: seed + 3402, numRuns: 700 });
+  }, 120_000);
+
+  it('preserves leading zeros and guards formula-leading SKU and bin bytes with exact audit provenance', async () => {
+    await checkAsyncFuzz(fc.asyncProperty(code, fc.constantFrom('=', '+', '-', '@', '＝', '\t', '\u202e='), whole,
+      async (sku, danger, qty) => {
+        const dangerousSku = danger + 'ITEM-' + sku;
+        const bin = danger + 'BIN-' + sku;
+        const source = orderCsv('shopify-orders', 'shopify-orders.csv', [
+          ['0003', dangerousSku, String(qty), bin, '00007'], ['0004', sku, String(qty), 'A-01', '00008'],
+        ]);
+        const result = await buildOrderPicklist({ orders: [source] });
+        expect(result.status).toBe('ready');
+        const rows = exported(result.files.picklist!);
+        expect(rows).toContainEqual(["'" + bin, "'" + dangerousSku, String(qty), 'shopify-orders: ' + qty, '', '', '1']);
+        expect(rows.find(row => row[1] === sku)?.[1]).toBe(sku);
+        const audit = JSON.parse(result.files.audit);
+        expect(audit.acceptedLines[0]).toMatchObject({ orderId: '0003', lineId: '00007', sku: dangerousSku, quantity: String(qty) });
+        expect(audit.formulaNeutralized).toHaveLength(2);
+      }), { seed: seed + 3403, numRuns: 300 });
+  }, 120_000);
+});
+
+it('accounts for all 73,310 seeded executions without skips', () => {
+  expect(fuzzExecutions).toEqual({ accepted: 73_310, discarded: 0, properties: 124 });
   console.info(`Deterministic fuzz: ${fuzzExecutions.accepted} accepted, ${fuzzExecutions.discarded} discarded across ${fuzzExecutions.properties} properties.`);
 });

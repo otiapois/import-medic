@@ -8,9 +8,9 @@
 
 [افتح ImportMedic على GitHub Pages](https://otiapois.github.io/import-medic/)
 
-ميزة فحص كتالوج سلة وزد أدناه متاحة عند بناء هذه النسخة من الشفرة (v3.3.0) محليًا.
+يمكنك استخدام قائمة تجهيز الطلبات أدناه عند بناء هذه النسخة من الشفرة محليًا (v3.4.0).
 
-**ImportMedic** مجموعة أدوات مفتوحة المصدر تعمل محليًا بالكامل داخل المتصفح دون رفع أي ملفات (مع أداة سطر أوامر دون اتصال بـ 19 وضعًا)، ومخصّصة لإصلاح وتحديث ومراجعة جداول CSV وXLSX لمتاجر **Shopify** و**Shopify Markets** و**WooCommerce** و**BigCommerce** (النسخة التقليدية) و**Amazon Seller Central**، إضافة إلى جداول المحاسبة في **QuickBooks Online** و**Stripe** و**PayPal** و**Xero** و**FreshBooks**. تُنفَّذ جميع عمليات التحليل والحساب والتراجع داخل ذاكرة جهازك وWeb Workers المحليين وفق سياسة أمان صارمة (`Content-Security-Policy: connect-src 'none'`).
+**ImportMedic** مجموعة أدوات مفتوحة المصدر تعمل محليًا بالكامل داخل المتصفح دون رفع أي ملفات (مع أداة سطر أوامر دون اتصال بـ 20 وضعًا)، ومخصّصة لإصلاح وتحديث ومراجعة جداول CSV وXLSX لمتاجر **Shopify** و**Shopify Markets** و**WooCommerce** و**BigCommerce** (النسخة التقليدية) و**Amazon Seller Central**، إضافة إلى جداول المحاسبة في **QuickBooks Online** و**Stripe** و**PayPal** و**Xero** و**FreshBooks**. تُنفَّذ جميع عمليات التحليل والحساب والتراجع داخل ذاكرة جهازك وWeb Workers المحليين وفق سياسة أمان صارمة (`Content-Security-Policy: connect-src 'none'`).
 
 ---
 
@@ -22,6 +22,7 @@
 - [فحص كتالوج سلة وزد قبل الاستيراد](#فحص-كتالوج-سلة-وزد-قبل-الاستيراد)
 - [العروض الترويجية وقوائم أسعار الجملة B2B](#العروض-الترويجية-وقوائم-أسعار-الجملة-b2b)
 - [مزامنة المخزون، النقل بين المستودعات، وأوامر الشراء](#مزامنة-المخزون-النقل-بين-المستودعات-وأوامر-الشراء)
+- [قائمة تجهيز الطلبات من عدة قنوات](#قائمة-تجهيز-الطلبات-من-عدة-قنوات)
 - [حاسبة التكلفة الواصلة للشحنات (Landed Cost)](#حاسبة-التكلفة-الواصلة-للشحنات-landed-cost)
 - [حزم BOM، تتبّع ارتفاع تكاليف المورّدين، والترحيل بين المنصات](#حزم-bom-تتبّع-ارتفاع-تكاليف-المورّدين-والترحيل-بين-المنصات)
 - [منصة المحاسبة ومطابقة الدفعات ومرتجعات العملاء RMA](#منصة-المحاسبة-ومطابقة-الدفعات-ومرتجعات-العملاء-rma)
@@ -88,6 +89,13 @@ npm run preview -- --port 4173 --strictPort
 
 ---
 
+## قائمة تجهيز الطلبات من عدة قنوات
+
+1. اختر **Build Warehouse Pick List** من **What do you need to do?**، أو افتح **Inventory Sync > Warehouse Pick List** في استوديو تحديث الأسعار. يعرض **Try Synthetic Shopify + WooCommerce + Salla Demo** أربعة طلبات وثلاثة رموز SKU بإجمالي 11 وحدة، مع ملف مخزون تجريبي.
+2. أضف ملف CSV واحدًا إلى ثلاثة ملفات مفصولة بفواصل، وحدّد قناة كل ملف من Shopify وWooCommerce وAmazon وسلة. أدرج الكميات المتبقية للشحن من هذا المستودع، واستخدم صفًا واحدًا لكل رمز SKU في الطلب مع رقم طلب صريح في كل صف. الحقول الموحّدة هي `Order ID,SKU,Qty`، وعمود `Bin` اختياري. راجع الطلبات الأصلية لإكمال أرقام الطلبات الفارغة في صفوف Shopify. يمكنك إضافة ملف مخزون بأعمدة `SKU,Available Qty,Bin` لمقارنة مجموع الطلب بالكميات المتاحة لهذه الدفعة.
+3. راجع الكميات وأرقام الأسطر في الملفات الأصلية. يؤدي تكرار صنف في الطلب أو تعارض مواقع التخزين أو وجود بيانات غير صالحة إلى إيقاف الدفعة. ويوقف نقص المخزون الدفعة افتراضيًا أيضًا. يتيح الخيار **Allow a pick list for fully stocked SKUs only** تجهيز الأصناف المتوفرة بكامل كمياتها، مع إبقاء كامل الطلب على كل صنف ناقص وصفوفه الأصلية في قائمة النواقص. عند إيقاف الدفعة تبقى ملفات الاستثناءات والتدقيق متاحة.
+4. نزّل قائمة التجهيز بصيغة CSV وورقة HTML للطباعة عند توفرها. إذا أشارت الورقة إلى صفوف لم تتسع لها الصفحة، استخدم ملف CSV الكامل لتجهيز الدفعة. عند غياب ملف المخزون، تلخّص النتيجة الطلب فقط. [أعمدة الملفات وقواعد المخزون والمخرجات](docs/subsystems/order-picklist.md)
+
 ## حاسبة التكلفة الواصلة للشحنات (Landed Cost)
 
 من **Inventory Sync → Landed Cost Calculator**: وزّع تكاليف الشحن والتأمين والتخليص والرسوم الأخرى بدقة سنت واحد دون أي انحراف (باستخدام خوارزمية Hamilton بأعداد BigInt) حسب القيمة أو الوزن أو الحجم (CBM) أو عدد الوحدات، مع تقدير الجمارك على أساس FOB أو CIF وتصدير جدول جاهز للربط المباشر مع تحديث الأسعار أو قوائم الجملة.
@@ -124,7 +132,7 @@ npm run preview -- --port 4173 --strictPort
 
 ## التشغيل من سطر الأوامر (CLI)
 
-يدعم `repair-cli` 19 وضعًا دون اتصال بالإنترنت (`repair` و`price-diff` و`verify` و`promo` و`supplier-delta` و`migrate` و`inventory-sync` و`stock-transfer` و`cost-creep` و`purchase-order` و`reorder-forecast` و`categorize` و`wholesale-sheet` و`catalog-hygiene` و`reconcile-payouts` و`landed-cost` و`rma-reconcile` و`vat-audit` و`mena-preflight`).
+يدعم `repair-cli` 20 وضعًا دون اتصال بالإنترنت (`repair` و`price-diff` و`verify` و`promo` و`supplier-delta` و`migrate` و`inventory-sync` و`stock-transfer` و`order-picklist` و`cost-creep` و`purchase-order` و`reorder-forecast` و`categorize` و`wholesale-sheet` و`catalog-hygiene` و`reconcile-payouts` و`landed-cost` و`rma-reconcile` و`vat-audit` و`mena-preflight`).
 
 ```sh
 npm run --silent repair-cli -- --mode stock-transfer \
@@ -141,6 +149,8 @@ npm run --silent repair-cli -- --mode rma-reconcile \
 npm run --silent repair-cli -- --mode vat-audit --ledger fixtures/m30/invoice-ledger.csv --vat-preset demo --out-dir ./batches/vat-demo
 
 npm run --silent repair-cli -- --mode reorder-forecast --velocity fixtures/m32/sales-velocity.csv --supplier-lead-time fixtures/m32/supplier-lead-time.csv --out-dir ./batches/forecast-demo
+
+npm run --silent repair-cli -- --mode order-picklist --order shopify-orders=fixtures/m34/shopify-orders.csv --order woocommerce-orders=fixtures/m34/woocommerce-orders.csv --order salla-orders=fixtures/m34/salla-orders.csv --stock fixtures/m34/warehouse-stock.csv --out-dir ./batches/order-picklist-demo
 ```
 
 لتدقيق VAT/GST، مرّر `--mode vat-audit --ledger <csv>` مع خيار واحد من `--vat-preset <uk|uae|ksa|eu-france|au|demo>` أو `--rate-schedule <json>`، وحدّد مجلدًا جديدًا أو فارغًا عبر `--out-dir <dir>`. الخيارات الإضافية هي `--allow-sequence-gaps` و`--allow-one-cent-tolerance` و`--workspace-profile <json>`. تعني حالة الخروج `2` أن الدفعة تحتاج إلى مراجعة، ويبقى فقط `vat-audit.json` و`custody-manifest.json`. [أوامر تدقيق VAT/GST وأمثلة المراجعة](docs/subsystems/cli-automation.md#vat-audit)
@@ -148,6 +158,8 @@ npm run --silent repair-cli -- --mode reorder-forecast --velocity fixtures/m32/s
 في وضع `reorder-forecast`، يبقى سجل التدقيق وملف بصمات الدفعة عند الخروج بالحالة `2`. بعد نجاح الحساب، مرّر ملف الحدود إلى `purchase-order` عبر `--baseline` وأضف كتالوج تكاليف المورّد. [أوامر التوقّع ومثال إعداد أمر الشراء](docs/subsystems/cli-automation.md#reorder-forecast)
 
 لفحص ملف سلة أو زد، استخدم `--mode mena-preflight --preset <salla|zid> --input <csv>`، وأضف `--baseline <csv>` إن كان لديك ملف سابق. استخدم `--out-dir <dir>` لتحديد مجلد جديد أو فارغ. مع `--strict` توقف النتائج الصفراء والحمراء تصدير الدفعة، كما في المتصفح. وبغياب هذا الخيار، يمكن تصدير الصفوف التي اجتازت الفحص فقط. وتوقف النتائج الحمراء الدفعة في الحالتين. [أوامر الفحص وحدود التقسيم وحالات الخروج](docs/subsystems/cli-automation.md#mena-preflight)
+
+تعني حالة الخروج `0` في وضع `order-picklist` أن قائمة التجهيز متاحة، وقد تقتصر على الأصناف المتوفرة عند السماح بذلك صراحةً. تعني الحالة `2` أن الدفعة متوقفة، وتبقى ملفات الاستثناءات والنواقص التي أمكن التحقق منها والتدقيق وبصمات الملفات. [أوامر تجهيز الطلبات وخياراتها وحالات الخروج](docs/subsystems/cli-automation.md#order-picklist)
 
 راجع الخيارات الكاملة في [docs/subsystems/cli-automation.md](docs/subsystems/cli-automation.md) وعقود الأنظمة الفرعية في [docs/subsystems/README.md](docs/subsystems/README.md).
 

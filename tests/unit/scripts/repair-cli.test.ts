@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { repairCsvWithBytes } from '../../../src/core';
 import { decodeCsv, parseCsv } from '../../../src/core/csv';
 import { maxMenaCatalogSourceBytes, menaCatalogFilenames } from '../../../src/core/mena-catalog/engine';
+import { orderPicklistFilenames } from '../../../src/core/order-picklist/engine';
 import { createSupplierRecipe, serializeSupplierRecipe } from '../../../src/core/shopify-price-diff/recipe';
 import { serializeWorkspaceProfile } from '../../../src/core/shopify-price-diff/workspace-profile';
 import { listWorkbookSheets } from '../../../src/core/xlsx';
@@ -47,6 +48,59 @@ beforeAll(() => {
   scratch = mkdtempSync(resolve(directory, 'run-'));
 });
 afterAll(() => { if (scratch) rmSync(scratch, { recursive: true, force: true }); });
+
+describe('M34 order pick-list CLI', () => {
+  const spawnTimeout = 75_000;
+  const testTimeout = 180_000;
+  const { picklist, exceptions, shortages, audit, html } = orderPicklistFilenames;
+  const shopify = fixture('m34/shopify-orders.csv');
+  const woo = fixture('m34/woocommerce-orders.csv');
+  const salla = fixture('m34/salla-orders.csv');
+  const sources = { 'order-1-shopify-orders': shopify, 'order-2-woocommerce-orders': woo, 'order-3-salla-orders': salla };
+  const flags = ['--order', 'shopify-orders=' + shopify, '--order', 'woocommerce-orders=' + woo, '--order', 'salla-orders=' + salla];
+  const readAudit = (directory: string) => JSON.parse(readFileSync(resolve(directory, audit), 'utf8'));
+
+  it('writes a complete native three-channel batch with profile branding and exact custody', () => {
+    const dir = resolve(scratch, 'warehouse-picklist');
+    const stock = fixture('m34/warehouse-stock.csv');
+    const profile = content('warehouse-profile.json', serializeWorkspaceProfile({
+      version: 1, storeName: 'Warehouse Demo', platform: 'shopify', storeCurrency: 'USD',
+      branding: { agencyName: 'Demo Warehouse', preparedFor: '', contactNote: 'Morning dispatch', accentKey: 'navy' },
+    }));
+    verifyReceipt('order-picklist', 0, 'ready', dir, [...flags, '--workspace-profile', profile, '--stock', stock],
+      { ...sources, 'workspace-profile': profile, stock }, [picklist, exceptions, audit, html], undefined, spawnTimeout);
+    expect(readAudit(dir).summary).toMatchObject({ totalOrders: 6, totalUnitsToPick: '19', totalValidUnits: '19', withheldDemandUnits: '0' });
+    const body = readFileSync(resolve(dir, html), 'utf8');
+    expect(body).toContain('Demo Warehouse');
+    expect(body).toContain('Showing 5 of 5 ready SKU rows.');
+    expect(body).toContain(digest(readFileSync(resolve(dir, picklist))));
+  }, testTimeout);
+
+  it('holds oversell without approval and fully isolates the short SKU when authorized', () => {
+    const stock = fixture('m34/warehouse-short-stock.csv');
+    const dir = resolve(scratch, 'warehouse-picklist-held');
+    verifyReceipt('order-picklist', 2, 'blocked', dir, [...flags, '--stock', stock], { ...sources, stock },
+      [exceptions, shortages, audit], undefined, spawnTimeout);
+    expect(readAudit(dir).shortages[0]).toMatchObject({ sku: '00007', demand: '8', shortfall: '1', availableStock: '7' });
+    const partial = resolve(scratch, 'warehouse-picklist-scoped');
+    verifyReceipt('order-picklist', 0, 'partial', partial, [...flags, '--stock', stock, '--allow-partial-pick'], { ...sources, stock },
+      [picklist, exceptions, shortages, audit, html], undefined, spawnTimeout);
+    expect(readAudit(partial).summary).toMatchObject({ totalUnitsToPick: '11', totalValidUnits: '19', withheldDemandUnits: '8' });
+    const rows = parseCsv(readFileSync(resolve(partial, picklist), 'utf8')).records.slice(1);
+    expect(rows.map(({ cells }) => cells[1])).toEqual(['00042', 'W-01', 'SA-01', "'=1+1"]);
+  }, testTimeout);
+
+  it('holds a duplicate order/SKU across two exports even when partial picks are allowed', () => {
+    const dir = resolve(scratch, 'warehouse-picklist-repeat');
+    const duplicate = fixture('m34/duplicate-orders.csv');
+    verifyReceipt('order-picklist', 2, 'blocked', dir,
+      ['--order', 'shopify-orders=' + shopify, '--order', 'shopify-orders=' + duplicate, '--allow-partial-pick'],
+      { 'order-1-shopify-orders': shopify, 'order-2-shopify-orders': duplicate }, [exceptions, audit], undefined, spawnTimeout);
+    expect(readAudit(dir).issues).toContainEqual(expect.objectContaining({
+      code: 'duplicate-order-sku', orderId: '#001', sku: '00007', filename: 'duplicate-orders.csv', line: 2,
+    }));
+  }, testTimeout);
+});
 
 describe('M33 MENA local CLI', () => {
   const spawnTimeout = 75_000;
@@ -318,7 +372,8 @@ function verifyReceipt(mode: string, code: 0 | 2, status: string, directory: str
     .toEqual(fingerprint(role, resolve(outputPath, filename)));
   if (code === 2) {
     const reviewCsvs = mode === 'catalog-hygiene' ? ['catalog-hygiene-issues.csv']
-      : mode === 'reconcile-payouts' ? ['payout-reconciled-pairs.csv', 'payout-exceptions.csv'] : [];
+      : mode === 'reconcile-payouts' ? ['payout-reconciled-pairs.csv', 'payout-exceptions.csv']
+        : mode === 'order-picklist' ? [orderPicklistFilenames.exceptions, orderPicklistFilenames.shortages].filter(name => outputFiles.includes(name)) : [];
     expect(outputFiles.filter(file => file.endsWith('.csv'))).toEqual(reviewCsvs);
   }
   return run;

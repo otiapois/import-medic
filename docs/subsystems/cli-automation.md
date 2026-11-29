@@ -15,11 +15,11 @@ Every explicit mode needs `--mode <mode>` and `--out-dir <dir>`. Choose a new or
 
 | Exit | Meaning | Files |
 | --- | --- | --- |
-| `0` | The run completed and its output passed local checks. `verify` reports `PASS`. `mena-preflight` can return `partial` for a checked subset. A price diff, inventory sync, or stock transfer with no changes can pass without a native pair. | Available mode outputs and `custody-manifest.json` |
+| `0` | The run completed and its output passed local checks. `verify` reports `PASS`. `mena-preflight` and `order-picklist` can return `partial` for a checked subset. A price diff, inventory sync, or stock transfer with no changes can pass without a native pair. | Available mode outputs and `custody-manifest.json` |
 | `2` | The run completed with a hold, unsafe result, or reconciliation exceptions. `verify` reports `FAIL_UNSAFE`. | The manifest and mode-specific review files. Native import files are withheld on a hold. Payout reconciliation also leaves the individually proven pairs for review. |
 | `1` | Usage, filesystem, or execution error. | Read stderr and treat the run as failed. A completed batch receipt is unavailable. |
 
-A completed explicit batch with exit `0` or `2` writes one JSON line to stdout with `mode`, `status`, `exitCode`, and `outputs`, an array of the output filenames including the manifest. Use `npm run --silent repair-cli -- …` to suppress npm's script banner. `verify` uses `PASS` or `FAIL_UNSAFE`. The other modes use `ready` or `blocked`, with `partial` for scoped `mena-preflight` output and `no-changes` for a valid price diff, inventory sync, or stock transfer that would leave the relevant quantities or catalog cells unchanged. A help invocation prints usage text.
+A completed explicit batch with exit `0` or `2` writes one JSON line to stdout with `mode`, `status`, `exitCode`, and `outputs`, an array of the output filenames including the manifest. Use `npm run --silent repair-cli -- …` to suppress npm's script banner. `verify` uses `PASS` or `FAIL_UNSAFE`. The other modes use `ready` or `blocked`, with `partial` for scoped `mena-preflight` or `order-picklist` output and `no-changes` for a valid price diff, inventory sync, or stock transfer that would leave the relevant quantities or catalog cells unchanged. A help invocation prints usage text.
 
 Options ending in `-b64` accept canonical unpadded base64url of UTF-8 text. They can carry values with shell metacharacters. For example, use `node -p "Buffer.from('Q4 Prices').toString('base64url')"` to encode a worksheet name. For a single value, choose one spelling of the option.
 
@@ -360,6 +360,27 @@ npm run --silent repair-cli -- --mode stock-transfer --baseline fixtures/m28/thr
 The first command moves 12 units of SKU `00123` from North to South and six from Central to South. South remains one unit short. SKU `00007` moves 11 units from North to Central. Check that the network on-hand totals stay at 57 for `00123` and 60 for `00007`. The second and third commands hold for duplicate SKU and location rows and a nonpositive case pack, respectively.
 
 On `0` with moves, the CLI writes `warehouse-transfer-manifest.csv`, `transfer-inventory-update.csv`, `transfer-inventory-rollback.csv`, `warehouse-transfer-slip.html`, `stock-transfer-audit.json`, and `custody-manifest.json`. On `0` with `no-changes`, both native CSVs are absent and the pick list contains only its header. An unmet deficit can occur in either successful result. On `2`, the audit and custody manifest are the only files. Compare any review lines, the per-SKU `conservation` values, and the emitted file hashes against your snapshot and output bytes. [Input fields, lane rules, and local replay](stock-transfer.md)
+
+## order-picklist
+
+Pass one to three `--order <channel>=<csv>` arguments and a fresh `--out-dir <dir>`. The channel values are `shopify-orders`, `woocommerce-orders`, `amazon-orders`, and `salla-orders`. Each file needs a supported flat header set, an explicit order ID on every row, and only the quantities this warehouse still needs to ship. [Input headers and batch scope](order-picklist.md)
+
+| Optional flag | Use |
+| --- | --- |
+| `--stock <csv>` | Stock snapshot with `SKU`, `Available Qty`, and optional `Bin`. Omitting it produces a demand summary without a stock check. |
+| `--allow-partial-pick` | Include only fully stocked SKUs when shortage is the only issue that would hold the pick. Every short SKU and all of its order rows go to the shortage ledger. |
+| `--workspace-profile <json>` | Apply saved Agency Sign-Off Branding to the offline HTML. |
+
+```sh
+npm run --silent repair-cli -- --mode order-picklist --order shopify-orders=fixtures/m34/shopify-orders.csv --order woocommerce-orders=fixtures/m34/woocommerce-orders.csv --order salla-orders=fixtures/m34/salla-orders.csv --stock fixtures/m34/warehouse-stock.csv --out-dir ./batches/pick-ready
+npm run --silent repair-cli -- --mode order-picklist --order shopify-orders=fixtures/m34/shopify-orders.csv --order woocommerce-orders=fixtures/m34/woocommerce-orders.csv --order salla-orders=fixtures/m34/salla-orders.csv --stock fixtures/m34/warehouse-short-stock.csv --out-dir ./batches/pick-held
+npm run --silent repair-cli -- --mode order-picklist --order shopify-orders=fixtures/m34/shopify-orders.csv --order woocommerce-orders=fixtures/m34/woocommerce-orders.csv --order salla-orders=fixtures/m34/salla-orders.csv --stock fixtures/m34/warehouse-short-stock.csv --allow-partial-pick --out-dir ./batches/pick-partial
+npm run --silent repair-cli -- --mode order-picklist --order shopify-orders=fixtures/m34/shopify-orders.csv --order shopify-orders=fixtures/m34/duplicate-orders.csv --out-dir ./batches/pick-duplicate
+```
+
+The first command exits `0` with `ready` and picks 19 units for six orders across five SKUs. The second holds with a one-unit shortage for SKU `00007`. The third exits `0` with `partial` and picks 11 units, with all eight requested units for `00007` in shortage review. The last holds because the same Shopify order and SKU appear in both files.
+
+Exit `0` writes `unified-warehouse-picklist.csv` and `warehouse-pick-sheet.html` together with the review files. Exit `2` withholds both picking files. Both exit codes retain `picklist-exceptions.csv`, `order-picklist-audit.json`, and `custody-manifest.json`. When the run has traceable shortages, it also writes `picklist-shortages.csv`. Check scope and stock basis in the audit before using the pick CSV. If the printable HTML omits rows, use the complete pick CSV to cover them.
 
 ## rma-reconcile
 

@@ -1,0 +1,38 @@
+.price-section.order-picklist { padding-top: 15px; }
+.order-picklist .order-picklist-files { align-items: start; margin-top: 10px; }
+.order-picklist-orders { display: grid; min-width: 0; gap: 8px; }
+.order-picklist-orders > .button { justify-self: start; }
+.order-picklist .price-file { padding: 9px 11px; }
+.order-picklist .price-file .drop-zone { min-height: 0; padding: 6px 8px; gap: 5px; }
+.order-picklist-orders .price-file .drop-zone { margin-top: 0; }
+.order-picklist .price-sheet { margin-top: 7px; }
+.order-picklist .price-sheet select { min-width: 0; width: 100%; }
+.order-picklist-orders .text-button { margin-top: 4px; }
+.order-picklist-policy .checkbox-label { gap: 10px; font-weight: 650; }
+.order-picklist-policy .field-help { margin-top: 3px; }
+.order-picklist .order-picklist-metrics { grid-template-columns: repeat(auto-fit, minmax(114px, 1fr)); }
+.order-picklist-metrics > [data-attention='true'] { background: var(--amber-soft); color: var(--amber); border-color: var(--amber); }
+.order-picklist-metrics > [data-attention='true'] dt { color: inherit; }
+.order-picklist-table { border: 1px solid var(--line); border-radius: 9px; }
+.order-picklist-table :is(td, th) { font-variant-numeric: tabular-nums; }
+.order-picklist-table th { white-space: nowrap; }
+.order-picklist-table td:first-child { max-width: 18ch; overflow-wrap: anywhere; }
+.order-picklist-table td ul { min-width: max-content; list-style: none; }
+.order-picklist-shortages, .order-picklist-issues { min-width: 0; overflow-wrap: anywhere; }
+.order-picklist-shortages h4 { color: var(--amber); }
+
+@media (min-width: 1000px) {
+  .order-picklist .order-picklist-files { grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr); }
+  .order-picklist-orders:has(> .price-file:nth-child(3)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (max-width: 490px) {
+  .price-section.order-picklist { padding: 10px 12px 14px; }
+  .order-picklist .price-heading .field-help { margin-top: 2px; font-size: .81rem; line-height: 1.3; }
+  .order-picklist .guided-starter-for { display: none; }
+  .order-picklist .order-picklist-files { margin-top: 6px; }
+  .order-picklist .price-file .drop-zone { display: flex; flex-wrap: wrap; justify-content: space-between; }
+  .order-picklist .price-file .drop-zone p { flex: 1 1 92px; font-size: .79rem; line-height: 1.2; text-align: start; }
+  .order-picklist .price-file .drop-zone .button { min-height: 35px; padding: 4px 7px; font-size: .81rem; }
+  .order-picklist .price-sheet { font-size: .83rem; }
+}

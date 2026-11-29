@@ -8,9 +8,9 @@
 
 [在 GitHub Pages 打开 ImportMedic](https://otiapois.github.io/import-medic/)
 
-下文的 Salla / Zid 工作流可在本地构建此 v3.3.0 源码后使用。
+在本地构建此 v3.4.0 源码，即可使用下文的多渠道仓库拣货单。
 
-**ImportMedic** 是一款纯浏览器本地运行、零文件上传的跨境电商表格运营与财务对账工作台（配套 19 模式离线命令行工具）。支持 Shopify、Shopify Markets、WooCommerce、传统 BigCommerce、Amazon Seller Central 以及 QuickBooks Online / Stripe / PayPal / Xero / FreshBooks 表格处理。所有文件解析、计算、回滚校验与签字报告生成都在用户本机内存和 Web Worker 中执行，页面启用严格内容安全策略（`Content-Security-Policy: connect-src 'none'`），敏感价格表、成本表和银行流水不会离开你的设备。
+**ImportMedic** 是一款纯浏览器本地运行、零文件上传的跨境电商表格运营与财务对账工作台（配套 20 模式离线命令行工具）。支持 Shopify、Shopify Markets、WooCommerce、传统 BigCommerce、Amazon Seller Central 以及 QuickBooks Online / Stripe / PayPal / Xero / FreshBooks 表格处理。所有文件解析、计算、回滚校验与签字报告生成都在用户本机内存和 Web Worker 中执行，页面启用严格内容安全策略（`Content-Security-Policy: connect-src 'none'`），敏感价格表、成本表和银行流水不会离开你的设备。
 
 ---
 
@@ -25,6 +25,7 @@
 - [促销活动包与一键还原（Sale Campaign Pack）](#促销活动包与一键还原sale-campaign-pack)
 - [B2B 批发价目表与买家保密报价单（Wholesale Line-Sheet）](#b2b-批发价目表与买家保密报价单wholesale-line-sheet)
 - [库存同步、多仓调拨与补货采购单（Inventory Sync / Stock Transfer / PO Pack）](#库存同步多仓调拨与补货采购单inventory-sync--stock-transfer--po-pack)
+- [多渠道仓库拣货单](#多渠道仓库拣货单)
 - [集装箱到岸成本分摊（Landed Cost Calculator）](#集装箱到岸成本分摊landed-cost-calculator)
 - [套装 BOM 成本汇总、供应商涨价监控与跨平台迁移](#套装-bom-成本汇总供应商涨价监控与跨平台迁移)
 - [财务表格修复、自动分类、回款对账与退货 RMA 核对（Accounting Workbench）](#财务表格修复自动分类回款对账与退货-rma-核对accounting-workbench)
@@ -121,6 +122,13 @@ npm run preview -- --port 4173 --strictPort
 
 ---
 
+## 多渠道仓库拣货单
+
+1. 在 **What do you need to do?** 选择 **Build Warehouse Pick List**，也可在改价工作台打开 **Inventory Sync > Warehouse Pick List**。点击 **Try Synthetic Shopify + WooCommerce + Salla Demo** 可查看有库存快照的示例，共四张订单、三个 SKU、11 件商品。
+2. 添加一到三个逗号分隔的订单 CSV，为每个文件选择 Shopify、WooCommerce、Amazon 或 Salla。只保留这个仓库仍需发出的数量，同一订单的同一 SKU 保留一行，每行填写明确的订单号。通用列为 `Order ID,SKU,Qty`，可加 `Bin`。Shopify 导出中的空白续行要对照原订单补齐。可添加 `SKU,Available Qty,Bin` 库存快照，用本批次实际可拣数量核对各渠道合计需求。
+3. 复核需求和来源行。重复订单商品、库位冲突和无效数据会阻断整批。缺货时默认也阻断。勾选 **Allow a pick list for fully stocked SKUs only** 后，缺货 SKU 的全部需求和订单行进入缺货明细，只导出能够一次拣齐的 SKU。整批阻断时仍可下载异常明细和审计。
+4. 下载完整拣货 CSV，以及可用的离线打印 HTML。打印页提示有省略时，以 CSV 为准完成整批拣货。未提供库存快照时，结果仅汇总订单需求。 [输入列、库存口径与下载文件](docs/subsystems/order-picklist.md)
+
 ## 集装箱到岸成本分摊（Landed Cost Calculator）
 
 入口：**Inventory Sync → Landed Cost Calculator**。
@@ -167,7 +175,7 @@ npm run preview -- --port 4173 --strictPort
 
 ## 本地命令行工具（CLI）
 
-无需启动浏览器，直接用 Node 24 离线批处理 19 种模式（`repair`、`price-diff`、`verify`、`promo`、`supplier-delta`、`migrate`、`inventory-sync`、`stock-transfer`、`cost-creep`、`purchase-order`、`reorder-forecast`、`categorize`、`wholesale-sheet`、`catalog-hygiene`、`reconcile-payouts`、`landed-cost`、`rma-reconcile`、`vat-audit`、`mena-preflight`）。
+无需启动浏览器，直接用 Node 24 离线批处理 20 种模式（`repair`、`price-diff`、`verify`、`promo`、`supplier-delta`、`migrate`、`inventory-sync`、`stock-transfer`、`order-picklist`、`cost-creep`、`purchase-order`、`reorder-forecast`、`categorize`、`wholesale-sheet`、`catalog-hygiene`、`reconcile-payouts`、`landed-cost`、`rma-reconcile`、`vat-audit`、`mena-preflight`）。
 
 ```sh
 # 1) 多仓库存调拨规划（退出 0 生成调拨与回滚包；重复仓/非法箱规退出 2 并扣留原生 CSV）
@@ -195,6 +203,9 @@ npm run --silent repair-cli -- --mode vat-audit --ledger fixtures/m30/invoice-le
 
 # 5) 根据销量和交期计算补货阈值
 npm run --silent repair-cli -- --mode reorder-forecast --velocity fixtures/m32/sales-velocity.csv --supplier-lead-time fixtures/m32/supplier-lead-time.csv --out-dir ./batches/forecast-demo
+
+# 6) 汇总订单并核对仓库可用库存
+npm run --silent repair-cli -- --mode order-picklist --order shopify-orders=fixtures/m34/shopify-orders.csv --order woocommerce-orders=fixtures/m34/woocommerce-orders.csv --order salla-orders=fixtures/m34/salla-orders.csv --stock fixtures/m34/warehouse-stock.csv --out-dir ./batches/order-picklist-demo
 ```
 
 用 `--mode vat-audit --ledger <csv>` 指定发票台账，在 `--vat-preset <uk|uae|ksa|eu-france|au|demo>` 和 `--rate-schedule <json>` 中选一项，并用 `--out-dir <dir>` 指定新建或空的目录。可选参数为 `--allow-sequence-gaps`、`--allow-one-cent-tolerance` 和 `--workspace-profile <json>`。退出码 `2` 表示批次待复核，目录只保留 `vat-audit.json` 和 `custody-manifest.json`。 [VAT/GST 命令和阻断示例](docs/subsystems/cli-automation.md#vat-audit)
@@ -202,6 +213,8 @@ npm run --silent repair-cli -- --mode reorder-forecast --velocity fixtures/m32/s
 `reorder-forecast` 退出码为 `2` 时只保留审计 JSON 和文件校验清单。计算通过后，用 `purchase-order --baseline` 读取阈值 CSV，再提供供应商成本目录。 [补货阈值命令及采购单示例](docs/subsystems/cli-automation.md#reorder-forecast)
 
 用 `--mode mena-preflight --preset <salla|zid> --input <csv>` 运行 Salla 或 Zid 预检，可选 `--baseline <csv>`，并用 `--out-dir <dir>` 指定新建或空目录。添加 `--strict` 时，黄色和红色问题都阻断整批导出，与浏览器一致。省略 `--strict` 时可以仅导出通过检查的部分行。红色问题始终阻断整批。 [预检命令、分卷上限和退出码](docs/subsystems/cli-automation.md#mena-preflight)
+
+`order-picklist` 退出码 `0` 表示生成了拣货单，也包括显式允许的部分拣货。退出码 `2` 表示整批待复核，只保留异常、可核实的缺货明细、审计和文件校验清单。 [拣货命令、选项和阻断示例](docs/subsystems/cli-automation.md#order-picklist)
 
 全部 CLI 参数、退出码及验证步骤见 [docs/subsystems/cli-automation.md](docs/subsystems/cli-automation.md)，各模块技术合同见 [docs/subsystems/README.md](docs/subsystems/README.md)。
 

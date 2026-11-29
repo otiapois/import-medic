@@ -10,7 +10,7 @@ type Destination =
   | { route: typeof accounting; mode: 'payouts' | 'rma' | 'vat'; subMode?: never }
   | { route: typeof studio; mode: 'build'; subMode: 'shopify' | 'amazon' }
   | { route: typeof studio; mode: 'campaign'; subMode: 'retail' | 'wholesale' }
-  | { route: typeof studio; mode: 'inventory-sync'; subMode: 'update' | 'po' | 'landed-cost' | 'stock-transfer' }
+  | { route: typeof studio; mode: 'inventory-sync'; subMode: 'update' | 'po' | 'landed-cost' | 'stock-transfer' | 'order-picklist' }
   | { route: typeof studio; mode: 'verify'; subMode: 'verify' | 'hygiene' | 'salla-zid' }
   | { route: typeof studio; mode: 'delta'; subMode: 'delta' }
   | { route: typeof studio; mode: 'migrate'; subMode?: never };
@@ -96,7 +96,18 @@ export const FEATURED_GUIDED_TASK = {
   subMode: 'salla-zid',
   starterFor: 'Salla or Zid',
 } as const satisfies TaskDetails;
-export type GuidedTask = Readonly<TaskDetails & { id: GuidedTaskId | typeof FEATURED_GUIDED_TASK.id }>;
+export const ORDER_PICKLIST_GUIDED_TASK = {
+  id: 'order-picklist',
+  title: 'Build Warehouse Pick List',
+  outcome: 'Combine orders from your stores and check available stock before picking.',
+  formats: 'CSV',
+  route: studio,
+  mode: 'inventory-sync',
+  subMode: 'order-picklist',
+  starterFor: 'orders from any supported channel',
+} as const satisfies TaskDetails;
+type StarterTaskId = GuidedTaskId | typeof ORDER_PICKLIST_GUIDED_TASK.id;
+export type GuidedTask = Readonly<TaskDetails & { id: StarterTaskId | typeof FEATURED_GUIDED_TASK.id }>;
 
 export const GUIDED_TASK_GROUPS: readonly {
   readonly id: string;
@@ -106,6 +117,7 @@ export const GUIDED_TASK_GROUPS: readonly {
 
 const tasksById = new Map<string, GuidedTask>(GUIDED_TASK_GROUPS.flatMap(({ tasks }) => tasks.map(task => [task.id, task])));
 tasksById.set(FEATURED_GUIDED_TASK.id, FEATURED_GUIDED_TASK);
+tasksById.set(ORDER_PICKLIST_GUIDED_TASK.id, ORDER_PICKLIST_GUIDED_TASK);
 
 export function getGuidedTask(id: string): GuidedTask | undefined {
   return tasksById.get(id);
@@ -118,7 +130,7 @@ const shopifyCatalog = [
 const inventoryHeaders = ['Handle', 'Title', 'SKU', 'Option 1 Value', 'Location', 'On hand (current)'] as const;
 const inventoryRow = ['sample-mug', 'Sample Mug', '00123', 'Default Title', 'Main Warehouse', '20'] as const;
 
-const starters: Record<GuidedTaskId, readonly (readonly string[])[]> = {
+const starters: Record<StarterTaskId, readonly (readonly string[])[]> = {
   repair: shopifyCatalog,
   categorize: [['Date', 'Description', 'Amount', 'Currency'], ['2026-01-15', 'Office supplies', '-15.00', 'USD']],
   payouts: [['Payout ID', 'Payout Date', 'Net Payout Amount', 'Currency'], ['PAYOUT-001', '2026-01-15', '25.00', 'USD']],
@@ -132,6 +144,7 @@ const starters: Record<GuidedTaskId, readonly (readonly string[])[]> = {
     ['sample-mug', 'Sample Mug', '00123', 'Default Title', 'Second Warehouse', '2', '2']],
   'inventory-sync': [inventoryHeaders, inventoryRow],
   'purchase-order': [['SKU', 'Available', 'Location', 'Reorder Point', 'Target Stock'], ['00123', '2', 'Main Warehouse', '5', '20']],
+  'order-picklist': [['Order ID', 'SKU', 'Qty', 'Bin'], ['ORDER-001', '00123', '2', 'B-02']],
   'landed-cost': [['SKU', 'Quantity', 'FOB Unit Cost', 'Unit Weight Kg', 'Unit Volume CBM', 'Duty Rate %', 'Currency'],
     ['00123', '10', '5.00', '0.45', '0.01', '5', 'USD']],
   verify: shopifyCatalog,
@@ -140,7 +153,7 @@ const starters: Record<GuidedTaskId, readonly (readonly string[])[]> = {
   migration: shopifyCatalog,
 };
 
-export function generateStarterCsv(taskId: GuidedTaskId): Uint8Array {
+export function generateStarterCsv(taskId: StarterTaskId): Uint8Array {
   const records = starters[taskId].map(row => row.map(guardSpreadsheetCell));
   return new TextEncoder().encode('\uFEFF' + serializeCsvRecords(records, 'starter'));
 }

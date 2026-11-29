@@ -1,13 +1,15 @@
 import { lazy, Suspense, useId, useLayoutEffect, useState } from 'react';
-import { useGuidedRequest } from '../GuidedExperience';
+import { ORDER_PICKLIST_GUIDED_TASK } from '../../../core/ux/guided-tasks';
+import { GuidedTaskLink, useGuidedRequest } from '../GuidedExperience';
 import InventorySyncPanel from './InventorySyncPanel';
 
 const PurchaseOrderPanel = lazy(() => import('../purchase-order/PurchaseOrderPanel'));
 const LandedCostPanel = lazy(() => import('../landed-cost/LandedCostPanel'));
 const StockTransferPanel = lazy(() => import('../stock-transfer/StockTransferPanel'));
 const ReorderForecastPanel = lazy(() => import('../reorder-forecast/ReorderForecastPanel'));
+const OrderPicklistPanel = lazy(() => import('../order-picklist/OrderPicklistPanel'));
 
-type InventoryView = 'update' | 'po' | 'landed-cost' | 'stock-transfer' | 'reorder-forecast';
+type InventoryView = 'update' | 'po' | 'landed-cost' | 'stock-transfer' | 'reorder-forecast' | 'order-picklist';
 
 export default function InventoryWorkflow({ active, characterKeys }: { active: boolean; characterKeys: boolean }) {
   const id = useId();
@@ -16,6 +18,7 @@ export default function InventoryWorkflow({ active, characterKeys }: { active: b
   const [landedCostVisited, setLandedCostVisited] = useState(false);
   const [stockTransferVisited, setStockTransferVisited] = useState(false);
   const [forecastVisited, setForecastVisited] = useState(false);
+  const [picklistVisited, setPicklistVisited] = useState(false);
   const request = useGuidedRequest();
 
   function selectView(next: InventoryView) {
@@ -23,18 +26,20 @@ export default function InventoryWorkflow({ active, characterKeys }: { active: b
     if (next === 'landed-cost') setLandedCostVisited(true);
     if (next === 'stock-transfer') setStockTransferVisited(true);
     if (next === 'reorder-forecast') setForecastVisited(true);
+    if (next === 'order-picklist') setPicklistVisited(true);
     setView(next);
   }
 
   useLayoutEffect(() => {
     if (request?.task.mode !== 'inventory-sync') return;
-    const next = request.task.subMode;
-    if (next === 'update' || next === 'po' || next === 'landed-cost' || next === 'stock-transfer') selectView(next);
+    selectView(request.task.subMode);
   }, [request]);
 
   return (
     <>
-      <div className="price-section inventory-workflow" role="group" aria-label="Inventory workflow">
+      <div className="price-section inventory-workflow" role="group" aria-label="Inventory workflow" data-view={view}>
+        <GuidedTaskLink task={ORDER_PICKLIST_GUIDED_TASK} className="button button-secondary button-small"
+          selected={view === 'order-picklist'}>Warehouse Pick List</GuidedTaskLink>
         <button type="button" className="button button-secondary button-small" aria-pressed={view === 'update'}
           aria-controls={`${id}-update`} onClick={() => selectView('update')}>Inventory Update</button>
         <button type="button" className="button button-secondary button-small" aria-pressed={view === 'po'}
@@ -74,6 +79,13 @@ export default function InventoryWorkflow({ active, characterKeys }: { active: b
         {forecastVisited ? (
           <Suspense fallback={<p className="price-section" role="status">Opening Lead-Time &amp; Safety Stock…</p>}>
             <ReorderForecastPanel active={active && view === 'reorder-forecast'} />
+          </Suspense>
+        ) : null}
+      </div>
+      <div id={`${id}-order-picklist`} hidden={view !== 'order-picklist'}>
+        {picklistVisited ? (
+          <Suspense fallback={<p className="price-section" role="status">Opening Warehouse Pick List…</p>}>
+            <OrderPicklistPanel active={active && view === 'order-picklist'} />
           </Suspense>
         ) : null}
       </div>

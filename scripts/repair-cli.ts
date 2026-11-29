@@ -10,6 +10,7 @@ import { isSafeFileName, isSafeLocalPath } from '../src/core/cli/paths';
 import { PLATFORM_IDS, repairCsvWithBytes } from '../src/core/index';
 import { allocationMethods, dutyBases } from '../src/core/landed-cost/allocator';
 import { maxMenaCatalogSourceBytes } from '../src/core/mena-catalog/engine';
+import { orderPicklistChannels } from '../src/core/order-picklist/types';
 import { purchaseOrderPolicies } from '../src/core/purchase-order/engine';
 import { hasDuplicateKeys, profileText } from '../src/core/shopify-price-diff/settings-validation';
 import { conflictPolicies } from '../src/core/shopify-price-diff/types';
@@ -128,14 +129,15 @@ const modeFlags = {
   'vat-audit': ['ledger', 'vat-preset', 'rate-schedule', 'allow-sequence-gaps', 'allow-one-cent-tolerance', 'workspace-profile'],
   'reorder-forecast': ['velocity', 'supplier-lead-time', 'sheet', 'sheet-b64', 'safety-buffer-days', 'target-cover-days', 'workspace-profile'],
   'mena-preflight': ['preset', 'input', 'baseline', 'max-chunk-bytes', 'max-rows-per-chunk', 'strict'],
+  'order-picklist': ['order', 'stock', 'allow-partial-pick', 'workspace-profile'],
   migrate: ['source-platform', 'target-platform'],
 };
 const booleanFlags = new Set(['help', 'exclude-paypal-memo', 'formula-guard', ...checks.map(check => `confirm-${check}`),
   'confirm-conflict-policy', 'preserve-higher-compare-at', 'cost-check', 'approve-large-drop', 'trim-skus', 'strip-zero-width',
-  'allow-sequence-gaps', 'allow-one-cent-tolerance', 'strict']);
+  'allow-sequence-gaps', 'allow-one-cent-tolerance', 'strict', 'allow-partial-pick']);
 const sharedFlags = ['mode', 'help', 'out-dir'];
 const repeatable = new Set([...supplierFlags, ...inventorySupplierFlags, ...periodFlags, ...orderSupplierFlags,
-  ...checks.map(check => `confirm-${check}-supplier`), 'sku', 'sku-b64', 'skip-line', ...transferLocations]);
+  ...checks.map(check => `confirm-${check}-supplier`), 'sku', 'sku-b64', 'skip-line', 'order', ...transferLocations]);
 const allOptions = Object.fromEntries([...new Set([...sharedFlags, ...Object.values(modeFlags).flat()])].map(name =>
   [name, { type: booleanFlags.has(name) ? 'boolean' as const : 'string' as const, ...(name === 'help' ? { short: 'h' } : {}) }]));
 
@@ -158,6 +160,7 @@ const modeUsage = {
   'vat-audit': `--ledger <csv> (--vat-preset <${vatPresetIds.join('|')}> | --rate-schedule <json>) [--allow-sequence-gaps] [--allow-one-cent-tolerance] [--workspace-profile <json>]`,
   'reorder-forecast': '--velocity <csv> --supplier-lead-time <csv|xlsx> [--sheet <name> | --sheet-b64 <name>] [--safety-buffer-days <integer>] [--target-cover-days <integer>] [--workspace-profile <json>]',
   'mena-preflight': '--preset <salla|zid> --input <csv> [--baseline <csv>] [--max-chunk-bytes <integer>] [--max-rows-per-chunk <integer>] [--strict]',
+  'order-picklist': `--order <${orderPicklistChannels.join('|')}>=<csv> [--order <channel>=<csv>] … [--stock <csv>] [--allow-partial-pick] [--workspace-profile <json>]`,
   migrate: '--source-platform <store> --target-platform <store> <input.csv>',
 };
 
@@ -609,6 +612,21 @@ async function explicitMain(args: string[]) {
         defaultTargetCoverDays: option('target-cover-days'),
         workspaceProfile,
       } };
+      break;
+    }
+    case 'order-picklist': {
+      const sources = repeated('order');
+      if (sources.length < 1 || sources.length > 3) throw new Error('Provide one to three --order inputs.');
+      const orders = sources.map((source, index) => {
+        const separator = source.indexOf('=');
+        if (separator < 1 || separator === source.length - 1) throw new Error('Use --order <channel>=<csv>.');
+        const channel = z.enum(orderPicklistChannels).parse(source.slice(0, separator));
+        return { ...read(`order-${index + 1}-${channel}`, source.slice(separator + 1), csv), channel };
+      });
+      const profilePath = option('workspace-profile');
+      const profile = profilePath === undefined ? undefined : parseWorkspaceProfile(read('workspace-profile', profilePath, /\.json$/i).bytes);
+      if (profile && !profile.ok) throw new Error(profile.diagnostics.map(({ message }) => message).join('\n'));
+      request = { mode, orders, stock: optional('stock'), allowPartialPick: flag('allow-partial-pick'), branding: profile?.value.branding };
       break;
     }
     case 'mena-preflight': {

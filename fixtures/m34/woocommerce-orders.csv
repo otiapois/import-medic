@@ -1,0 +1,4 @@
+order_id,item_sku,item_quantity,Bin,item_id,order_status
+00015,00007,4,A-01,012,processing
+00016,00007,1,A-01,013,wc-processing
+00016,W-01,5,B-03,014,processing

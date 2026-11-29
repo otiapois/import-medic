@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { MouseEvent, ReactNode } from 'react';
-import { deriveGuidedStepState, FEATURED_GUIDED_TASK, generateStarterCsv, getGuidedTask, GUIDED_TASK_GROUPS } from '../../core/ux/guided-tasks';
+import { deriveGuidedStepState, FEATURED_GUIDED_TASK, generateStarterCsv, getGuidedTask, GUIDED_TASK_GROUPS, ORDER_PICKLIST_GUIDED_TASK } from '../../core/ux/guided-tasks';
 import type { GuidedStepInput, GuidedTask } from '../../core/ux/guided-tasks';
 import { mountSitePath } from '../seo/base-path.mjs';
 import { downloadFile } from './downloads';
@@ -11,6 +11,7 @@ type StepLabels = readonly [string, string, string];
 type Progress = ReturnType<typeof deriveGuidedStepState> & { labels?: StepLabels };
 
 const TaskRequest = createContext<Request | null>(null);
+const TaskNavigation = createContext<((event: MouseEvent<HTMLAnchorElement>, task: GuidedTask) => void) | null>(null);
 const ProgressUpdates = createContext<{
   publish: (id: string, progress: Progress) => void;
   clear: (id: string) => void;
@@ -19,6 +20,20 @@ const ProgressUpdates = createContext<{
 
 export function useGuidedRequest() {
   return useContext(TaskRequest);
+}
+
+export function GuidedTaskLink({ task, className, selected, compactTitle, children }: {
+  task: GuidedTask; className: string; selected?: boolean; compactTitle?: string; children?: ReactNode;
+}) {
+  const followTask = useContext(TaskNavigation);
+  return (
+    <a className={className} href={mountSitePath(`${task.route}#task=${task.id}`, import.meta.env.BASE_URL)}
+      aria-current={selected || undefined} aria-label={compactTitle ? task.title : undefined}
+      onClick={(event) => followTask?.(event, task)}>
+      {compactTitle ? <><span className="guided-featured-full">{task.title}</span><span className="guided-featured-compact">{compactTitle}</span></>
+        : children ?? task.title}
+    </a>
+  );
 }
 
 const STEPS = ['Add files or try demo', 'Check green/red changes', 'Download safe files'] as const;
@@ -69,12 +84,15 @@ export function GuidedExperience({ route, children }: { route: GuidedTask['route
 
   return (
     <TaskRequest.Provider value={request}>
+      <TaskNavigation.Provider value={followTask}>
       <ProgressUpdates.Provider value={updates}>
         <section className="guided-launcher" aria-labelledby="guided-task-heading">
           <div className="guided-launcher-heading">
             <h2 id="guided-task-heading">What do you need to do?</h2>
-            <a className="guided-featured" href={mountSitePath(`${FEATURED_GUIDED_TASK.route}#task=${FEATURED_GUIDED_TASK.id}`, import.meta.env.BASE_URL)}
-              onClick={(event) => followTask(event, FEATURED_GUIDED_TASK)}>{FEATURED_GUIDED_TASK.title}</a>
+            <div className="guided-featured-links">
+              <GuidedTaskLink className="guided-featured" task={FEATURED_GUIDED_TASK} />
+              <GuidedTaskLink className="guided-featured" task={ORDER_PICKLIST_GUIDED_TASK} compactTitle="Pick List" />
+            </div>
           </div>
           <div className="guided-pillars">
             {GUIDED_TASK_GROUPS.map(({ id, title }) => (
@@ -114,6 +132,7 @@ export function GuidedExperience({ route, children }: { route: GuidedTask['route
         </section>
         {children}
       </ProgressUpdates.Provider>
+      </TaskNavigation.Provider>
     </TaskRequest.Provider>
   );
 }

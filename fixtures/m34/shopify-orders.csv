@@ -1,0 +1,5 @@
+Name,Lineitem SKU,Lineitem quantity,Bin,Lineitem ID,Fulfillment Status,Lineitem fulfillment status,Lineitem requires shipping,Notes
+#001,00007,3,A-01,00010,unfulfilled,pending,true,Training order
+#002,00042,2,A-02,00020,unfulfilled,pending,true,"Training note with
+two physical lines"
+#002,=1+1,1,Z-02,00021,,pending,true,

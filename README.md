@@ -8,7 +8,7 @@ On the Accounting Workbench or Price Update Studio, open **What do you need to d
 
 [Open ImportMedic on GitHub Pages](https://otiapois.github.io/import-medic/)
 
-The Salla / Zid workflow below is available when you build this v3.3.0 checkout locally.
+Build this v3.4.0 checkout locally to use the Warehouse Pick List workflow below.
 
 ImportMedic compares a Shopify, WooCommerce, or legacy BigCommerce product export with one to three supplier CSV or XLSX files in your browser. Use supplier prices directly or calculate retail prices from wholesale costs, with optional manual currency conversion, cost brackets, and stock updates where supported. Attach a bundle bill of materials to recalculate kit costs when component prices change. Review proposed changes and competing offers before downloading matched update and rollback CSVs, audits, or a standalone Client Sign-Off HTML report. Save supplier mappings and store defaults as separate JSON files. A separate workbench repairs Shopify Products, QuickBooks Online Bank, Stripe or PayPal, Xero bank statement, and FreshBooks expense CSVs and offers a printable Bookkeeper Sign-Off HTML report.
 
@@ -29,6 +29,8 @@ ImportMedic compares a Shopify, WooCommerce, or legacy BigCommerce product expor
 **Inventory Sync** prepares an on-hand update for one Shopify location from an **All states** inventory export and supplier stock sheets. Review the reserve, low-stock threshold, and optional cap before downloading the update, matched rollback, and offline sign-off.
 
 **Stock Transfer** plans warehouse-to-warehouse moves across two to eight locations in **Inventory Sync**. Review the lanes and remaining shortages, then save the pick list, branded offline slip, guarded Shopify on-hand update, and matched rollback.
+
+**Warehouse Pick List** combines order demand by exact SKU across Shopify, WooCommerce, Amazon, and Salla. Add a warehouse stock snapshot to check whether the current batch can be picked in full.
 
 **Reorder PO Pack** is another workflow inside **Inventory Sync**. Plan replenishment for one location using inventory quantities and up to three supplier cost catalogs, then download separate purchase order CSVs and a printable offline pack.
 
@@ -117,6 +119,13 @@ Schedule and import the files manually in the store's admin. Confirm the current
 1. Open **Inventory Sync > Stock Transfer** in Price Update Studio and choose **Synthetic 3-Warehouse Rebalance Demo**, or upload a fresh Shopify **All states** inventory CSV covering two to eight locations. ImportMedic plans against **Available** stock. A CSV without that column needs both explicit **Committed** and **Unavailable** quantities to derive it from **On hand (current)**. [Shopify inventory states](https://help.shopify.com/en/manual/inventory-and-locations/fundamentals/inventory-states)
 2. Select donor and recipient locations and set the reserve, target, case pack, and minimum transfer. Add optional **Transfer rules (CSV or XLSX)** to override those settings for individual SKU and location pairs. Choose **Build stock transfer plan**, then review each lane, the conservation totals, and any unmet deficit. A blocking issue keeps the audit available with source evidence.
 3. For a plan with moves, download the transfer pick list, printable transfer slip, Shopify update and rollback CSVs, and transfer audit. Use the slip offline during picking and keep both native files with the source and audit. The files prove conservation and rollback locally against the uploaded snapshot. Shopify checks the current on-hand value on each row at import, so review the actual import result and reconcile both sides of each move before using the matched rollback. [Transfer inputs, rules, and download contract](docs/subsystems/stock-transfer.md)
+
+### Build a warehouse pick list across sales channels
+
+1. Choose **Build Warehouse Pick List** from **What do you need to do?** or open **Inventory Sync > Warehouse Pick List** in Price Update Studio. Choose **Try Synthetic Shopify + WooCommerce + Salla Demo** to preview four orders, three SKUs, and 11 units with stock.
+2. Choose the channel for each of one to three comma-delimited order CSVs. Include only units still due to ship from this warehouse. Give every order and SKU pair one row with an explicit order ID. Use `Order ID,SKU,Qty` for a flat export, with optional `Bin`. Shopify continuation rows with blank order references need to be checked and filled from the source before upload. Add a `SKU,Available Qty,Bin` stock CSV to check combined demand against the units available for this batch.
+3. Review quantities and source lines. Duplicate rows, bin conflicts, and invalid inputs hold the batch. With stock, shortages hold by default. Select **Allow a pick list for fully stocked SKUs only** to put each short SKU and all its order rows into the shortage review while picking only complete SKUs. A full hold leaves the diagnostics and audit available.
+4. Download the unified pick CSV and, when available, the printable HTML. If the print sheet reports omitted rows, pick from the complete CSV for the full scope. Without the stock file, the result is demand only. [Exact columns, stock rules, and output files](docs/subsystems/order-picklist.md)
 
 ### Calculate reorder points from sales and supplier lead times
 
@@ -315,6 +324,7 @@ Use a separate output directory for each run. Completed explicit modes write `cu
 | `reconcile-payouts` | Individually proven payout-to-deposit pairs, exceptions, a JSON audit, and branded offline Month-End Sign-Off for review |
 | `landed-cost` | A shipment cost CSV, exact cent allocation audit, and branded offline Landed-Cost Sheet |
 | `stock-transfer` | A warehouse pick list, guarded Shopify inventory update and rollback, per-SKU conservation audit, and branded offline transfer slip |
+| `order-picklist` | A cross-channel warehouse pick list, exception and shortage review, JSON audit, and branded offline pick sheet |
 | `rma-reconcile` | A refund ledger, resellable-only stock delta, damaged and quarantine ledger, JSON audit, and branded offline RMA sign-off for review |
 | `vat-audit` | A VAT/GST filing summary and verified invoice register, JSON audit, and branded offline pre-filing sign-off |
 | `mena-preflight` | Salla or Zid CSV parts, a SHA-256 audit, and an optional offline price check card and scoped rollback |
@@ -342,6 +352,8 @@ For month-end reconciliation, use `--mode reconcile-payouts --payouts <csv> --ba
 For a landed-cost run, use `--mode landed-cost --invoice <csv|xlsx>` with the target currency, allocation method, duty basis, and shipment charges in target-currency cents. Exit `2` leaves the audit and custody manifest for review. [Runnable allocation and hold examples](docs/subsystems/cli-automation.md#landed-cost)
 
 For a warehouse transfer, use `--mode stock-transfer --baseline <csv>` and set the donor and recipient locations, reserve, and target. Add an optional CSV or XLSX rules sheet for individual SKU and location pairs. Exit `2` leaves only the audit and custody manifest. [Stock-transfer commands and options](docs/subsystems/cli-automation.md#stock-transfer)
+
+For an order pick list, pass one to three `--order <channel>=<csv>` arguments to `--mode order-picklist` and add `--stock <csv>` to check availability. Exit `0` can include an explicitly scoped partial pick. Exit `2` keeps the review files and withholds the actionable CSV and HTML. [Order pick list commands and outputs](docs/subsystems/cli-automation.md#order-picklist)
 
 For a returns batch, use `--mode rma-reconcile --orders <csv> --inspection <csv>` with optional `--refunds <csv>`. Exit `2` leaves only the audit and custody manifest. [Runnable RMA reconciliation and hold examples](docs/subsystems/cli-automation.md#rma-reconcile)
 

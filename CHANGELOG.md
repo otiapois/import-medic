@@ -1,5 +1,12 @@
 # Changelog
 
+## v3.4.0 (M34)
+
+- Choose **Build Warehouse Pick List** or open **Inventory Sync > Warehouse Pick List** in Price Update Studio. Combine one to three local order CSVs from Shopify, WooCommerce, Amazon, or Salla with optional warehouse stock. Each input uses an explicit channel and a nonblank order ID on every row.
+- Review exact demand by SKU and channel. Duplicate order items, conflicting bin assignments, and invalid inputs hold the batch. Stock shortages also hold by default. With explicit partial picking, all demand and source lines for each short SKU stay in the shortage review, and only fully covered SKUs enter the pick list.
+- Download the available CSVs, a SHA-256 audit, and a branded offline print sheet. The print sheet identifies any rows outside its page limit. Keep the complete pick CSV as the picking record.
+- Run the same workflow locally with `repair-cli --mode order-picklist`. A hold exits `2` and retains diagnostics and file custody while withholding the pick CSV and HTML. [Warehouse pick list workflow](docs/subsystems/order-picklist.md)
+
 ## v3.3.0 (M33)
 
 - Choose **Check Salla / Zid CSV** to check a catalog locally against the `salla-v1` or `zid-v1` profile. Try the 10-row sample to see why findings need attention and which healthy rows remain unchanged. Each row finding identifies its file, physical line, SKU, and available variant.
