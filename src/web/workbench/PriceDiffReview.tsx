@@ -4,7 +4,7 @@ import { hasPricingInstructions, validatePricingRule } from '../../core/shopify-
 import type { ColumnSelection, ColumnSuggestions, ConflictPolicy, DiffIssue, DiffRow, RowResolution } from '../../core/shopify-price-diff/types';
 import type { ShopifyMarket } from '../../core/shopify-price-diff/markets';
 import type { StorePlatform } from '../../core/shopify-price-diff/workspace-profile';
-import type { WorkbenchWorker } from '../../core/worker/client';
+import type { WorkbenchWorker } from '../worker/client';
 import type { BomMeta, DiffFilter, DiffSummary, DownloadFormat, PricePreviewRow } from '../../core/worker/protocol';
 import { guidedProgress, useGuidedProgress } from './GuidedExperience';
 import type { WhatIfResult, WhatIfScenario } from '../../core/whatif/simulator';

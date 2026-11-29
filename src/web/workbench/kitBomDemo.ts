@@ -1,4 +1,8 @@
 import type { StorePlatform } from '../../core/shopify-price-diff/workspace-profile';
+import type { MappingDraft } from './PriceDiffWorkbench';
+import { kitDemoBaselineName } from './fileDisplay';
+
+export { kitDemoBaselineName } from './fileDisplay';
 
 const costs = [
   { sku: '00123', name: 'Synthetic ceramic mug', handle: 'synthetic-mug', retail: '5.00', cost: '2.50' },
@@ -32,8 +36,6 @@ const bom = [
   'KIT,BOX,1,',
 ];
 
-export const kitDemoBaselineName = (platform: StorePlatform) => `synthetic-kit-${platform}-baseline.csv`;
-
 export function kitBomDemo(platform: StorePlatform) {
   function csv(rows: readonly string[], filename: string) {
     return { file: new File([rows.join('\r\n')], filename, { type: 'text/csv' }), synthetic: true };
@@ -42,5 +44,11 @@ export function kitBomDemo(platform: StorePlatform) {
     baseline: csv(baselines[platform], kitDemoBaselineName(platform)),
     supplier: csv(supplier, 'synthetic-kit-supplier-costs.csv'),
     bom: csv(bom, 'synthetic-kit-bom.csv'),
+    draft: {
+      remapped: false,
+      unresolved: [],
+      selection: { joinKey: 'sku', skuColumn: 0, priceColumn: 1, confirmed: true,
+        pricingRule: { mode: 'multiplier', multiplier: '2' } },
+    } satisfies MappingDraft,
   };
 }

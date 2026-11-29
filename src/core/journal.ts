@@ -8,6 +8,7 @@ export class Journal {
   readonly removedRows: RemovedRow[] = [];
   private readonly idCounts = new Map<string, number>();
   blocked = false;
+  readonly blockedLines = new Set<number>();
   readonly bookkeeperAmounts?: BookkeeperAmountRow[];
   currencySplit?: RepairResult['currencySplit'];
   balanceChain?: RepairResult['balanceChain'];
@@ -48,7 +49,10 @@ export class Journal {
       ...(relatedLines && { relatedLines }),
       ...(duplicateGroup !== undefined && { duplicateGroup }),
     });
-    this.blocked ||= block;
+    if (block) {
+      this.blocked = true;
+      this.blockedLines.add(row);
+    }
   }
 
   change(code: RuleId, row: number, column: string, before: string, after: string, reason: string): void {

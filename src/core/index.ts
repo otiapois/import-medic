@@ -99,6 +99,7 @@ export function repairCsvWithBytes(
 ): { result: RepairResult; verifiedBytes: Uint8Array<ArrayBuffer> | null } {
   const pass = runPass(bytes, platform, options, edits, platform !== 'shopify-products');
   const { journal, sourceHeaders } = pass;
+  const sourceHeaderBlocked = journal.blockedLines.has(pass.headerLine);
   let { headers, rows } = pass;
   const enabled = platform === 'xero-bank' || options.formulaGuard === true;
   const guardChanges: FormulaGuardCell[] = [];
@@ -129,6 +130,21 @@ export function repairCsvWithBytes(
     }
   }
 
+  const reviewLines = new Set(journal.issues.filter(issue => !issue.autoFixed).map(issue => issue.row));
+  const touchedLines = new Set(journal.changes.map(change => change.row));
+  let blockedRows = 0;
+  let needsReviewRows = 0;
+  let healthyUnchangedRows = 0;
+  let unreviewedRows = 0;
+  for (const row of rows) {
+    if (journal.blockedLines.has(row.row)) blockedRows++;
+    else if (sourceHeaderBlocked) unreviewedRows++;
+    else if (reviewLines.has(row.row)) needsReviewRows++;
+    else if (!touchedLines.has(row.row) && sameCells(row.before, row.after)) healthyUnchangedRows++;
+  }
+  const removedDataRows = journal.removedRows.filter(row => row.row > pass.headerLine).length;
+  const knownSourceRows = pass.encoding === 'unknown' ? null : rows.length + removedDataRows;
+  const exportedRows = verifiedBytes ? rows.length : 0;
   const result: RepairResult = {
     filename,
     platform,
@@ -144,6 +160,14 @@ export function repairCsvWithBytes(
     repairedCsv,
     canDownload: !journal.blocked,
     roundtripCheck,
+    diagnosticRows: {
+      sourceRows: knownSourceRows, reviewedRows: rows.length - unreviewedRows + removedDataRows,
+      unreviewedRows: knownSourceRows === null ? null : unreviewedRows,
+      blockedRows, needsReviewRows, healthyUnchangedRows,
+      healthyUnchangedExportedRows: verifiedBytes ? healthyUnchangedRows : 0, exportedRows,
+      removedRows: removedDataRows,
+      withheldRows: knownSourceRows === null ? null : verifiedBytes ? 0 : knownSourceRows,
+    },
     formulaGuard: { enabled, neutralized: repairedCsv ? guardChanges : [], blocked: repairedCsv ? [] : guardChanges },
     bookkeeperAmounts: journal.bookkeeperAmounts ?? [],
     ...(journal.balanceChain && { balanceChain: journal.balanceChain }),

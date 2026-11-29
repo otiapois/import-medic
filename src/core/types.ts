@@ -1,4 +1,5 @@
 import type { FormulaGuardAudit } from './formula-guard';
+import type { DiagnosticRowEvidence } from './diagnostic-summary';
 
 export const PLATFORM_IDS = ['shopify-products', 'quickbooks-bank', 'stripe-paypal', 'xero-bank', 'freshbooks-expenses'] as const;
 
@@ -143,6 +144,7 @@ export interface RepairResult {
   repairedCsv: string;
   canDownload: boolean;
   roundtripCheck: RoundtripCheck;
+  diagnosticRows: DiagnosticRowEvidence;
   formulaGuard: FormulaGuardAudit;
   bookkeeperAmounts: readonly BookkeeperAmountRow[];
   balanceChain?: BalanceChain;

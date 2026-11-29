@@ -1,20 +1,12 @@
 import { useId } from 'react';
+import { downloadFile } from './downloadFile';
+
+export { downloadFile } from './downloadFile';
 import { SignoffBrandingDrawer } from './SignoffBranding';
 import type { DownloadFormat, RepairSummary } from '../../core/worker/protocol';
 import { RepairFingerprints } from './CustodyFingerprints';
 
 export type RepairDownload = Extract<DownloadFormat, `repair-${string}`>;
-
-export function downloadFile(filename: string, content: string | ArrayBuffer, type: string) {
-  const url = URL.createObjectURL(new Blob([content], { type }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
-}
 
 export function FormulaGuard({ checked, disabled, onChange, description }: {
   checked: boolean;
@@ -70,6 +62,8 @@ export function ExportActions({ result, current, busy, guardEnabled, onGuard, on
         <button className="button button-secondary" type="button" disabled={!current || busy}
           aria-describedby={current && !result.canDownload ? warningId : undefined}
           onClick={() => onDownload('repair-bookkeeper-html')}>Download Bookkeeper Sign-Off (.html)</button>
+        <button className="button button-secondary" type="button" disabled={!current || busy}
+          onClick={() => onDownload('repair-diagnostic-html')}>Download Before / After Sheet (.html)</button>
       </div>
       {current ? <RepairFingerprints custody={result.custody} ready={result.canDownload} /> : null}
       <SignoffBrandingDrawer allowProfileLoad />

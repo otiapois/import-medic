@@ -1,22 +1,18 @@
 import { z } from 'zod';
 import { escapeReportText } from '../report-html';
 import { profileText } from '../shopify-price-diff/settings-validation';
+import { SIGNOFF_ACCENTS, signoffTextLimits } from './signoff-settings';
+import type { SignoffBrand } from './signoff-settings';
 
-export const SIGNOFF_ACCENTS = Object.freeze({
-  forest: Object.freeze({ label: 'Forest', background: '#1b432e', foreground: '#ffffff' }),
-  navy: Object.freeze({ label: 'Navy', background: '#1a365d', foreground: '#ffffff' }),
-  slate: Object.freeze({ label: 'Slate', background: '#334155', foreground: '#ffffff' }),
-  burgundy: Object.freeze({ label: 'Burgundy', background: '#69223e', foreground: '#ffffff' }),
-} as const);
+export { SIGNOFF_ACCENTS } from './signoff-settings';
+export type { SignoffBrand } from './signoff-settings';
 
 export const signoffBrandSchema = z.strictObject({
-  agencyName: profileText(120),
-  preparedFor: z.union([z.literal(''), profileText(120)]),
-  contactNote: z.union([z.literal(''), profileText(240)]),
-  accentKey: z.enum(['forest', 'navy', 'slate', 'burgundy']),
+  agencyName: profileText(signoffTextLimits.agencyName),
+  preparedFor: z.union([z.literal(''), profileText(signoffTextLimits.preparedFor)]),
+  contactNote: z.union([z.literal(''), profileText(signoffTextLimits.contactNote)]),
+  accentKey: z.enum(Object.keys(SIGNOFF_ACCENTS) as [SignoffBrand['accentKey'], ...SignoffBrand['accentKey'][]]),
 });
-
-export type SignoffBrand = z.infer<typeof signoffBrandSchema>;
 
 /** Add a header to an existing, trusted ImportMedic offline report template. */
 export function brandSignoffHtml(html: string, branding?: SignoffBrand): string {

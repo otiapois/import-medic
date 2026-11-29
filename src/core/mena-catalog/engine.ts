@@ -1,3 +1,4 @@
+import type { DiagnosticCategory } from '../diagnostic-summary';
 import { createMenaFactCheck, csvHeader, csvRow, defaultMenaChunkBytes, menaCatalogFilenames, menaCsvEncoder, verifyCsv } from './output';
 import { menaSeverityOrder, scanMenaCatalog, type CatalogRow, type CatalogScan } from './source';
 import type { MenaCatalogCsv, MenaCatalogInput, MenaCatalogPriceChange, MenaCatalogResult } from './types';
@@ -156,10 +157,42 @@ export function preflightMenaCatalog(input: MenaCatalogInput): MenaCatalogResult
   const blockers = count('BLOCKER');
   const reviewRequired = count('REVIEW_REQUIRED');
   const safeAutoFixes = count('SAFE_AUTO_FIX');
+  const untouchedRows = cleanRows.filter(row => row.cells === row.record.cells).length;
+  const applied = new Map<string, number>();
+  if (exportedRows > 0) {
+    for (const fixes of [current.fileFixes, ...readyRows.map(row => row.safeFixes)]) {
+      if (fixes) for (const [code, count] of fixes) applied.set(code, (applied.get(code) ?? 0) + count);
+    }
+  }
+  const labels = { BLOCKER: 'blocker', REVIEW_REQUIRED: 'review-required', SAFE_AUTO_FIX: 'safe-auto-fix' } as const;
+  const categories: DiagnosticCategory[] = [];
+  for (const [sourceRole, scan] of [['current', current], ['baseline', previous]] as const) {
+    if (!scan) continue;
+    for (const severity of menaSeverityOrder) {
+      for (const [code, before] of scan.categoryCounts[severity]) {
+        const fixed = sourceRole === 'current' && severity === 'SAFE_AUTO_FIX' ? applied.get(code) ?? 0 : 0;
+        categories.push({ code, category: labels[severity], sourceRole, before, applied: fixed, remaining: before - fixed });
+      }
+    }
+  }
   return {
     status, parts, rollback, rollbackStatus, diagnostics, factCheck: compared?.factCheck ?? null,
+    diagnosticSummary: {
+      filename: source.filename, preset, categories,
+      rows: {
+        sourceRows: current.rowCountKnown ? current.rowCount : null,
+        reviewedRows: current.rows.length,
+        unreviewedRows: current.rowCountKnown ? current.rowCount - current.rows.length : null,
+        blockedRows: current.rows.filter(row => row.blocked).length,
+        needsReviewRows: current.rows.filter(row => row.review && !row.blocked).length,
+        healthyUnchangedRows: untouchedRows,
+        healthyUnchangedExportedRows: exportedRows ? untouchedRows : 0,
+        exportedRows, removedRows: 0,
+        withheldRows: current.rowCountKnown ? withheldRows : null,
+      },
+    },
     summary: {
-      rows: current.rowCount, cleanRows: cleanRows.length, untouchedRows: cleanRows.filter(row => row.cells === row.record.cells).length,
+      rows: current.rowCount, cleanRows: cleanRows.length, untouchedRows,
       exportedRows, withheldRows, blockers, reviewRequired, safeAutoFixes,
       omittedDiagnostics: blockers + reviewRequired + safeAutoFixes - diagnostics.length,
     },

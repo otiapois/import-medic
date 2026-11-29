@@ -1,4 +1,8 @@
 import { zipSync } from 'fflate';
+import { sha256 } from '../../../core/audit/custody';
+import { serializeDiagnosticSummary } from '../../../core/diagnostic-summary';
+import type { DiagnosticCustodyEntry } from '../../../core/diagnostic-summary';
+import { createMenaDiagnosticSummary } from '../../../core/mena-catalog/diagnostic-summary';
 import { createMenaCatalogAudit, menaCatalogFilenames, preflightMenaCatalog } from '../../../core/mena-catalog/engine';
 import type { MenaCatalogDiagnostic, MenaCatalogInput, MenaCatalogResult } from '../../../core/mena-catalog/engine';
 import type { CatalogArtifact, CatalogMessage, CatalogReply, CatalogSeverity, CatalogSummary } from './menaCatalogWorker';
@@ -18,6 +22,7 @@ let run: {
   groups: Record<CatalogSeverity, MenaCatalogDiagnostic[]>;
   ordered: readonly MenaCatalogDiagnostic[];
   audit?: string;
+  diagnosticCustody?: Promise<readonly DiagnosticCustodyEntry[]>;
 } | undefined;
 
 async function readLocal(file: File) {
@@ -26,6 +31,18 @@ async function readLocal(file: File) {
 
 async function fileFor(artifact: CatalogArtifact, state: NonNullable<typeof run>) {
   const { input, result } = state;
+  if (artifact === 'diagnostic-html' || artifact === 'diagnostic-json') {
+    const withHash = async ({ filename, bytes }: MenaCatalogInput['source'], role: DiagnosticCustodyEntry['role']) =>
+      ({ filename, role, sha256: await sha256(bytes) });
+    state.diagnosticCustody ??= Promise.all([
+      withHash(input.source, 'source'),
+      ...(input.baseline ? [withHash(input.baseline, 'baseline')] : []),
+      ...result.parts.map(part => withHash(part, 'output')),
+    ]);
+    const summary = createMenaDiagnosticSummary(result, { custody: await state.diagnosticCustody });
+    const { bytes: content, ...file } = serializeDiagnosticSummary(summary, artifact === 'diagnostic-html' ? 'html' : 'json');
+    return { ...file, content };
+  }
   if (artifact === 'audit' || artifact === 'pack') state.audit ??= await createMenaCatalogAudit(input, result);
   if (artifact === 'audit') return { filename: menaCatalogFilenames.audit, content: encode.encode(state.audit), mime: json };
   if (artifact === 'factcheck-html' && result.factCheck) {

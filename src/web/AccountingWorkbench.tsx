@@ -1,5 +1,6 @@
-import { lazy, Suspense, useId, useLayoutEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useId, useLayoutEffect, useState } from 'react';
 import type { PlatformId } from '../core/types';
+import type { CommercialTier } from './commercial-config';
 import { Workbench } from './Workbench';
 import { ModeNavigation } from './workbench/ModeNavigation';
 import { useGuidedRequest } from './workbench/GuidedExperience';
@@ -7,6 +8,7 @@ import { useGuidedRequest } from './workbench/GuidedExperience';
 const PayoutReconciler = lazy(() => import('./workbench/payout-reconciliation/PayoutReconciler'));
 const RmaReconciler = lazy(() => import('./workbench/rma-reconcile/RmaReconciler'));
 const VatAuditor = lazy(() => import('./workbench/vat-audit/VatAuditor'));
+const PricingActionModal = lazy(() => import('./components/PricingActionModal'));
 
 export function AccountingWorkbench({ initialPlatform }: { initialPlatform: PlatformId }) {
   const id = useId();
@@ -14,7 +16,22 @@ export function AccountingWorkbench({ initialPlatform }: { initialPlatform: Plat
   const [reconcilerVisited, setReconcilerVisited] = useState(false);
   const [rmaVisited, setRmaVisited] = useState(false);
   const [vatVisited, setVatVisited] = useState(false);
+  const [pricingModal, setPricingModal] = useState<{ tierId: CommercialTier['id']; origin: HTMLElement } | null>(null);
   const request = useGuidedRequest();
+
+  useEffect(() => {
+    const container = document.getElementById('root');
+    if (!container) return;
+    function onClick(event: MouseEvent) {
+      const button = (event.target as Element | null)?.closest<HTMLButtonElement>('button[data-pricing-tier]');
+      const tierId = button?.dataset.pricingTier;
+      if (button && (tierId === 'free' || tierId === 'pro' || tierId === 'done-for-you')) {
+        setPricingModal({ tierId, origin: button });
+      }
+    }
+    container.addEventListener('click', onClick);
+    return () => container.removeEventListener('click', onClick);
+  }, []);
 
   function selectWorkflow(next: typeof workflow) {
     if (next === 'payouts') setReconcilerVisited(true);
@@ -67,6 +84,18 @@ export function AccountingWorkbench({ initialPlatform }: { initialPlatform: Plat
       <div id={`${id}-single-file`} className="accounting-single-file" hidden={workflow !== 'repair'}>
         <Workbench initialPlatform={initialPlatform} accountingHome active={workflow === 'repair'} />
       </div>
+      {pricingModal ? (
+        <Suspense>
+          <PricingActionModal
+            tierId={pricingModal.tierId}
+            onClose={() => {
+              const origin = pricingModal.origin;
+              setPricingModal(null);
+              if (origin.isConnected) origin.focus({ preventScroll: true });
+            }}
+          />
+        </Suspense>
+      ) : null}
     </section>
   );
 }

@@ -1,44 +1,12 @@
-import { createContext, useContext, useEffect, useId, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
-import { SIGNOFF_ACCENTS, signoffBrandSchema } from '../../core/branding/signoff-brand';
-import type { SignoffBrand } from '../../core/branding/signoff-brand';
+import { useEffect, useId, useRef, useState } from 'react';
+import { SIGNOFF_ACCENTS } from '../../core/branding/signoff-settings';
+import type { SignoffBrand } from '../../core/branding/signoff-settings';
+import { EMPTY_BRAND, useSignoffBranding } from './SignoffBrandingContext';
 import { readWorkspaceProfileFile } from './workspaceProfileFile';
 
-const EMPTY_BRAND: SignoffBrand = { agencyName: '', preparedFor: '', contactNote: '', accentKey: 'forest' };
+export { SignoffBrandingProvider, useSignoffBranding } from './SignoffBrandingContext';
+
 const ACCENTS = Object.keys(SIGNOFF_ACCENTS) as SignoffBrand['accentKey'][];
-
-interface BrandingState {
-  draft: SignoffBrand;
-  valid: boolean;
-  branding?: SignoffBrand;
-}
-
-const BrandContext = createContext<BrandingState & {
-  editBranding: (draft: SignoffBrand) => void;
-  restoreBranding: (branding?: SignoffBrand) => void;
-} | null>(null);
-
-export function SignoffBrandingProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<BrandingState>({ draft: EMPTY_BRAND, valid: false });
-  return (
-    <BrandContext.Provider value={{
-      ...state,
-      editBranding(draft) {
-        const result = signoffBrandSchema.safeParse(draft);
-        setState((previous) => ({ draft, valid: result.success, branding: result.success ? result.data : previous.branding }));
-      },
-      restoreBranding(branding) {
-        setState({ draft: branding ?? EMPTY_BRAND, valid: Boolean(branding), branding });
-      },
-    }}>
-      {children}
-    </BrandContext.Provider>
-  );
-}
-
-export function useSignoffBranding() {
-  return useContext(BrandContext)!;
-}
 
 export function SignoffBrandingDrawer({ allowProfileLoad = false }: { allowProfileLoad?: boolean }) {
   const id = useId();

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useId, useRef, useState } from 'react';
-import type { WorkbenchWorker } from '../../core/worker/client';
+import type { WorkbenchWorker } from '../worker/client';
 import type { RepairSummary } from '../../core/worker/protocol';
 import type { RepairIssue } from '../../core/types';
 import { BalanceAudit } from './BalanceAudit';

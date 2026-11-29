@@ -51,6 +51,7 @@ export interface CatalogRow {
   currency: string;
   blocked: boolean;
   review: boolean;
+  safeFixes?: Map<string, number>;
 }
 
 export interface CatalogScan {
@@ -58,9 +59,12 @@ export interface CatalogScan {
   header: CsvRecord | undefined;
   priceColumn: number;
   rowCount: number;
+  rowCountKnown: boolean;
   rows: CatalogRow[];
   diagnostics: readonly MenaCatalogDiagnostic[];
   counts: Record<MenaCatalogDiagnostic['severity'], number>;
+  categoryCounts: Record<MenaCatalogDiagnostic['severity'], Map<string, number>>;
+  fileFixes: Map<string, number>;
   add: DiagnosticAdd;
 }
 
@@ -179,10 +183,19 @@ export function scanMenaCatalog(file: MenaCatalogSource, preset: MenaCatalogPres
     BLOCKER: [], REVIEW_REQUIRED: [], SAFE_AUTO_FIX: [],
   };
   const counts = { BLOCKER: 0, REVIEW_REQUIRED: 0, SAFE_AUTO_FIX: 0 };
+  const categoryCounts = { BLOCKER: new Map<string, number>(), REVIEW_REQUIRED: new Map<string, number>(),
+    SAFE_AUTO_FIX: new Map<string, number>() };
+  const fileFixes = new Map<string, number>();
   let header: CsvRecord | undefined;
   const add: DiagnosticAdd = (details, row) => {
-    const { severity } = details;
+    const { severity, code } = details;
     counts[severity]++;
+    const categories = categoryCounts[severity];
+    categories.set(code, (categories.get(code) ?? 0) + 1);
+    if (severity === 'SAFE_AUTO_FIX') {
+      const fixes = row ? (row.safeFixes ??= new Map()) : fileFixes;
+      fixes.set(code, (fixes.get(code) ?? 0) + 1);
+    }
     if (row && severity === 'BLOCKER') row.blocked = true;
     if (row && severity === 'REVIEW_REQUIRED') row.review = true;
     if (retained[severity].length === maxDiagnostics) return;
@@ -190,7 +203,7 @@ export function scanMenaCatalog(file: MenaCatalogSource, preset: MenaCatalogPres
       sku: row?.sku ?? '', variant: row?.variant ?? '' });
   };
   const scan: CatalogScan = {
-    file, header, priceColumn: -1, rowCount: 0, rows: [], counts, add,
+    file, header, priceColumn: -1, rowCount: 0, rowCountKnown: false, rows: [], counts, categoryCounts, fileFixes, add,
     get diagnostics() { return menaSeverityOrder.flatMap(severity => retained[severity]).slice(0, maxDiagnostics); },
   };
   const block = (code: string, column: string, message: string) => add({ severity: 'BLOCKER', code, column, message });
@@ -215,6 +228,7 @@ export function scanMenaCatalog(file: MenaCatalogSource, preset: MenaCatalogPres
   const { records } = parseCsv(text);
   [header] = records;
   scan.rowCount = Math.max(0, records.length - 1);
+  scan.rowCountKnown = true;
   if (!header || header.parseError || hasMalformedCsvQuotes(header, ',')) {
     block('invalid-header', '(header)', 'Provide one valid comma-separated header record.');
     return scan;

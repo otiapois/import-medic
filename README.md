@@ -8,7 +8,12 @@ On the Accounting Workbench or Price Update Studio, open **What do you need to d
 
 [Open ImportMedic on GitHub Pages](https://otiapois.github.io/import-medic/)
 
-Build this v3.4.0 checkout locally to use the Warehouse Pick List workflow below.
+Use the live link above for the hosted demo. Build this v3.5.0 source locally to try the four A1 landing pages. The links below are their GitHub Pages addresses once the owner publishes v3.5.0. In the default local preview, open the same paths without the `/import-medic` prefix.
+
+- Salla / Zid CSV import preflight · [English](https://otiapois.github.io/import-medic/salla-zid-csv-import-fix/) · [العربية](https://otiapois.github.io/import-medic/ar/salla-zid-csv-import-fix/)
+- Shopify / WooCommerce CSV repair · [English](https://otiapois.github.io/import-medic/shopify-woocommerce-csv-repair/) · [العربية](https://otiapois.github.io/import-medic/ar/shopify-woocommerce-csv-repair/)
+
+Use the bundled samples to try the existing Salla catalog preflight and Shopify Products fixer. Your own CSV and XLSX files are local engine inputs. The v3.5.0 before-and-after diagnostic helper summarizes findings and unchanged healthy rows from the current result. A sample result covers only its own input. Network observations, when supplied, identify the window measured. [Diagnostic summary contract](docs/subsystems/commercial-and-seo.md#before-and-after-diagnostic-summary)
 
 ImportMedic compares a Shopify, WooCommerce, or legacy BigCommerce product export with one to three supplier CSV or XLSX files in your browser. Use supplier prices directly or calculate retail prices from wholesale costs, with optional manual currency conversion, cost brackets, and stock updates where supported. Attach a bundle bill of materials to recalculate kit costs when component prices change. Review proposed changes and competing offers before downloading matched update and rollback CSVs, audits, or a standalone Client Sign-Off HTML report. Save supplier mappings and store defaults as separate JSON files. A separate workbench repairs Shopify Products, QuickBooks Online Bank, Stripe or PayPal, Xero bank statement, and FreshBooks expense CSVs and offers a printable Bookkeeper Sign-Off HTML report.
 
@@ -401,7 +406,7 @@ flowchart LR
   P --> Q[Target creation CSV, migration audit, and offline sign-off]
 ```
 
-Vite bundles and prerenders 13 pages. The browser reads file bytes and builds downloads in memory. React provides the workbench, Papa Parse handles CSV, and fflate with fast-xml-parser reads XLSX worksheet data. [Subsystem contracts](docs/subsystems/README.md)
+Vite bundles and prerenders 17 pages. The browser reads file bytes and builds downloads in memory. React provides the workbench, Papa Parse handles CSV, and fflate with fast-xml-parser reads XLSX worksheet data. [Subsystem contracts](docs/subsystems/README.md)
 
 ## Build and checks
 
@@ -415,7 +420,7 @@ npm run test:e2e
 
 GitHub CI installs the locked dependencies and runs type checking, unit tests, seeded fuzz tests, and the build on pushes and pull requests. It also exports the committed public source and typechecks from that directory. The browser suite runs against the local production preview with installed Microsoft Edge. Use `npm run dev` for development.
 
-For Cloudflare Pages, build into `dist/` with `SITE_URL` set to the approved HTTPS origin. The build default `https://importmedic.example` is for local use. For GitHub Pages, the manually triggered workflow builds with `VITE_BASE=/import-medic/` and `SITE_URL=https://otiapois.github.io`. Both builds keep the two indexable pages and the other 11 pages with `noindex,follow`. [Deployment and indexing contract](docs/subsystems/web-ui-seo.md#static-routes)
+For Cloudflare Pages, build into `dist/` with `SITE_URL` set to the approved HTTPS origin. The build default `https://importmedic.example` is for local use. For GitHub Pages, the manually triggered workflow builds with `VITE_BASE=/import-medic/` and `SITE_URL=https://otiapois.github.io`. Both builds include six indexable pages in the sitemap and mark the other 11 pages `noindex,follow`. [Deployment and indexing contract](docs/subsystems/commercial-and-seo.md#static-routes-and-indexing)
 
 To prepare a source snapshot from a Git checkout, use `npm run export:public -- <targetDir>` with a new or empty destination. The exporter verifies committed `HEAD` files, including the three manuals, the CI and Pages workflows, and production source with names such as `local-settings.ts`. Its public path allowlist keeps research, internal tasks, logs, and scratch material out of the snapshot. Keep the exclusion tokens `local`, `draft`, `scratch`, `temp`, `tmp`, `backup`, `cache`, `research`, `internal`, `private`, `secret`, and `secrets` out of new public fixture filenames. Run `npm run typecheck` from the exported directory with the release dependencies. Release changes are listed in the [changelog](CHANGELOG.md).
 

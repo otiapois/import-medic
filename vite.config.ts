@@ -1,17 +1,125 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { gzipSync } from 'node:zlib';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import { normalizeSiteBase, unmountSitePath } from './src/web/seo/base-path.mjs';
 
 const base = normalizeSiteBase(process.env.VITE_BASE);
+const rawLimit = 260_000;
+const gzipLimit = 82_000;
+const staticChunkImports = new Map<string, readonly string[]>();
 
-export default defineConfig(({ isPreview }) => ({
+function clientBundleBudget(): Plugin {
+  return {
+    name: 'client-bundle-budget',
+    apply: (_config, env) => env.command === 'build' && !env.isSsrBuild,
+    generateBundle: {
+      order: 'pre',
+      handler(_options, bundle) {
+        staticChunkImports.clear();
+        for (const chunk of Object.values(bundle)) {
+          if (chunk.type === 'chunk') staticChunkImports.set(chunk.fileName, chunk.imports);
+        }
+      },
+    },
+    writeBundle: {
+      order: 'post',
+      handler(options, bundle) {
+        const chunks = Object.values(bundle).filter(chunk => chunk.type === 'chunk');
+        const entries = chunks.filter(chunk => chunk.isEntry);
+        const costs = new Map<string, { raw: number; gzip: number }>();
+        const htmlPreloads = new Map<string, string[]>();
+        for (const output of Object.values(bundle)) {
+          if (output.type !== 'asset' || !output.fileName.endsWith('.html')) continue;
+          const entryScripts: string[] = [];
+          const preloads: string[] = [];
+          for (const [, element, markup] of String(output.source).matchAll(/<(script|link)\b([^>]*)>/gi)) {
+            const attrs = new Map([...markup.matchAll(/\b([\w-]+)\s*=\s*(?:(["'])(.*?)\2|([^\s"'=<>]+))/g)]
+              .map(([, key, , quoted, bare]) => [key.toLowerCase(), quoted ?? bare]));
+            const src = attrs.get('src');
+            const href = attrs.get('href');
+            if (element.toLowerCase() === 'script' && attrs.get('type') === 'module') {
+              if (!src) this.error('Inline client module in ' + output.fileName + ' cannot be measured as an emitted file.');
+              entryScripts.push(unmountSitePath(src, base).slice(1));
+            }
+            if (element.toLowerCase() === 'link' && attrs.get('rel') === 'modulepreload' && href) {
+              preloads.push(unmountSitePath(href, base).slice(1));
+            }
+          }
+          for (const entry of entryScripts) {
+            htmlPreloads.set(entry, [...(htmlPreloads.get(entry) ?? []), ...preloads]);
+          }
+        }
+        if (!entries.length) this.error('The browser build emitted no client entries to measure.');
+        for (const name of htmlPreloads.keys()) {
+          if (!entries.some(entry => entry.fileName === name)) this.error('HTML references an unaccounted client entry: ' + name);
+        }
+        const failures: string[] = [];
+        for (const entry of entries) {
+          const pending = [entry.fileName, ...(htmlPreloads.get(entry.fileName) ?? [])];
+          const measured = new Set<string>();
+          let raw = 0;
+          let gzip = 0;
+          while (pending.length) {
+            const name = pending.pop()!;
+            if (measured.has(name)) continue;
+            const chunk = bundle[name];
+            if (!chunk || chunk.type !== 'chunk') this.error('Client entry references unaccounted JavaScript: ' + name);
+            measured.add(name);
+            pending.push(...chunk.imports);
+            const deferredModule = Object.keys(chunk.modules).find(id =>
+              /[/\\](?:node_modules[/\\](?:fast-xml-parser|zod)|src[/\\]core[/\\]xlsx)[/\\]/.test(id));
+            if (deferredModule) this.error('Client entry ' + entry.fileName + ' eagerly imports ' + deferredModule);
+            let cost = costs.get(name);
+            if (!cost) {
+              // Read written bytes after Vite has injected import analysis and preload wrappers.
+              const bytes = readFileSync(resolve(options.dir!, name));
+              cost = { raw: bytes.byteLength, gzip: gzipSync(bytes).byteLength };
+              costs.set(name, cost);
+            }
+            raw += cost.raw;
+            gzip += cost.gzip;
+          }
+          const receipt = entry.fileName + ' with ' + measured.size + ' eager JS files: ' + raw + ' B raw, ' + gzip + ' B gzip';
+          if (raw >= rawLimit || gzip >= gzipLimit) failures.push(receipt);
+          this.info(receipt);
+        }
+        if (failures.length) this.error('Required < ' + rawLimit + ' B raw and < ' + gzipLimit + ' B gzip per client entry.\n' + failures.join('\n'));
+      },
+    },
+  };
+}
+
+export default defineConfig(({ isPreview, isSsrBuild }) => ({
   base,
   appType: isPreview && base !== '/' ? 'mpa' : 'spa',
   cacheDir: '.vite/cache',
+  worker: { format: 'es' },
+  build: isSsrBuild ? {} : {
+    manifest: true,
+    modulePreload: {
+      resolveDependencies(_filename, dependencies, { hostId, hostType }) {
+        if (hostType === 'html') return dependencies;
+        // A dynamic import runs only after its host and the host's static dependencies have evaluated.
+        const loaded = new Set<string>();
+        const pending = [hostId];
+        while (pending.length) {
+          const name = pending.pop()!;
+          if (loaded.has(name)) continue;
+          loaded.add(name);
+          pending.push(...(staticChunkImports.get(name) ?? []));
+        }
+        return dependencies.filter(name => !loaded.has(name));
+      },
+    },
+    rollupOptions: {
+      input: ['index.html', 'src/web/repair-entry.tsx', 'src/web/studio-entry.tsx', 'src/web/landing-entry.tsx'],
+    },
+  },
   plugins: [
+    clientBundleBudget(),
     react(),
     tailwindcss(),
     {

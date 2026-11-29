@@ -1,12 +1,20 @@
 import { renderToStaticMarkup, renderToString } from 'react-dom/server';
 import { RECOGNIZED_RULE_IDS } from '../core/index';
+import { AccountingWorkbench } from './AccountingWorkbench';
 import { App } from './App';
+import { getInitialWorkbenchKind } from './initial-workbench';
+import { SeoLandingShell } from './pages/SeoLandingShell';
+import { RepairSettingsWorkbench } from './RepairSettingsWorkbench';
 import { catalogErrors } from './seo/catalog';
-import { validateRoutes } from './seo/routes';
+import { getClientPage, isSeoLandingPage, validateRoutes } from './seo/routes';
 import type { Page } from './seo/routes';
+import { SiteGuidance, SiteHeader, SiteIntro } from './seo/SiteGuidance';
+import { PriceDiffWorkbench } from './workbench/PriceDiffWorkbench';
 
-export { LAUNCH_ROUTES, pages, SHOPIFY_PRICE_UPDATE_PATH } from './seo/routes';
+export { getClientPage, isSeoLandingPage, LAUNCH_ROUTES, pages, SHOPIFY_PRICE_UPDATE_PATH } from './seo/routes';
 export const siteBase = import.meta.env.BASE_URL;
+
+const workbenches = { accounting: AccountingWorkbench, studio: PriceDiffWorkbench, repair: RepairSettingsWorkbench };
 
 export function validateContent() {
   validateRoutes();
@@ -19,16 +27,22 @@ export function validateContent() {
   }
 }
 
-function JsonLd({ data }: { data: object }) {
+function inlineJson(data: object) {
   // Escaping '<' prevents catalog text from closing an inline script element.
-  const json = JSON.stringify(data).replaceAll('<', '\\u003c');
-  return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: json }} />;
+  return JSON.stringify(data).replaceAll('<', '\\u003c').replaceAll('\u2028', '\\u2028').replaceAll('\u2029', '\\u2029');
 }
 
-export function renderPage(page: Page, canonical: string, indexable: boolean) {
+function JsonLd({ data }: { data: object }) {
+  return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: inlineJson(data) }} />;
+}
+
+export function renderPage(page: Page, canonical: string, indexable: boolean, alternates: readonly [string, string][] = []) {
+  const language = isSeoLandingPage(page) ? { inLanguage: page.locale } : {};
+  const kind = getInitialWorkbenchKind(page);
   const faq = {
     '@context': 'https://schema.org',
     '@type': 'FAQPage',
+    ...language,
     mainEntity: page.faq.map(({ question, answer }) => ({
       '@type': 'Question',
       name: question,
@@ -38,6 +52,7 @@ export function renderPage(page: Page, canonical: string, indexable: boolean) {
   const software = {
     '@context': 'https://schema.org',
     '@type': 'SoftwareApplication',
+    ...language,
     name: 'ImportMedic',
     description: page.description,
     url: canonical,
@@ -51,11 +66,19 @@ export function renderPage(page: Page, canonical: string, indexable: boolean) {
         <title>{page.title}</title>
         <meta name="description" content={page.description} />
         <link rel="canonical" href={canonical} />
+        {alternates.map(([language, href]) => <link key={language} rel="alternate" hrefLang={language} href={href} />)}
         {!indexable && <meta name="robots" content="noindex,follow" />}
         <JsonLd data={faq} />
         <JsonLd data={software} />
+        <script id="page-data" type="application/json" dangerouslySetInnerHTML={{ __html: inlineJson(getClientPage(page)) }} />
       </>,
-    ),
-    app: renderToString(<App page={page} />),
+    ).replaceAll('<link rel="alternate" hrefLang=', '<link rel="alternate" hreflang='),
+    app: renderToString(isSeoLandingPage(page)
+      ? <SeoLandingShell page={page} />
+      : <App page={page} workbench={workbenches[kind!]} staticContent={{
+        header: <SiteHeader page={page} />,
+        intro: <SiteIntro page={page} />,
+        guidance: <SiteGuidance page={page} />,
+      }} />),
   };
 }

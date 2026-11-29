@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import type { WorkbenchWorker } from '../../core/worker/client';
+import type { WorkbenchWorker } from '../worker/client';
 import type { RepairPreviewRow, RepairSummary } from '../../core/worker/protocol';
 import { PAGE_SIZE, Pagination, pagination } from './Pagination';
 import { useWorkerPage } from './useWorkerPage';

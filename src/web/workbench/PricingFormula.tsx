@@ -4,7 +4,7 @@ import { readAmount } from '../../core/shopify-price-diff/prices';
 import { hasPricingInstructions, previewTierBrackets } from '../../core/shopify-price-diff/pricing-rules';
 import type { PricingBracket, PricingRule } from '../../core/shopify-price-diff/pricing-rules';
 import type { ColumnSelection } from '../../core/shopify-price-diff/types';
-import type { WorkbenchWorker } from '../../core/worker/client';
+import type { WorkbenchWorker } from '../worker/client';
 import type { WorkerResult } from '../../core/worker/protocol';
 
 const DIRECT_PRICE: PricingRule = { mode: 'direct' };

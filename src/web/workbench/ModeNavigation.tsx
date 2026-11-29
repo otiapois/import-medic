@@ -1,4 +1,4 @@
-import { SHOPIFY_PRICE_UPDATE_PATH } from '../seo/routes';
+import { SHOPIFY_PRICE_UPDATE_PATH } from '../seo/navigation';
 import { mountSitePath } from '../seo/base-path.mjs';
 
 export function ModeNavigation({ current }: { current: 'repair' | 'price' }) {

@@ -1,6 +1,6 @@
 import { GuidedActions, guidedProgress } from '../GuidedExperience';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import type { WorkbenchWorker } from '../../../core/worker/client';
+import type { WorkbenchWorker } from '../../worker/client';
 import type { AmazonPriceSummary, WorkerDownload } from '../../../core/worker/protocol';
 import { downloadFile } from '../downloads';
 import { InspectionIssues, InspectionRows } from '../InspectionDetails';

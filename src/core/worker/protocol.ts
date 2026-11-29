@@ -28,7 +28,8 @@ interface PageRequest { page: number; pageSize: number }
 export interface WorkerPage<T> { rows: T[]; total: number; page: number }
 export interface WorkerDownload { bytes: ArrayBuffer; filename: string; mime: string }
 export type DownloadFormat = 'price-csv' | 'price-rollback-csv' | 'price-audit-csv' | 'price-audit-json' | 'price-signoff-html' |
-  'amazon-update' | 'amazon-rollback' | 'amazon-audit-json' | 'repair-csv' | 'repair-audit-json' | 'repair-audit-txt' | 'repair-bookkeeper-html';
+  'amazon-update' | 'amazon-rollback' | 'amazon-audit-json' | 'repair-csv' | 'repair-audit-json' | 'repair-audit-txt' | 'repair-bookkeeper-html' |
+  'repair-diagnostic-json' | 'repair-diagnostic-html';
 
 interface SourceMeta { name: string; issues: DiffIssue[]; issueCount: number }
 export interface SheetMeta extends SourceMeta { headers: string[]; rowCount: number }

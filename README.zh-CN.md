@@ -8,7 +8,12 @@
 
 [在 GitHub Pages 打开 ImportMedic](https://otiapois.github.io/import-medic/)
 
-在本地构建此 v3.4.0 源码，即可使用下文的多渠道仓库拣货单。
+上方链接打开线上演示。本地构建当前 v3.5.0 源码可试用四个新页面。下列是项目所有者发布 v3.5.0 后的 GitHub Pages 地址。用默认配置启动本地预览时，打开去掉 `/import-medic` 前缀的同名路径。
+
+- Salla / Zid 商品 CSV 导入预检 · [English](https://otiapois.github.io/import-medic/salla-zid-csv-import-fix/) · [العربية](https://otiapois.github.io/import-medic/ar/salla-zid-csv-import-fix/)
+- Shopify / WooCommerce CSV 修复 · [English](https://otiapois.github.io/import-medic/shopify-woocommerce-csv-repair/) · [العربية](https://otiapois.github.io/import-medic/ar/shopify-woocommerce-csv-repair/)
+
+页面内置示例可试用现有的 Salla 目录预检和 Shopify 商品 CSV 修复。你选择的 CSV 和 XLSX 由本地引擎处理。v3.5.0 的前后诊断摘要汇总当次问题，以及检查通过且保持原样的行。示例结果只覆盖该示例的输入。若提供网络观测，报告会注明观测范围。[诊断摘要约定](docs/subsystems/commercial-and-seo.md#before-and-after-diagnostic-summary)
 
 **ImportMedic** 是一款纯浏览器本地运行、零文件上传的跨境电商表格运营与财务对账工作台（配套 20 模式离线命令行工具）。支持 Shopify、Shopify Markets、WooCommerce、传统 BigCommerce、Amazon Seller Central 以及 QuickBooks Online / Stripe / PayPal / Xero / FreshBooks 表格处理。所有文件解析、计算、回滚校验与签字报告生成都在用户本机内存和 Web Worker 中执行，页面启用严格内容安全策略（`Content-Security-Policy: connect-src 'none'`），敏感价格表、成本表和银行流水不会离开你的设备。
 
@@ -230,6 +235,6 @@ npm run build
 npm run test:e2e
 ```
 
-构建支持通过 `VITE_BASE` 部署到子路径。GitHub Pages 手动发布工作流使用 `VITE_BASE=/import-medic/` 和 `SITE_URL=https://otiapois.github.io`。 [部署与索引配置](docs/subsystems/web-ui-seo.md#static-routes)
+构建支持通过 `VITE_BASE` 部署到子路径。GitHub Pages 手动发布工作流使用 `VITE_BASE=/import-medic/` 和 `SITE_URL=https://otiapois.github.io`。站点地图包含六个可索引页面，其余 11 个页面标记为 `noindex,follow`。 [部署与索引配置](docs/subsystems/commercial-and-seo.md#static-routes-and-indexing)
 
 使用 `npm run export:public -- <targetDir>` 从 Git `HEAD` 导出公开源码，包含三份手册以及 CI 和 Pages 工作流。导出会排除内部研究、任务书与草稿。在目标目录使用锁定的发行依赖运行 `npm run typecheck`。 [变更日志](CHANGELOG.md) · [许可](LICENSE) · [第三方许可声明](THIRD_PARTY_NOTICES.md)

@@ -1,5 +1,5 @@
-import { invalidatesResult, resultScope, supersededResult } from './protocol';
-import type { ResultScope, WorkerMessage, WorkerProgress, WorkerReply, WorkerRequest, WorkerResult } from './protocol';
+import { invalidatesResult, resultScope, supersededResult } from '../../core/worker/protocol';
+import type { ResultScope, WorkerMessage, WorkerProgress, WorkerReply, WorkerRequest, WorkerResult } from '../../core/worker/protocol';
 
 interface Pending {
   resolve: (result: WorkerResult) => void;

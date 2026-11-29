@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { parseCsv } from '../../../src/core/csv';
-import { WorkbenchWorker } from '../../../src/core/worker/client';
+import { WorkbenchWorker } from '../../../src/web/worker/client';
 import type { WorkerMessage, WorkerProgress, WorkerReply, WorkerRequest, WorkerResult } from '../../../src/core/worker/protocol';
 
 it('runs a genuine 50,000-variant worker comparison, bounded audits, cached search and stale export rejection', async () => {
@@ -16,7 +16,7 @@ it('runs a genuine 50,000-variant worker comparison, bounded audits, cached sear
   });
 
   try {
-    await import('../../../src/core/worker/diff.worker');
+    await import('../../../src/web/worker/diff.worker');
     const dispatch = globalThis.onmessage as unknown as (event: MessageEvent<WorkerMessage>) => void;
     let id = 0;
     function send(request: WorkerRequest, progress?: (value: WorkerProgress) => void) {

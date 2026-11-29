@@ -1,5 +1,12 @@
 # Changelog
 
+## v3.5.0 (A1-Infra)
+
+- Load low-frequency workbenches, spreadsheet parsing, and report code on demand. The production build checks the initial JavaScript budget of under 260,000 bytes raw and under 82,000 bytes gzip.
+- Add English and Arabic entry pages for Salla / Zid catalog preflight and Shopify / WooCommerce CSV repair. The static build emits 17 pages and indexes six. The demo actions open the existing local workflows with bundled samples.
+- Add local before-and-after diagnostic summaries for single-file repair and Salla / Zid preflight. The JSON and offline HTML carry finding counts, verified untouched rows, and the source of any network evidence supplied to the report.
+- Add owner-editable Free, Pro, and Done-For-You tier definitions. Pro pricing, checkout, and contact values start unconfigured. Visual presentation and public release of these routes are separate stages. [Commercial configuration and SEO contract](docs/subsystems/commercial-and-seo.md)
+
 ## v3.4.0 (M34)
 
 - Choose **Build Warehouse Pick List** or open **Inventory Sync > Warehouse Pick List** in Price Update Studio. Combine one to three local order CSVs from Shopify, WooCommerce, Amazon, or Salla with optional warehouse stock. Each input uses an explicit channel and a nonblank order ID on every row.

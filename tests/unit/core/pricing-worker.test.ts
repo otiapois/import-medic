@@ -10,7 +10,7 @@ it('transfers repeatable verified byte pairs and clears stale exports on invalid
     if (reply.kind !== 'progress') replies.get(reply.id)!(structuredClone(reply, { transfer }));
   });
   try {
-    await import('../../../src/core/worker/diff.worker');
+    await import('../../../src/web/worker/diff.worker');
     let id = 0;
     const dispatch = globalThis.onmessage as unknown as (event: MessageEvent<WorkerMessage>) => void;
     function send(request: WorkerRequest): Promise<WorkerReply> {

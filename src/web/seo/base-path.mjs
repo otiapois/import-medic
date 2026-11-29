@@ -23,3 +23,7 @@ export function unmountSitePath(pathname, base) {
   if (pathname === base.slice(0, -1)) return '/';
   return pathname.startsWith(base) ? pathname.slice(base.length - 1) : pathname;
 }
+
+export function canonicalSiteUrl(path, base, origin) {
+  return new URL(mountSitePath(path, base), origin).href;
+}

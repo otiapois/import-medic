@@ -3,32 +3,27 @@ import type { ColumnSelection, ColumnSuggestions, DiffIssue } from '../../core/s
 import type { SupplierRecipe } from '../../core/shopify-price-diff/recipe';
 import type { StorePlatform, WorkspaceProfile } from '../../core/shopify-price-diff/workspace-profile';
 import type { ImportPlatform } from '../../core/verify-import/inspector';
-import type { WorkbenchWorker } from '../../core/worker/client';
+import type { WorkbenchWorker } from '../worker/client';
 import type { BaselineMeta, BomMeta, SupplierMeta } from '../../core/worker/protocol';
-import demoBaseline from '../../../fixtures/shopify-price-diff/baseline-agency.csv?raw';
-import demoSupplier from '../../../fixtures/shopify-price-diff/supplier-agency.csv?raw';
-import wooDemoBaseline from '../../../fixtures/woocommerce-price-diff/baseline.csv?raw';
-import wooDemoSupplier from '../../../fixtures/woocommerce-price-diff/supplier.csv?raw';
-import { BIGCOMMERCE_DEMO } from './bigCommerceDemo';
-import { kitBomDemo, kitDemoBaselineName } from './kitBomDemo';
+import { kitDemoBaselineName } from './fileDisplay';
 import { GuidedActions, guidedProgress, useGuidedRequest } from './GuidedExperience';
 import type { VerifyView } from './VerifyImportPanel';
 import { ModeNavigation } from './ModeNavigation';
-import { PriceDiffIssues } from './PriceDiffIssues';
 import { PriceFileInput } from './PriceFileInput';
-import { recipeRemapping } from './supplierRecipe';
 import type { MappingField } from './supplierRecipe';
 import { TabBar } from './TabBar';
 import { useWorkerSession, WorkerStatus } from './workerSession';
-import { PRICE_UPDATE_PLATFORMS, withWorkspaceDefaults, WorkspaceProfileControls } from './WorkspaceProfile';
+import { PRICE_UPDATE_PLATFORMS, WorkspaceProfileControls } from './WorkspaceProfile';
 
-const PriceDiffReview = lazy(() => import('./PriceDiffReview').then(({ PriceDiffReview }) => ({ default: PriceDiffReview })));
-const VerifyImportPanel = lazy(() => import('./VerifyImportPanel'));
-const SaleCampaignWorkflow = lazy(() => import('./promo/SaleCampaignWorkflow'));
-const SupplierDeltaPanel = lazy(() => import('./supplier-delta/SupplierDeltaPanel'));
-const CatalogMigrationPanel = lazy(() => import('./catalog-migrator/CatalogMigrationPanel'));
-const InventoryWorkflow = lazy(() => import('./inventory-sync/InventoryWorkflow'));
-const AmazonPricePanel = lazy(() => import('./amazon/AmazonPricePanel'));
+const loadPriceFileDetails = () => import('./PriceFileDetails');
+const ConfirmPlatformChange = lazy(() => loadPriceFileDetails().then(({ ConfirmPlatformChange }) => ({ default: ConfirmPlatformChange })));
+const PricePlatformNotes = lazy(() => loadPriceFileDetails().then(({ PricePlatformNotes }) => ({ default: PricePlatformNotes })));
+const TargetPriceList = lazy(() => loadPriceFileDetails().then(({ TargetPriceList }) => ({ default: TargetPriceList })));
+const SupplierWorksheet = lazy(() => loadPriceFileDetails().then(({ SupplierWorksheet }) => ({ default: SupplierWorksheet })));
+const SupplierFileDetails = lazy(() => loadPriceFileDetails().then(({ SupplierFileDetails }) => ({ default: SupplierFileDetails })));
+const BomFileDetails = lazy(() => loadPriceFileDetails().then(({ BomFileDetails }) => ({ default: BomFileDetails })));
+const PriceDiffIssues = lazy(() => loadPriceFileDetails().then(({ PriceDiffIssues }) => ({ default: PriceDiffIssues })));
+const PriceStudioAuxiliary = lazy(() => import('./PriceStudioAuxiliary'));
 
 const STUDIO_MODES = [
   { id: 'build', label: 'Build Update' },
@@ -61,39 +56,16 @@ const FILE_FIELDS = {
   },
 };
 
-const WOO_BASELINE_FIELD = {
-  ...FILE_FIELDS.baseline,
-  title: 'WooCommerce baseline export',
-  formats: 'Drop a WooCommerce Products CSV export',
-  label: 'Choose WooCommerce baseline CSV',
-  invalid: 'Choose one WooCommerce baseline file with a .csv extension.',
-};
-
-const BIGCOMMERCE_BASELINE_FIELD = {
-  ...FILE_FIELDS.baseline,
-  title: 'BigCommerce baseline export',
-  formats: 'Drop a legacy BigCommerce Bulk Edit CSV export',
-  label: 'Choose BigCommerce baseline CSV',
-  invalid: 'Choose one BigCommerce baseline file with a .csv extension.',
-};
-
-const BOM_FIELD = {
-  title: 'Bundle BOM sheet',
-  formats: 'Drop a Bundle BOM CSV or XLSX',
-  label: 'Choose Bundle BOM sheet',
-  accept: '.csv,.xlsx',
-};
-
-const DEMOS = {
-  shopify: { label: 'Load Synthetic Agency Demo', baseline: demoBaseline, baselineName: 'baseline-agency.csv', supplier: demoSupplier, supplierName: 'supplier-agency.csv' },
-  woocommerce: { label: 'Load Synthetic WooCommerce Demo', baseline: wooDemoBaseline, baselineName: 'woocommerce-baseline-synthetic.csv', supplier: wooDemoSupplier, supplierName: 'woocommerce-supplier-synthetic.csv' },
-  bigcommerce: { ...BIGCOMMERCE_DEMO, label: 'Load Synthetic BigCommerce Demo' },
+const DEMO_LABELS = {
+  shopify: 'Load Synthetic Agency Demo',
+  woocommerce: 'Load Synthetic WooCommerce Demo',
+  bigcommerce: 'Load Synthetic BigCommerce Demo',
 };
 
 type FileSide = keyof typeof FILE_FIELDS;
-type LocalFile = { file: File; synthetic: boolean };
-type SupplierInput = { file?: LocalFile; recipeFile?: File; sheetChoice?: string; error?: string };
-type LoadedSupplier = { file: File; sheetName: string | undefined; firstVisibleSheet?: true; meta: SupplierMeta };
+export type LocalFile = { file: File; synthetic: boolean };
+export type SupplierInput = { file?: LocalFile; recipeFile?: File; sheetChoice?: string; error?: string };
+export type LoadedSupplier = { file: File; sheetName: string | undefined; firstVisibleSheet?: true; meta: SupplierMeta };
 
 export interface GeneratedPairSource {
   platform: ImportPlatform;
@@ -115,12 +87,12 @@ export interface PriceMapping {
   remapped: boolean;
 }
 
-interface RecipeLoad {
+export interface RecipeLoad {
   recipe: SupplierRecipe | null;
   recipeErrors: string[];
 }
 
-interface PreparedSupplier extends RecipeLoad {
+export interface PreparedSupplier extends RecipeLoad {
   supplier?: SupplierMeta;
   mapping?: PriceMapping;
 }
@@ -144,16 +116,22 @@ export interface MappingDraft {
 
 export type MappingDrafts = Readonly<Record<string, MappingDraft>>;
 
-interface PreparedFiles {
+export interface PreparedFiles {
   baseline?: BaselineMeta;
   bom?: BomMeta;
   suppliers: Readonly<Record<string, PreparedSupplier>>;
+  fileChecksBlocked: boolean;
+}
+
+export interface PriceStudioCache {
+  worker: WorkbenchWorker;
+  baseline?: BaselineMeta;
+  bom?: BomMeta;
+  suppliers: Map<string, LoadedSupplier>;
 }
 
 const PRIMARY = 'primary';
-const EMPTY_RECIPE: RecipeLoad = { recipe: null, recipeErrors: [] };
-const sourceLabel = (filename: string) => filename.slice(0, 120);
-const worksheetNames = (supplier: SupplierMeta) => supplier.sheetNames ?? supplier.sheets.map(({ name }) => name);
+
 
 export function PriceDiffWorkbench({ characterKeys }: { characterKeys: boolean }) {
   const heading = useId();
@@ -176,6 +154,7 @@ export function PriceDiffWorkbench({ characterKeys }: { characterKeys: boolean }
   const platformControls = useRef<HTMLDivElement>(null);
   const [profile, setProfile] = useState<WorkspaceProfile | null>(null);
   const [profileRevision, setProfileRevision] = useState(0);
+  const [baselineField, setBaselineField] = useState(FILE_FIELDS.baseline);
   const [baselineFile, setBaselineFile] = useState<LocalFile>();
   const [baselineError, setBaselineError] = useState('');
   const [bomFile, setBomFile] = useState<LocalFile>();
@@ -187,13 +166,20 @@ export function PriceDiffWorkbench({ characterKeys }: { characterKeys: boolean }
   const [labels, setLabels] = useState<Record<string, string>>({});
   const [drafts, setDrafts] = useState<MappingDrafts>({});
   const nextSupplier = useRef(2);
+  const demoAttempt = useRef(0);
   const [validWorker, setValidWorker] = useState(false);
-  const loaded = useRef<{ worker: WorkbenchWorker; baseline?: BaselineMeta; bom?: BomMeta; suppliers: Map<string, LoadedSupplier> } | null>(null);
+  const loaded = useRef<PriceStudioCache | null>(null);
   const imported = useRef(new WeakMap<File, RecipeLoad>());
   const session = useWorkerSession();
   const { run, invalidate, reset, cancel, resume, paused, progress, error, finished } = session;
   const inputs = useMemo(() => ({ baselineFile, bomFile, bomError, supplierInputs }), [baselineFile, bomFile, bomError, supplierInputs]);
-  const [prepared, setPrepared] = useState<{ data: PreparedFiles; inputs: typeof inputs; worker: WorkbenchWorker } | null>(null);
+  const [prepared, setPrepared] = useState<{
+    data: PreparedFiles;
+    inputs: typeof inputs;
+    worker: WorkbenchWorker;
+    review: typeof import('./preparePriceFiles').reviewSourcesFor;
+    Review: typeof import('./preparePriceFiles').PreparedPriceReview;
+  } | null>(null);
   const active = prepared?.inputs === inputs ? prepared.data : null;
   const busy = Boolean(progress) || paused;
   const multiple = order.length > 1;
@@ -203,7 +189,6 @@ export function PriceDiffWorkbench({ characterKeys }: { characterKeys: boolean }
   const woo = platform === 'woocommerce';
   const bigCommerce = platform === 'bigcommerce';
   const usingKitDemo = baselineFile?.synthetic && baselineFile.file.name === kitDemoBaselineName(platform);
-  const baselineField = woo ? WOO_BASELINE_FIELD : bigCommerce ? BIGCOMMERCE_BASELINE_FIELD : FILE_FIELDS.baseline;
   const markets = active?.baseline?.markets;
   const market = markets?.find(({ name }) => name === marketName);
 
@@ -211,101 +196,19 @@ export function PriceDiffWorkbench({ characterKeys }: { characterKeys: boolean }
     const { baselineFile, bomFile, supplierInputs } = inputs;
     const entries = Object.entries(supplierInputs);
     if (paused || (!baselineFile && !bomFile && !entries.some(([, { file, recipeFile }]) => file || recipeFile))) return;
-    void run(async ({ worker, progress: update, isCurrent }): Promise<PreparedFiles> => {
-      if (loaded.current?.worker !== worker) {
-        const [baseline, bom] = await Promise.all([
-          baselineFile ? worker.request({ type: 'loadBaseline', file: baselineFile.file, platform }, update) : undefined,
-          bomFile ? worker.request({ type: 'loadBom', file: bomFile.file }, update) : undefined,
-        ]);
-        if (!isCurrent()) throw new Error('The price files changed.');
-        loaded.current = { worker, baseline, bom, suppliers: new Map() };
-      }
-      const { baseline, bom, suppliers } = loaded.current;
-      const details = await Promise.all(entries.map(async ([supplierId, { file, sheetChoice, recipeFile }]): Promise<[string, PreparedSupplier]> => {
-        let recipeLoad = recipeFile ? imported.current.get(recipeFile) : undefined;
-        if (recipeFile && !recipeLoad) {
-          const response = await worker.request({ type: 'loadRecipe', file: recipeFile }, update);
-          recipeLoad = response.ok
-            ? { recipe: response.value, recipeErrors: [] }
-            : { recipe: null, recipeErrors: response.diagnostics.map(({ message }) => message) };
-          imported.current.set(recipeFile, recipeLoad);
-        }
-        const recipeDetails = recipeLoad ?? EMPTY_RECIPE;
-        const { recipe, recipeErrors } = recipeDetails;
-        const recipeWorksheet = recipe?.version === 6 ? recipe.selectedSheet : undefined;
-        // Older recipes addressed the original indexed worksheet list.
-        const firstVisibleSheet = recipe && recipe.version !== 6 && recipe.sheetName !== null && sheetChoice === undefined ? undefined : true;
-        let supplier: SupplierMeta | undefined;
-        if (file) {
-          const cached = suppliers.get(supplierId);
-          const previous = cached?.file === file.file ? cached : undefined;
-          let requested = sheetChoice ?? (previous && recipeWorksheet && worksheetNames(previous.meta).includes(recipeWorksheet) ? recipeWorksheet : undefined);
-          if (previous && previous.sheetName === requested && previous.firstVisibleSheet === firstVisibleSheet) {
-            supplier = previous.meta;
-          } else {
-            suppliers.delete(supplierId);
-            if (!isCurrent()) throw new Error('The supplier worksheet changed.');
-            supplier = await worker.request({ type: 'loadSupplier', supplierId, file: file.file, sheetName: requested, firstVisibleSheet }, update);
-            if (!isCurrent()) throw new Error('The supplier worksheet changed.');
-            // A recipe can be loaded before the workbook. Discover the names before requesting its exact sheet.
-            if (requested === undefined && recipeWorksheet && worksheetNames(supplier).includes(recipeWorksheet)) {
-              requested = recipeWorksheet;
-              supplier = await worker.request({ type: 'loadSupplier', supplierId, file: file.file, sheetName: requested }, update);
-              if (!isCurrent()) throw new Error('The supplier worksheet changed.');
-            }
-            suppliers.set(supplierId, { file: file.file, sheetName: requested, firstVisibleSheet, meta: supplier });
-          }
-        }
-        if (!baseline || !supplier?.sheets.length || supplier.issues.some(({ blocking }) => blocking)) {
-          return [supplierId, { supplier, ...recipeDetails }];
-        }
-        const applied = recipe ? await worker.request({
-          type: 'applyRecipe',
-          supplierId,
-          sheetIndex: 0,
-          recipe: sheetChoice === undefined ? recipe : recipe.version === 6
-            ? { ...recipe, sheetName: sheetChoice, selectedSheet: sheetChoice }
-            : { ...recipe, sheetName: null },
-        }) : null;
-        if (!isCurrent()) throw new Error('The supplier worksheet changed.');
-        if (applied?.ok && applied.value.supplier && file) {
-          supplier = applied.value.supplier;
-          suppliers.set(supplierId, { file: file.file, sheetName: supplier.selectedSheet, firstVisibleSheet, meta: supplier });
-        }
-        const sheetIndex = applied?.ok ? applied.value.sheetIndex : Math.max(0, supplier.sheets.findIndex(({ name }) => name === recipe?.sheetName));
-        const diagnostics = applied && !applied.ok ? applied.diagnostics : [];
-        const sheetMissing = diagnostics.some(({ field }) => field === 'sheetName');
-        const recipeBlocked = diagnostics.some(({ code }) => code === 'unsafe-supplier-sheet' || code === 'unsupported-woo-recipe' || code === 'unsupported-bigcommerce-recipe');
-        const remapped = Boolean(recipe?.sheetName && sheetChoice !== undefined && supplier.sheets[sheetIndex].name !== recipe.sheetName);
-        const suggestions = await worker.request({ type: 'priceSettings', supplierId, sheetIndex });
-        const recovery = recipe && applied && !applied.ok && !recipeBlocked ? recipeRemapping(recipe, supplier.sheets[sheetIndex].headers) : null;
-        const selection = applied?.ok ? applied.value.selection : recovery?.selection ?? {
-          ...suggestions.selection,
-          joinKey: baseline.hasSku && suggestions.skuColumns.length > 0 && suggestions.handleColumns.length > 0 &&
-            suggestions.optionColumns[0].length > 0 ? undefined : suggestions.selection.joinKey,
-          skuColumn: suggestions.skuColumns.length === 1 ? suggestions.skuColumns[0] : undefined,
-          handleColumn: suggestions.handleColumns.length === 1 ? suggestions.handleColumns[0] : undefined,
-          optionColumns: suggestions.optionColumns.map((columns) => columns.length === 1 ? columns[0] : null),
-          priceColumn: suggestions.priceColumns.length === 1 ? suggestions.priceColumns[0] : undefined,
-          confirmed: !suggestions.requiresConfirmation && recipeErrors.length === 0,
-        };
-        return [supplierId, {
-          supplier, ...recipeDetails,
-          mapping: {
-            sheetIndex, sheetMissing, recipeBlocked, suggestions, selection, remapped,
-            diagnostics: diagnostics.map(({ message }) => message),
-            missing: recovery?.missing ?? [],
-          },
-        }];
-      }));
-      return { baseline, bom, suppliers: Object.fromEntries(details) };
-    }, (data, worker) => {
-      setPrepared((previous) => ({ data: previous?.inputs === inputs ? previous.data : data, inputs, worker }));
+    void run(async task => {
+      const { preparePriceFiles, reviewSourcesFor, PreparedPriceReview } = await import('./preparePriceFiles');
+      if (!task.isCurrent()) throw new Error('The price files changed.');
+      const data = await preparePriceFiles(task, inputs, platform, loaded, imported);
+      return { data, review: reviewSourcesFor, Review: PreparedPriceReview };
+    }, ({ data, review, Review }, worker) => {
+      setPrepared((previous) => ({ data: previous?.inputs === inputs ? previous.data : data, inputs, worker, review, Review }));
       setValidWorker(true);
     }, baselineFile || bomFile || entries.some(([, { file }]) => file) ? 'reading' : 'parsing');
   }, [inputs, paused, platform, run]);
 
   function clearPriceReport(reloadFiles: boolean, duringRead = false) {
+    demoAttempt.current += 1;
     setBuildPair(null);
     if (reloadFiles) {
       reset();
@@ -380,8 +283,14 @@ export function PriceDiffWorkbench({ characterKeys }: { characterKeys: boolean }
     setOrder([PRIMARY]);
   }
 
-  function switchPlatform(next: ImportPlatform) {
+  async function switchPlatform(next: ImportPlatform) {
+    const attempt = ++demoAttempt.current;
+    const field = next === 'woocommerce' || next === 'bigcommerce'
+      ? { ...FILE_FIELDS.baseline, ...(await loadPriceFileDetails()).otherBaselineFields[next] }
+      : FILE_FIELDS.baseline;
+    if (attempt !== demoAttempt.current) return;
     resetBatch();
+    setBaselineField(field);
     setBaselineFile(undefined);
     setSupplierInputs({ [PRIMARY]: {} });
     setProfile(null);
@@ -392,42 +301,34 @@ export function PriceDiffWorkbench({ characterKeys }: { characterKeys: boolean }
   }
 
   function choosePlatform(next: ImportPlatform) {
-    if (buildPlatform === next) setPendingPlatform(null);
+    if (buildPlatform === next) {
+      demoAttempt.current += 1;
+      setPendingPlatform(null);
+    }
     else if (amazonBatchStarted || baselineFile || bomFile || bomError || profile || Object.values(supplierInputs).some(({ file, recipeFile }) => file || recipeFile)) setPendingPlatform(next);
-    else switchPlatform(next);
+    else void switchPlatform(next);
   }
 
-  function loadDemo(guided = false) {
+  async function loadDemo(guided = false) {
+    const attempt = ++demoAttempt.current;
+    const { priceStudioDemo } = await import('./priceStudioDemos');
+    if (attempt !== demoAttempt.current) return;
     resetBatch();
-    const demo = DEMOS[platform];
-    const supplier = guided && platform === 'shopify'
-      ? 'SKU,New Price,Compare-at price\r\n00123,80.00,130.00\r\n00045-XL,24.00,32.00\r\n'
-      : demo.supplier;
-    setBaselineFile({ file: new File([demo.baseline], demo.baselineName, { type: 'text/csv' }), synthetic: true });
-    setSupplierInputs({
-      [PRIMARY]: { file: { file: new File([supplier], demo.supplierName, { type: 'text/csv' }), synthetic: true } },
-    });
+    const demo = priceStudioDemo(platform, guided);
+    setBaselineFile({ file: demo.baseline, synthetic: true });
+    setSupplierInputs({ [PRIMARY]: { file: { file: demo.supplier, synthetic: true } } });
   }
 
-  function loadKitDemo() {
+  async function loadKitDemo() {
+    const attempt = ++demoAttempt.current;
+    const { kitBomDemo } = await import('./kitBomDemo');
+    if (attempt !== demoAttempt.current) return;
     resetBatch();
     const demo = kitBomDemo(platform);
     setBaselineFile(demo.baseline);
     setSupplierInputs({ [PRIMARY]: { file: demo.supplier } });
     setBomFile(demo.bom);
-    setDrafts({
-      [PRIMARY]: {
-        remapped: false,
-        unresolved: [],
-        selection: {
-          joinKey: 'sku',
-          skuColumn: 0,
-          priceColumn: 1,
-          confirmed: true,
-          pricingRule: { mode: 'multiplier', multiplier: '2' },
-        },
-      },
-    });
+    setDrafts({ [PRIMARY]: demo.draft });
     if (bomDisclosure.current) bomDisclosure.current.open = true;
   }
 
@@ -461,23 +362,10 @@ export function PriceDiffWorkbench({ characterKeys }: { characterKeys: boolean }
     }
   }
 
-  const reviewSources = useMemo((): ReviewSource[] | null => {
-    if (!active) return null;
-    const sources: ReviewSource[] = [];
-    for (const id of order) {
-      const { supplier, mapping, recipe, recipeErrors } = active.suppliers[id];
-      if (!supplier || !mapping) return null;
-      const { name, headers, issues } = supplier.sheets[mapping.sheetIndex];
-      const labelOverride = labels[id]?.trim() || undefined;
-      const defaults = profile && !recipe ? { ...mapping, selection: withWorkspaceDefaults(mapping.selection, profile) } : mapping;
-      sources.push({ id, label: labelOverride ?? sourceLabel(supplier.name), labelOverride,
-        filename: supplier.name, worksheet: /\.xlsx$/i.test(supplier.name) && !mapping.sheetMissing ? name : undefined,
-        mapping: defaults, headers, issues, recipe, recipeErrors });
-    }
-    return sources;
-  }, [active, labels, order, profile]);
+  const review = prepared?.review;
+  const reviewSources = useMemo(() => active && review ? review(active, labels, order, profile) : null, [active, labels, order, profile, review]);
 
-  function applyProfile(value: WorkspaceProfile) {
+  function applyProfile(value: WorkspaceProfile, withWorkspaceDefaults: typeof import('./workspace-defaults').withWorkspaceDefaults) {
     clearPriceReport(false);
     setDrafts((previous) => Object.fromEntries(Object.entries(previous).map(([id, draft]) => [id,
       supplierInputs[id]?.recipeFile ? draft : { ...draft, selection: withWorkspaceDefaults(draft.selection, value) },
@@ -488,28 +376,16 @@ export function PriceDiffWorkbench({ characterKeys }: { characterKeys: boolean }
 
   const profileSelection = drafts[order[0]]?.selection ?? reviewSources?.[0].mapping.selection;
   const targetSelector = markets?.length ? (
-    <div className="price-target">
-      <div className="price-sheet">
-        <label htmlFor={`${heading}-target`}>Target price list</label>
-        <select id={`${heading}-target`} value={market?.name ?? ''} aria-describedby={`${heading}-target-help`}
-          onChange={(event) => {
-            const name = event.currentTarget.value || undefined;
-            clearPriceReport(false);
-            setTargetChanged(true);
-            setMarketName(name);
-            setDrafts((previous) => Object.fromEntries(Object.entries(previous).map(([id, draft]) => [id, {
-              ...draft, selection: { ...draft.selection, confirmed: false, sameCurrencyConfirmed: false, fxRateConfirmed: false },
-            }])));
-          }}>
-          <option value="">Base store (Variant Price)</option>
-          {markets.map(({ name, priceHeader }) => <option key={name} value={name}>{priceHeader}</option>)}
-        </select>
-      </div>
-      <p id={`${heading}-target-help`} className="field-help">
-        {market ? <>Only <code>{market.priceHeader}</code>{market.compareAtHeader ? <> and <code>{market.compareAtHeader}</code></> : null} can change. Use this market’s currency and confirm your columns again.</>
-          : 'Choose which Shopify price list to update.'}
-      </p>
-    </div>
+    <Suspense>
+      <TargetPriceList heading={heading} markets={markets} market={market} onChange={(name) => {
+        clearPriceReport(false);
+        setTargetChanged(true);
+        setMarketName(name);
+        setDrafts((previous) => Object.fromEntries(Object.entries(previous).map(([id, draft]) => [id, {
+          ...draft, selection: { ...draft.selection, confirmed: false, sameCurrencyConfirmed: false, fxRateConfirmed: false },
+        }])));
+      }} />
+    </Suspense>
   ) : null;
 
   function changeMode(next: StudioMode) {
@@ -571,18 +447,17 @@ export function PriceDiffWorkbench({ characterKeys }: { characterKeys: boolean }
                 ))}
               </div>
             </div>
-            {pendingPlatform ? <div className="price-platform-confirm">
-              <p className="field-help" role="status">Switching to {PRICE_UPDATE_PLATFORMS[pendingPlatform]} clears {amazon ? 'this Amazon batch' : 'this batch and its workspace settings'}.</p>
-              <button type="button" className="button button-secondary button-small" onClick={() => switchPlatform(pendingPlatform)}>Switch to {PRICE_UPDATE_PLATFORMS[pendingPlatform]}</button>
-              <button type="button" className="text-button" onClick={() => {
-                platformControls.current?.querySelector<HTMLButtonElement>(`[data-platform="${buildPlatform}"]`)?.focus({ preventScroll: true });
-                setPendingPlatform(null);
-              }}>Keep this batch</button>
-            </div> : null}
+            {pendingPlatform ? <Suspense>
+              <ConfirmPlatformChange target={PRICE_UPDATE_PLATFORMS[pendingPlatform]} amazon={amazon}
+                onConfirm={() => void switchPlatform(pendingPlatform)} onCancel={() => {
+                  platformControls.current?.querySelector<HTMLButtonElement>(`[data-platform="${buildPlatform}"]`)?.focus({ preventScroll: true });
+                  setPendingPlatform(null);
+                }} />
+            </Suspense> : null}
           </div>
           {amazon ? (
-            <Suspense fallback={<p className="price-section price-build-files" role="status">Opening Amazon Price &amp; Quantity…</p>}>
-              <AmazonPricePanel active={mode === 'build'} onBatchStarted={setAmazonBatchStarted} onPairAvailable={setBuildPair} />
+            <Suspense>
+              <PriceStudioAuxiliary mode="amazon" active={mode === 'build'} onBatchStarted={setAmazonBatchStarted} onPairAvailable={setBuildPair} />
             </Suspense>
           ) : null}
           {!amazon ? <div className="price-section price-build-files">
@@ -593,14 +468,12 @@ export function PriceDiffWorkbench({ characterKeys }: { characterKeys: boolean }
                   ? 'Add up to three supplier sheets. The order applies when you prefer the first or last supplier. Files stay in this browser.'
                   : `Use a current ${platformLabel} product export and a supplier price sheet. Both files stay in this browser.`}</p>
               </div>
-              <button type="button" className="button button-secondary" onClick={() => loadDemo()}>{DEMOS[platform].label}</button>
+              <button type="button" className="button button-secondary" onClick={() => void loadDemo()}>{DEMO_LABELS[platform]}</button>
             </div>
-            <GuidedActions taskId="price-update" active={mode === 'build'} onDemo={() => loadDemo(true)}
+            <GuidedActions taskId="price-update" active={mode === 'build'} onDemo={() => void loadDemo(true)}
               progress={reviewSources ? undefined : guidedProgress({
                 blocked: Boolean(baselineError || bomError || error || paused ||
-                  active?.baseline?.issues.some(({ blocking }) => blocking) ||
-                  Object.values(active?.suppliers ?? {}).some(({ supplier, mapping }) =>
-                    mapping?.sheetMissing || mapping?.recipeBlocked || supplier?.issues.some(({ blocking }) => blocking)) ||
+                  active?.fileChecksBlocked ||
                   Object.values(supplierInputs).some(({ error }) => error)),
                 pending: Boolean(progress),
                 holdReason: baselineError || bomError || error || (paused ? 'Resume the file check to continue.' : undefined),
@@ -611,13 +484,9 @@ export function PriceDiffWorkbench({ characterKeys }: { characterKeys: boolean }
                 Review update and rollback files
               </button> : null}
             </GuidedActions>
-            {woo && !usingKitDemo && baselineFile?.synthetic && supplierInputs[PRIMARY]?.file?.synthetic ? <p className="field-help">
-              For the synthetic cost sheet, select Tiered cost brackets before confirming the columns. You can also map Sale price and Stock.
-            </p> : null}
-            {bigCommerce && !usingKitDemo && baselineFile?.synthetic && supplierInputs[PRIMARY]?.file?.synthetic ? <p className="field-help">
-              Optionally map Sale Price and Stock. The standalone mug has price, sale and stock changes. The shirt SKU has a stock-only change.
-            </p> : null}
-            {bigCommerce ? <p className="field-help catalog-import-note">Legacy Bulk Edit supports pricing for standalone products. For product groups with SKU rows, this studio supports tracked stock updates and holds pricing changes. SKU Price is read-only and SKU rows have no editable Sale Price.</p> : null}
+            {woo || bigCommerce ? <Suspense>
+              <PricePlatformNotes platform={woo ? 'woocommerce' : 'bigcommerce'} synthetic={Boolean(!usingKitDemo && baselineFile?.synthetic && supplierInputs[PRIMARY]?.file?.synthetic)} />
+            </Suspense> : null}
             <div className="price-files" data-multiple={multiple} role="group" aria-labelledby={heading}>
               <PriceFileInput side="baseline" field={baselineField} file={baselineFile}
                 message={{ reading: Boolean(progress && baselineFile && !active), error: baselineError }}
@@ -630,19 +499,12 @@ export function PriceDiffWorkbench({ characterKeys }: { characterKeys: boolean }
                       ? prepared?.data.suppliers[supplierId]?.supplier : undefined;
                     const { supplier = previous, mapping, recipe, recipeErrors } = active?.suppliers[supplierId] ?? {};
                     const position = index + 1;
-                    const names = supplier ? worksheetNames(supplier) : [];
-                    const selectedName = sheetChoice ?? supplier?.sheets[mapping?.sheetIndex ?? 0]?.name;
-                    const sheet = supplier?.sheets.find(({ name }) => name === selectedName);
-                    const worksheetLabel = multiple ? `Supplier worksheet ${position}` : 'Supplier worksheet';
-                    const worksheet = names.length > 1 || mapping?.sheetMissing || sheetChoice !== undefined ? (
-                      <label className="price-sheet">{worksheetLabel}
-                        <select aria-label={worksheetLabel} value={mapping?.sheetMissing ? '' : selectedName ?? ''} onChange={(event) => {
-                          updateSupplier(supplierId, { sheetChoice: event.currentTarget.value }, false);
-                        }}>
-                          {mapping?.sheetMissing ? <option value="" disabled>Choose replacement worksheet</option> : null}
-                          {names.map((name) => <option key={name} value={name}>{name}</option>)}
-                        </select>
-                      </label>
+                    const worksheet = supplier || mapping?.sheetMissing || sheetChoice !== undefined ? (
+                      <Suspense>
+                        <SupplierWorksheet supplier={supplier} mapping={mapping} sheetChoice={sheetChoice}
+                          label={multiple ? 'Supplier worksheet ' + position : 'Supplier worksheet'}
+                          onChange={(name) => updateSupplier(supplierId, { sheetChoice: name }, false)} />
+                      </Suspense>
                     ) : undefined;
                     return (
                       <li key={supplierId}>
@@ -650,36 +512,18 @@ export function PriceDiffWorkbench({ characterKeys }: { characterKeys: boolean }
                           message={{ reading: Boolean(progress && file && !active), error }}
                           onLoad={(choices) => load('supplier', choices, supplierId)}
                           onClear={multiple ? undefined : () => clearSupplier(supplierId)} worksheet={worksheet}>
-                          {sheet ? (
-                            <p className="price-source-count field-help">{sheet.rowCount.toLocaleString('en-US')} {sheet.rowCount === 1 ? 'row' : 'rows'} in selected sheet</p>
-                          ) : null}
-                          {file && (multiple || labels[supplierId] !== undefined) ? (
-                            <label className="price-supplier-label">Supplier sheet label{multiple ? ` ${position}` : ''}
-                              <input type="text" value={labels[supplierId] ?? sourceLabel(file.file.name)} maxLength={120} onChange={(event) => {
-                                const label = event.currentTarget.value;
-                                clearPriceReport(false);
-                                setLabels((previous) => ({ ...previous, [supplierId]: label }));
-                              }} />
-                            </label>
-                          ) : null}
-                          {multiple ? (
-                            <div className="price-supplier-actions">
-                              <button type="button" className="text-button" aria-label={`Move supplier sheet ${position} up`}
-                                disabled={index === 0} onClick={() => moveSupplier(index, -1)}>Move up</button>
-                              <button type="button" className="text-button" aria-label={`Move supplier sheet ${position} down`}
-                                disabled={index === order.length - 1} onClick={() => moveSupplier(index, 1)}>Move down</button>
-                              <button type="button" className="text-button" aria-label={`Remove supplier sheet ${position}`}
-                                onClick={() => clearSupplier(supplierId)}>Remove</button>
-                            </div>
-                          ) : null}
-                          <PriceDiffIssues issues={supplier?.issues ?? []} title="Supplier file checks" />
-                          {!reviewSources && (recipe || recipeErrors?.length) ? (
-                            <div className="recipe-retained">
-                              {recipe ? <p className="field-help" role="status">Recipe loaded: {recipe.supplierLabel}. Add the price files to check the saved mapping.</p> : null}
-                              {recipeErrors?.map((message) => <p key={message} role="alert">{message}</p>)}
-                              <button type="button" className="text-button" disabled={busy}
-                                onClick={() => updateSupplier(supplierId, { recipeFile: undefined, sheetChoice: undefined }, false)}>Use manual mapping</button>
-                            </div>
+                          {supplier || file || multiple || recipe || recipeErrors?.length ? (
+                            <Suspense>
+                              <SupplierFileDetails supplier={supplier} mapping={mapping} recipe={recipe} recipeErrors={recipeErrors}
+                                sheetChoice={sheetChoice} file={file} label={labels[supplierId]} multiple={multiple}
+                                position={position} last={index === order.length - 1} reviewReady={Boolean(reviewSources)} busy={busy}
+                                onLabel={(label) => {
+                                  clearPriceReport(false);
+                                  setLabels((previous) => ({ ...previous, [supplierId]: label }));
+                                }}
+                                onMove={(direction) => moveSupplier(index, direction)} onRemove={() => clearSupplier(supplierId)}
+                                onRecipeReset={() => updateSupplier(supplierId, { recipeFile: undefined, sheetChoice: undefined }, false)} />
+                            </Suspense>
                           ) : null}
                         </PriceFileInput>
                       </li>
@@ -692,22 +536,13 @@ export function PriceDiffWorkbench({ characterKeys }: { characterKeys: boolean }
                   <details className="bom-input" ref={bomDisclosure} onToggle={(event) => setBomOpen(event.currentTarget.open)}>
                     <summary>Bundle BOM sheet (optional){bomFile ? <span className="bom-attached" aria-hidden="true">Attached</span> : null}</summary>
                     {bomOpen ? (
-                      <>
-                        <p className="field-help">Required columns are Bundle SKU, Component SKU, and Quantity. Assembly Cost is optional. XLSX needs one visible worksheet.</p>
-                        <PriceFileInput side="bom" field={BOM_FIELD} showTitle={false} file={bomFile}
-                          message={{ reading: Boolean(progress && bomFile && !active), error: bomError }}
-                          onLoad={loadBom} onClear={() => replaceBom(undefined)} clearLabel="Remove Bundle BOM sheet">
-                          {active?.bom ? <p className="field-help">
-                            {active.bom.worksheet ? <>Worksheet <strong>{active.bom.worksheet}</strong> · </> : null}
-                            {active.bom.rowCount.toLocaleString('en-US')} {active.bom.rowCount === 1 ? 'BOM row' : 'BOM rows'}
-                          </p> : null}
-                          {!reviewSources ? <PriceDiffIssues issues={active?.bom?.issues ?? []} title="Bundle BOM file checks" /> : null}
-                          {bomError ? <button className="text-button" type="button" onClick={() => replaceBom(undefined)}>Clear BOM selection</button> : null}
-                        </PriceFileInput>
-                      </>
+                      <Suspense>
+                        <BomFileDetails file={bomFile} metadata={active?.bom} reading={Boolean(progress && bomFile && !active)}
+                          error={bomError} reviewReady={Boolean(reviewSources)} onLoad={loadBom} onClear={() => replaceBom(undefined)} />
+                      </Suspense>
                     ) : null}
                   </details>
-                  <button type="button" className="text-button" onClick={loadKitDemo}>Load Synthetic Kit BOM Demo</button>
+                  <button type="button" className="text-button" onClick={() => void loadKitDemo()}>Load Synthetic Kit BOM Demo</button>
                 </div>
               </div>
             </div>
@@ -715,14 +550,14 @@ export function PriceDiffWorkbench({ characterKeys }: { characterKeys: boolean }
               setValidWorker(false);
               cancel();
             }} onResume={resume} />
-            {!reviewSources ? <PriceDiffIssues issues={active?.baseline?.issues ?? []} title="Baseline file checks" /> : null}
+            {!reviewSources && active?.baseline?.issues.length ? <Suspense><PriceDiffIssues issues={active.baseline.issues} title="Baseline file checks" /></Suspense> : null}
             {!reviewSources ? targetSelector : null}
             <WorkspaceProfileControls key={platform} platform={platform} profile={profile} selection={profileSelection} onApply={applyProfile} />
           </div> : null}
         </div>
-        {!amazon && reviewSources ? (
+        {!amazon && reviewSources && prepared ? (
           <Suspense fallback={<p role="status">Opening price review…</p>}>
-            <PriceDiffReview key={profileRevision} platform={platform} workspaceCurrency={profile?.storeCurrency} session={session} worker={validWorker && !paused && !bomError ? prepared?.worker ?? null : null}
+            <prepared.Review key={profileRevision} platform={platform} workspaceCurrency={profile?.storeCurrency} session={session} worker={validWorker && !paused && !bomError ? prepared?.worker ?? null : null}
               sources={reviewSources} baselineIssues={active?.baseline?.issues ?? []} drafts={drafts} setDrafts={setDrafts}
               baselineFile={baselineFile?.file} bom={active?.bom} onPairAvailable={setBuildPair} characterKeys={characterKeys}
               market={market} targetChanged={targetChanged} targetSelector={targetSelector} active={mode === 'build'}
@@ -733,8 +568,8 @@ export function PriceDiffWorkbench({ characterKeys }: { characterKeys: boolean }
       <div id={`${heading}-verify-panel`} role="tabpanel" aria-labelledby={`${heading}-verify-tab`}
         className="workbench-input price-studio-pane" hidden={mode !== 'verify'}>
         {verifyVisited ? (
-          <Suspense fallback={<p className="price-section" role="status">Opening CSV verification…</p>}>
-            <VerifyImportPanel pairSource={pairSource} buildPlatform={buildPlatform} active={mode === 'verify'}
+          <Suspense>
+            <PriceStudioAuxiliary mode="verify" pairSource={pairSource} buildPlatform={buildPlatform} active={mode === 'verify'}
               view={verifyView} onViewChange={setVerifyView} />
           </Suspense>
         ) : null}
@@ -742,33 +577,27 @@ export function PriceDiffWorkbench({ characterKeys }: { characterKeys: boolean }
       <div id={`${heading}-campaign-panel`} role="tabpanel" aria-labelledby={`${heading}-campaign-tab`}
         className="workbench-input price-studio-pane" hidden={mode !== 'campaign'}>
         {campaignVisited ? (
-          <Suspense fallback={<p className="price-section" role="status">Opening Sale Campaign Pack…</p>}>
-            <SaleCampaignWorkflow active={mode === 'campaign'} initialPlatform={platform} onPairAvailable={setCampaignPair} onVerify={openCampaignVerification} />
+          <Suspense>
+            <PriceStudioAuxiliary mode="campaign" active={mode === 'campaign'} initialPlatform={platform} onPairAvailable={setCampaignPair} onVerify={openCampaignVerification} />
           </Suspense>
         ) : null}
       </div>
       <div id={`${heading}-delta-panel`} role="tabpanel" aria-labelledby={`${heading}-delta-tab`}
         className="workbench-input price-studio-pane" hidden={mode !== 'delta'}>
         {deltaVisited ? (
-          <Suspense fallback={<p className="price-section" role="status">Opening Supplier Delta…</p>}>
-            <SupplierDeltaPanel active={mode === 'delta'} />
-          </Suspense>
+          <Suspense><PriceStudioAuxiliary mode="delta" active={mode === 'delta'} /></Suspense>
         ) : null}
       </div>
       <div id={`${heading}-migrate-panel`} role="tabpanel" aria-labelledby={`${heading}-migrate-tab`}
         className="workbench-input price-studio-pane" hidden={mode !== 'migrate'}>
         {migrationVisited ? (
-          <Suspense fallback={<p className="price-section" role="status">Opening Catalog Migration…</p>}>
-            <CatalogMigrationPanel active={mode === 'migrate'} />
-          </Suspense>
+          <Suspense><PriceStudioAuxiliary mode="migrate" active={mode === 'migrate'} /></Suspense>
         ) : null}
       </div>
       <div id={`${heading}-inventory-sync-panel`} role="tabpanel" aria-labelledby={`${heading}-inventory-sync-tab`}
         className="workbench-input price-studio-pane" hidden={mode !== 'inventory-sync'}>
         {inventoryVisited ? (
-          <Suspense fallback={<p className="price-section" role="status">Opening Inventory Sync…</p>}>
-            <InventoryWorkflow active={mode === 'inventory-sync'} characterKeys={characterKeys} />
-          </Suspense>
+          <Suspense><PriceStudioAuxiliary mode="inventory-sync" active={mode === 'inventory-sync'} characterKeys={characterKeys} /></Suspense>
         ) : null}
       </div>
     </section>

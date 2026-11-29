@@ -77,7 +77,13 @@ test('all 12 direct URLs serve independent, complete static pages and hydrate th
   expect(sitemap.ok()).toBe(true);
   const urls = await page.evaluate((xml) => [...new DOMParser().parseFromString(xml, 'application/xml')
     .querySelectorAll('loc')].map((element) => element.textContent), await sitemap.text());
-  expect(urls.sort()).toEqual(launch.map((path) => new URL(path, canonicals[0]).href).sort());
+  expect(urls.sort()).toEqual([
+    ...launch,
+    '/salla-zid-csv-import-fix',
+    '/ar/salla-zid-csv-import-fix',
+    '/shopify-woocommerce-csv-repair',
+    '/ar/shopify-woocommerce-csv-repair',
+  ].map((path) => new URL(path, canonicals[0]).href).sort());
   const robots = await page.request.get('/robots.txt');
   expect(robots.ok()).toBe(true);
   expect(await robots.text()).toContain('Sitemap: ' + new URL('/sitemap.xml', canonicals[0]).href);

@@ -18,7 +18,7 @@ it('ties worker artifacts to exact selected bytes, workbook order, same-name rep
     pending.delete(reply.id);
   });
   try {
-    await import('../../../src/core/worker/diff.worker');
+    await import('../../../src/web/worker/diff.worker');
     const dispatch = globalThis.onmessage as unknown as (event: MessageEvent<WorkerMessage>) => void;
     async function run<R extends WorkerRequest>(request: R): Promise<WorkerResult<R>> {
       const task = ++id;
@@ -98,9 +98,17 @@ it('ties worker artifacts to exact selected bytes, workbook order, same-name rep
     const bookkeeper = contents((await run({ type: 'download', format: 'repair-bookkeeper-html' })).bytes);
     expect(bookkeeper).toContain(repairCustody.sourceSha256);
     expect(bookkeeper).toContain(repairCustody.repairedCsvSha256);
+    const diagnostic = JSON.parse(contents((await run({ type: 'download', format: 'repair-diagnostic-json' })).bytes));
+    expect(diagnostic).toMatchObject({ networkEvidence: null, custody: [
+      { role: 'source', filename: 'repair.csv', sha256: repairCustody.sourceSha256 },
+      { role: 'output', filename: repairedCsv.filename, sha256: repairCustody.repairedCsvSha256 },
+    ] });
+    expect(contents((await run({ type: 'download', format: 'repair-diagnostic-html' })).bytes)).toContain(repairCustody.repairedCsvSha256);
     const held = await run({ type: 'repair', platform: 'stripe-paypal', options: {}, edits: [] });
     expect(held.custody).toEqual({ sourceSha256: digest(source) });
     expect(contents((await run({ type: 'download', format: 'repair-bookkeeper-html' })).bytes)).not.toContain(repairCustody.repairedCsvSha256);
+    const heldDiagnostic = JSON.parse(contents((await run({ type: 'download', format: 'repair-diagnostic-json' })).bytes));
+    expect(heldDiagnostic).toMatchObject({ status: 'blocked', custody: [{ role: 'source', sha256: repairCustody.sourceSha256 }] });
     await expect(run({ type: 'download', format: 'repair-csv' })).rejects.toThrow('blocked');
   } finally {
     vi.unstubAllGlobals();

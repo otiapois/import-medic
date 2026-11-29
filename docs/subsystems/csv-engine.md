@@ -54,7 +54,9 @@ The browser worker hashes the original source bytes before decoding and the exac
 
 ## Local browser worker
 
-[`WorkbenchWorker`](../../src/core/worker/client.ts) starts Vite's same-origin module worker. It reads local files, checks platform suggestions, runs the engine and roundtrip, and serializes downloads. The worker keeps the full source and reports in memory. The UI receives file and run metadata, bounded pages of preview rows and issues, and a transferable `ArrayBuffer` per requested download. A worker instance assigns a distinct ID to each request and reports progress by phase. Cancel terminates that instance and rejects pending requests. A later run can start a new worker with the files still selected in the UI.
+[`WorkbenchWorker`](../../src/web/worker/client.ts) starts Vite's same-origin module worker. It reads local files, checks platform suggestions, runs the engine and roundtrip, and serializes downloads. The worker keeps the full source and reports in memory. The UI receives file and run metadata, bounded pages of preview rows and issues, and a transferable `ArrayBuffer` per requested download. A worker instance assigns a distinct ID to each request and reports progress by phase. Cancel terminates that instance and rejects pending requests. A later run can start a new worker with the files still selected in the UI.
+
+The current result can also feed the pure before-and-after diagnostic summary. Its counts carry their input and network evidence scope. [Diagnostic summary contract](commercial-and-seo.md#before-and-after-diagnostic-summary)
 
 ## Verification commands
 

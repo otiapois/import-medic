@@ -1,7 +1,7 @@
 import type { MenaCatalogDiagnostic, MenaCatalogPreset, MenaCatalogResult } from '../../../core/mena-catalog/engine';
 import type { WorkerDownload, WorkerPage } from '../../../core/worker/protocol';
 
-export type CatalogArtifact = 'pack' | 'rollback' | 'audit' | 'factcheck-html' | 'factcheck-json' | number;
+export type CatalogArtifact = 'pack' | 'rollback' | 'audit' | 'factcheck-html' | 'factcheck-json' | 'diagnostic-html' | 'diagnostic-json' | number;
 export type CatalogSeverity = MenaCatalogDiagnostic['severity'];
 export type CatalogCheck = { type: 'check'; preset: MenaCatalogPreset; source: File; baseline?: File };
 export type CatalogSummary = Pick<MenaCatalogResult, 'status' | 'summary' | 'rollbackStatus'> & {

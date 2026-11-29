@@ -57,6 +57,7 @@ export function MenaCatalogReview({ result, worker, busy, save }: ReviewProps) {
           {ready ? <Download artifact="pack" primary busy={busy} save={save}>Download Ready Pack</Download> : null}
           {ready && rollbackStatus === 'available' ? <Download artifact="rollback" busy={busy} save={save}>Download Rollback CSV</Download> : null}
           <Download artifact="audit" busy={busy} save={save}>Download Audit JSON</Download>
+          <Download artifact="diagnostic-html" busy={busy} save={save}>Download Before / After Sheet (.html)</Download>
         </div>
         {ready && rollbackStatus === 'over-limit' ? <p className="field-help">The rollback exceeded the local limit for a single CSV.</p> : null}
         {ready && rollbackStatus === 'no-verified-price-changes' ? <p className="field-help">There are no verified price changes to roll back.</p> : null}

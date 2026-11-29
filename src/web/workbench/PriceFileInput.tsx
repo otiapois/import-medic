@@ -1,5 +1,8 @@
-import { useId, useRef, useState } from 'react';
+import { lazy, Suspense, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
+
+const PriceFileFeedback = lazy(() => import('./PriceFileDetails').then(({ PriceFileFeedback }) => ({ default: PriceFileFeedback })));
+const idleFileFeedback = <p className="sr-only" role="status" />;
 
 export function PriceFileInput({ side, field, inputTestId, showTitle = true, position, file, message, onLoad, onClear, clearLabel, worksheet, children }: {
   side: string;
@@ -61,17 +64,12 @@ export function PriceFileInput({ side, field, inputTestId, showTitle = true, pos
           <label className="button button-secondary" htmlFor={id}>{field.label}{suffix}</label>
         </div>
       </div>
-      {file ? (
-        <div className="price-file-selection">
-          <div className="price-file-name">
-            <p><span className="sr-only">Selected file: </span><strong>{file.file.name}</strong>{file.synthetic ? <small>Synthetic file</small> : null}</p>
-            {onClear ? <button className="text-button" type="button" onClick={() => { onClear(); input.current?.focus(); }}>{clearLabel ?? `Clear ${side} file`}</button> : null}
-          </div>
-          {worksheet}
-        </div>
-      ) : null}
-      <p className={message.reading ? 'file-message' : 'sr-only'} role="status">{message.reading ? 'Reading file…' : file ? `${field.title} selected.` : ''}</p>
-      {message.error ? <p className="file-message file-error" role="alert">{message.error}</p> : null}
+      {file || message.reading || message.error ? (
+        <Suspense fallback={idleFileFeedback}>
+          <PriceFileFeedback file={file} title={field.title} side={side} clearLabel={clearLabel} worksheet={worksheet} message={message}
+            onClear={onClear ? () => { onClear(); input.current?.focus(); } : undefined} />
+        </Suspense>
+      ) : idleFileFeedback}
       {children}
     </div>
   );

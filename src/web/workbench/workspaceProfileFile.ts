@@ -1,6 +1,5 @@
-import { MAX_WORKSPACE_PROFILE_BYTES, parseWorkspaceProfile } from '../../core/shopify-price-diff/workspace-profile';
-
 export async function readWorkspaceProfileFile(file: File) {
+  const { MAX_WORKSPACE_PROFILE_BYTES, parseWorkspaceProfile } = await import('../../core/shopify-price-diff/workspace-profile');
   if (file.size > MAX_WORKSPACE_PROFILE_BYTES) {
     throw new Error('The workspace profile file is too large. Choose a saved workspace profile JSON file.');
   }

@@ -32,6 +32,7 @@ Read the owning subsystem contract before changing code, and update it in the sa
 | Salla / Zid Catalog Preflight | Local catalog profiles, physical row diagnostics, BOM CSV splitting, scoped price rollback, and offline price comparison | [mena-catalog-preflight.md](mena-catalog-preflight.md) |
 | Agency Sign-Off Branding | Validated Workspace Profile branding and escaped offline header for generated reports and packs | [web-ui-seo.md](web-ui-seo.md#agency-sign-off-branding) |
 | Web Workbench & SEO Pages | Local Web Worker, supplier stack and mapping, paged review and downloads, keyboard shortcuts, mobile layout, pre-rendered routes, launch indexing, and static response headers | [web-ui-seo.md](web-ui-seo.md) |
+| Commercial Configuration & Bilingual Landing Pages | Tier data and billing, EN/AR indexing, local demo actions, before-and-after diagnostic exports, and initial JavaScript budget | [commercial-and-seo.md](commercial-and-seo.md) |
 
 ## Review Checklist (DOER != CHECKER)
 1. Identify affected subsystem(s) and verify every contract link still matches actual file paths and symbols.

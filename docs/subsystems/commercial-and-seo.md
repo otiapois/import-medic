@@ -1,0 +1,48 @@
+# Commercial configuration, landing pages, and diagnostics
+
+## Commercial configuration
+
+[`commercial-config.ts`](../../src/web/commercial-config.ts) exports `commercialConfig`, `formatProBilling`, and `getCommercialTiers(config = commercialConfig)`. The owner controls `proCheckoutUrl`, `doneForYouContactUrl`, and `contactEmail`. Each is nullable and defaults to `null`. `proBilling` also defaults to `null`. The tier tuple contains `free`, `pro`, and `done-for-you`, with `id`, `name`, `priceLabel`, `billingLabel`, and `action` for each. An action is either `{ href, label }` or `null`.
+
+- **Free** has no billing or payment action. Existing tools and demos run locally.
+- **Pro** shows pending terms until an owner-approved `ProBilling` is configured. The positive integer `totalCents` is the real charge for the selected `monthly` or `annual` cadence. Supported currencies are `USD`, `EUR`, `GBP`, `AED`, and `SAR`. Monthly billing displays the configured charge directly. Annual billing displays the exact annual charge and a monthly equivalent rounded to the nearest cent, with rounding identified when it applies. A checkout action requires valid billing and a valid HTTPS checkout URL without embedded credentials.
+- **Done For You** is quoted per project. Its action uses the configured HTTPS contact URL, with a validated email address as a fallback. A missing valid contact leaves the action `null`.
+
+Render a configured billing label with its price label so the billed total and cadence stay visible. Keep absent actions absent. Any configured action is a user-initiated navigation and carries no file input or repair state. Public copy and structured data use the available free software metadata. Paid checkout, quoted amounts, ratings, and reviews require real owner-supplied evidence before publication.
+
+## Static routes and indexing
+
+| English (`lang="en"`, `dir="ltr"`) | Arabic (`lang="ar"`, `dir="rtl"`) | Existing local demo |
+| --- | --- | --- |
+| `/salla-zid-csv-import-fix` | `/ar/salla-zid-csv-import-fix` | The Price Update Studio opens the Salla / Zid preflight and runs its bundled ten-row Salla trap sample. |
+| `/shopify-woocommerce-csv-repair` | `/ar/shopify-woocommerce-csv-repair` | The home workbench runs the bundled Shopify Products CSV through the existing repair engine. WooCommerce price review uses Price Update Studio. |
+
+The build emits 17 prerendered page documents. The sitemap contains `/`, `/shopify-price-update-diff`, and the four paths above. The other 11 documents retain `noindex,follow` and remain crawlable so a crawler can read the directive. Mounted builds also emit a `noindex,follow` fallback for unknown paths.
+
+Each landing document has one absolute self-canonical plus reciprocal `hreflang="en"` and `hreflang="ar"` alternates. `hreflang="x-default"` points to the English canonical for its own pair. Locale sets `lang` and `dir` on the document root. The title, description, H1, visible FAQs, and `inLanguage` in both JSON-LD objects match the landing locale. `FAQPage` repeats the visible questions and answers. `SoftwareApplication.url` uses the canonical URL. Both omit ratings and review counts.
+
+[`base-path.mjs`](../../src/web/seo/base-path.mjs) resolves page URLs against the `SITE_URL` origin and normalized `VITE_BASE`. At `/`, the root canonical ends in `/` and a non-root canonical uses its route as written in the table. Mounted paths end in `/`, including alternate URLs and sitemap entries. For example, the Arabic Salla canonical is `https://otiapois.github.io/import-medic/ar/salla-zid-csv-import-fix/` with `VITE_BASE=/import-medic/`. With `VITE_BASE=/tools/import-medic/`, the same path becomes `/tools/import-medic/ar/salla-zid-csv-import-fix/` at the configured origin. Use the same base for preview. See the [workbench and static host contract](web-ui-seo.md#static-routes).
+
+## Typed presentation entry points
+
+- [`SeoLandingShell({ page })`](../../src/web/pages/SeoLandingShell.tsx) consumes `SeoLandingPage` from [`seo/landing-pages.ts`](../../src/web/seo/landing-pages.ts). It receives the `path`, `title`, `heading`, `description`, `locale`, `direction`, `action`, `actionLabel`, `faq`, and alternate path map. The semantically rendered heading, demo anchor, language link, and FAQs are shared by server render and client hydration.
+- [`guidedDemoPath(action)`](../../src/web/seo/demo-intent.ts) maps `salla-zid` to `/shopify-price-update-diff#task=salla-zid&demo=1` and `repair` to `/#task=repair&demo=1` before `mountSitePath` applies the base. The action uses the existing demo handlers on the English workbenches. Arabic localizes the landing content and explains the demo destination.
+- [`PricingComparisonSlot({ tiers })`](../../src/web/components/PricingComparisonSlot.tsx) takes `readonly CommercialTier[]` from `getCommercialTiers()`. [`MoreToolsGroup({ label, children })`](../../src/web/components/MoreToolsGroup.tsx) takes a string label and React children. Both are available for the presentation stage.
+
+Stage A1-UI will use these inputs for the Gemini-designed landing pages, Studio and Home presentation, and comparison and diagnostic slots. Preserve the typed actions, base-aware links, local report semantics, and SSR metadata when changing presentation. Visual acceptance and publication follow in Stage A1-QA.
+
+## Before and after diagnostic summary
+
+[`createRepairDiagnosticSummary`](../../src/core/repair/diagnostic-summary.ts) and [`createMenaDiagnosticSummary`](../../src/core/mena-catalog/diagnostic-summary.ts) consume completed local engine results. The version 1 summary records `kind`, `profile`, `filename`, and `status` (`ready`, `partial`, or `blocked`). Diagnostic categories carry counts `before`, `applied`, and `remaining` by rule code, category, and current or baseline source role. The MENA engine counts all tallied findings even when its issue list is capped. The row evidence distinguishes source, reviewed, unreviewed, blocked, needs-review, exported, and withheld rows. It counts healthy unchanged rows separately from healthy unchanged rows actually included in an export. Unknown row totals are `null`. A summary remains useful when the underlying engine holds its native CSV. Held outputs have no output custody digest.
+
+[`serializeDiagnosticSummary(summary, format)`](../../src/core/diagnostic-summary.ts) accepts `json` or `html` and returns `{ filename, mime, bytes }` for `importmedic-before-after-diagnostic.<format>`. The HTML escapes dynamic data and uses the [offline report policy](../../src/core/report-html.ts), including `default-src 'none'`, `script-src 'none'`, `connect-src 'none'`, and `form-action 'none'`. It contains no script, external resource reference, or remote action.
+
+Files supplied to a browser workflow are local engine inputs. The helper summarizes one result and any available SHA-256 custody. Its `processing` capability is `browser-local-capable`. Optional `networkEvidence` covers the caller's `file-selection-through-export` observation and records `observedRequestCount`, `outboundRequestCount`, and `requestsWithSourceDataCount`. Missing evidence is `null`. An observed zero applies to the supplied window. Verify live network behavior separately from a report's row counts or a synthetic fixture.
+
+The existing [repair worker client](../../src/web/worker/client.ts) accepts download formats `repair-diagnostic-json` and `repair-diagnostic-html`. The [MENA worker client](../../src/web/workbench/mena-catalog/menaCatalogWorker.ts) accepts download artifacts `diagnostic-json` and `diagnostic-html`. Both use the current worker result, add its custody evidence, and return a transferable `ArrayBuffer` with filename and MIME type. Worker-generated reports leave network observation unset. These download actions are available to the presentation stage.
+
+The web runtime uses same-origin static assets and workers, with `connect-src 'none'` and `form-action 'none'`. Cloudflare Pages and local production preview serve the policy from [`public/_headers`](../../public/_headers). Mounted HTML carries the applicable policy as metadata for hosts such as GitHub Pages. Stage verification observes actual demo and file-selection-to-download traffic for outbound requests and file data.
+
+## Initial JavaScript budget
+
+[`vite.config.ts`](../../vite.config.ts) enforces the browser budget during `npm run build`. For each client entry it reads the emitted JavaScript for the entry, its eager static imports, and HTML modulepreloads, then sums raw bytes and per-file gzip bytes. The limits are strictly below **260,000 bytes raw** and **82,000 bytes gzip** for each entry. SSR and separately started workers have their own bundles. Heavy workbench modules, spreadsheet parsing, and report code load when their workflows need them. Check both mounted builds (`/import-medic/` and `/tools/import-medic/`) as well as the default `/` build. Verify the emitted entries, lazy assets, worker URLs, each page's canonical and alternates, and the exact sitemap against the build's effective base.

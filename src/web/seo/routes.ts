@@ -1,8 +1,21 @@
 import type { PlatformId } from '../../core/types';
+import { FEATURED_GUIDED_TASK, GUIDED_TASK_GROUPS, ORDER_PICKLIST_GUIDED_TASK } from '../../core/ux/guided-catalog';
 import { catalogErrors } from './catalog';
 import type { CatalogError, Faq } from './catalog';
+import { seoLandingPages } from './landing-pages';
+import type { SeoLandingPage } from './landing-pages';
+import { landingNavLinks, platformNavLinks, SHOPIFY_PRICE_UPDATE_PATH } from './navigation';
 
-export interface Page {
+export type { SeoLandingPage } from './landing-pages';
+export { SHOPIFY_PRICE_UPDATE_PATH } from './navigation';
+
+export interface GuidedPageData {
+  featured: typeof FEATURED_GUIDED_TASK;
+  orderPicklist: typeof ORDER_PICKLIST_GUIDED_TASK;
+  groups: typeof GUIDED_TASK_GROUPS;
+}
+
+export interface WorkbenchPage {
   path: string;
   platform: PlatformId;
   heading: string;
@@ -10,31 +23,43 @@ export interface Page {
   description: string;
   examples: readonly CatalogError[];
   faq: readonly Faq[];
+  guide?: GuidedPageData;
+  footerLinks?: readonly { path: string; label: string }[];
+}
+
+export type Page = WorkbenchPage | SeoLandingPage;
+export type WorkbenchClientPage = Pick<WorkbenchPage, 'path' | 'platform' | 'guide' | 'footerLinks'>;
+
+export function isSeoLandingPage(page: Page): page is SeoLandingPage {
+  return 'locale' in page;
+}
+
+export function getClientPage(page: Page): WorkbenchClientPage | SeoLandingPage {
+  if (isSeoLandingPage(page)) return page;
+  const { path, platform, guide, footerLinks } = page;
+  return { path, platform, ...(guide ? { guide } : {}), ...(footerLinks ? { footerLinks } : {}) };
 }
 
 export const platformPages = [
   {
-    path: '/shopify-csv-fixer',
+    ...platformNavLinks.shopify,
     platform: 'shopify-products',
-    label: 'Shopify',
     heading: 'Shopify product CSV fixer',
     description: 'Repair product CSV encoding and headers, normalize variant prices, and review missing titles and duplicate SKUs before importing to Shopify.',
   },
   {
-    path: '/quickbooks-csv-fixer',
+    ...platformNavLinks.quickbooks,
     platform: 'quickbooks-bank',
-    label: 'QuickBooks',
     heading: 'QuickBooks bank CSV fixer',
     description: 'Prepare bank transactions for QuickBooks Online. Resolve date and amount errors and choose a three- or four-column export with a clear audit trail.',
   },
   {
-    path: '/stripe-paypal-csv-fixer',
+    ...platformNavLinks.stripePayPal,
     platform: 'stripe-paypal',
-    label: 'Stripe / PayPal',
     heading: 'Stripe and PayPal CSV fixer',
     description: 'Clean Stripe reconciliation and PayPal activity CSVs for accounting or QuickBooks. Review currencies, Net amounts, and PayPal Memo rows.',
   },
-] as const satisfies ReadonlyArray<Pick<Page, 'path' | 'platform' | 'heading' | 'description'> & { label: string }>;
+] as const satisfies ReadonlyArray<Pick<WorkbenchPage, 'path' | 'platform' | 'heading' | 'description'> & { label: string }>;
 
 // The M1 slug contract is checked against the evidence catalog at build time.
 const fixRoutes = {
@@ -49,7 +74,7 @@ const fixRoutes = {
 } as const satisfies Record<string, PlatformId>;
 
 const sluggedErrors = catalogErrors.filter((error) => error.slug !== null);
-const fixPages = Object.entries(fixRoutes).map(([slug, platform]): Page => {
+const fixPages = Object.entries(fixRoutes).map(([slug, platform]): WorkbenchPage => {
   const error = sluggedErrors.find((entry) => entry.slug === slug);
   if (!error || error.platform !== platform) {
     throw new Error(`Missing ${platform} catalog evidence for /fix/${slug}`);
@@ -69,7 +94,13 @@ const homeExamples = platformPages.map(({ platform }) => (
   fixPages.find((page) => page.platform === platform)!.examples[0]
 ));
 
-const homePage: Page = {
+const guide: GuidedPageData = {
+  featured: FEATURED_GUIDED_TASK,
+  orderPicklist: ORDER_PICKLIST_GUIDED_TASK,
+  groups: GUIDED_TASK_GROUPS,
+};
+
+const homePage: WorkbenchPage = {
   path: '/',
   platform: 'shopify-products',
   title: 'Shopify, QuickBooks, Stripe and PayPal CSV Import Fixer | ImportMedic',
@@ -77,10 +108,11 @@ const homePage: Page = {
   description: 'Repair Shopify product, QuickBooks bank, and Stripe or PayPal CSVs locally. Review changes before you download.',
   examples: homeExamples,
   faq: homeExamples.map((error) => error.faq[0]),
+  guide,
+  footerLinks: Object.values(landingNavLinks),
 };
 
-export const SHOPIFY_PRICE_UPDATE_PATH = '/shopify-price-update-diff';
-export const LAUNCH_ROUTES: readonly string[] = ['/', SHOPIFY_PRICE_UPDATE_PATH];
+export const LAUNCH_ROUTES: readonly string[] = ['/', SHOPIFY_PRICE_UPDATE_PATH, ...seoLandingPages.map(({ path }) => path)];
 
 const priceUpdateExample: CatalogError = {
   code: 'supplier-price-update',
@@ -112,7 +144,7 @@ const priceUpdateExample: CatalogError = {
   }],
 };
 
-const priceUpdatePage: Page = {
+const priceUpdatePage: WorkbenchPage = {
   path: SHOPIFY_PRICE_UPDATE_PATH,
   platform: 'shopify-products',
   title: 'Shopify Supplier Price Update CSV Diff | ImportMedic',
@@ -120,9 +152,10 @@ const priceUpdatePage: Page = {
   description: 'Compare a Shopify product export with a supplier CSV or XLSX. Review price changes and download a scoped variant update CSV and audit in your browser.',
   examples: [priceUpdateExample],
   faq: priceUpdateExample.faq,
+  guide,
 };
 
-export const pages: readonly Page[] = [
+const workbenchPages: readonly WorkbenchPage[] = [
   homePage,
   ...platformPages.map(({ path, platform, heading, description }) => {
     const examples = catalogErrors.filter((error) => error.platform === platform);
@@ -140,14 +173,18 @@ export const pages: readonly Page[] = [
   priceUpdatePage,
 ];
 
+export const pages: readonly Page[] = [...workbenchPages, ...seoLandingPages];
+
 export function validateRoutes() {
   const paths = new Set(pages.map(({ path }) => path));
-  if (sluggedErrors.length !== fixPages.length || paths.size !== pages.length || paths.size !== 13) {
-    throw new Error('Expected 13 unique routes with exactly the eight M1 catalog slugs');
+  if (sluggedErrors.length !== fixPages.length || workbenchPages.length !== 13 ||
+      seoLandingPages.length !== 4 || paths.size !== pages.length) {
+    throw new Error('Expected 13 original workbench routes and four distinct A1 landing routes');
   }
-  if (LAUNCH_ROUTES.length < 1 || LAUNCH_ROUTES.length > 5 || new Set(LAUNCH_ROUTES).size !== LAUNCH_ROUTES.length ||
-      LAUNCH_ROUTES.some((path) => !paths.has(path))) {
-    throw new Error('LAUNCH_ROUTES must contain one to five unique rendered page paths');
+  const launch = new Set(LAUNCH_ROUTES);
+  if (LAUNCH_ROUTES.length !== 6 || launch.size !== 6 || !launch.has('/') || !launch.has(SHOPIFY_PRICE_UPDATE_PATH) ||
+      seoLandingPages.some(({ path }) => !launch.has(path))) {
+    throw new Error('Expected the two original launch routes and four A1 landing routes in the sitemap');
   }
   for (const field of ['title', 'description', 'heading'] as const) {
     if (new Set(pages.map((page) => page[field])).size !== pages.length) {
@@ -155,8 +192,11 @@ export function validateRoutes() {
     }
   }
   for (const page of pages) {
-    if (!page.examples.length || !page.faq.length || new Set(page.faq.map(({ question }) => question)).size !== page.faq.length) {
-      throw new Error(`Expected examples and distinct FAQ questions on ${page.path}`);
+    if (!page.faq.length || new Set(page.faq.map(({ question }) => question)).size !== page.faq.length) {
+      throw new Error(`Expected distinct FAQ questions on ${page.path}`);
+    }
+    if (!isSeoLandingPage(page) && !page.examples.length) {
+      throw new Error(`Expected workbench examples on ${page.path}`);
     }
   }
 }

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
-import { mountSitePath } from '../src/web/seo/base-path.mjs';
+import { canonicalSiteUrl, mountSitePath } from '../src/web/seo/base-path.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const dist = new URL('../dist/', import.meta.url);
@@ -24,26 +24,38 @@ await build({
   },
 });
 
-const { LAUNCH_ROUTES, pages, renderPage, siteBase, SHOPIFY_PRICE_UPDATE_PATH, validateContent } = await import(ssr.href);
+const { getClientPage, isSeoLandingPage, LAUNCH_ROUTES, pages, renderPage, siteBase, SHOPIFY_PRICE_UPDATE_PATH, validateContent } = await import(ssr.href);
 validateContent();
 
 const mounted = siteBase !== '/';
 const privacyMeta = mounted ? await readMountedPrivacyMeta() : '';
 const template = (await readFile(new URL('index.html', dist), 'utf8')).replace('<head>', '<head>' + privacyMeta);
+const manifest = JSON.parse(await readFile(new URL('.vite/manifest.json', dist), 'utf8'));
+const repairTemplate = withClientEntry('src/web/repair-entry.tsx');
+const studioTemplate = withClientEntry('src/web/studio-entry.tsx');
+const landingTemplate = withClientEntry('src/web/landing-entry.tsx');
 const headSlot = '<!--page-head-->';
 const appSlot = '<div id="root"><!--app--></div>';
-for (const slot of [headSlot, appSlot]) {
+const languageSlot = '<html lang="en">';
+for (const slot of [headSlot, appSlot, languageSlot]) {
   assert.equal(template.split(slot).length, 2, `Expected one template slot: ${slot}`);
 }
 
 const output = pages.map((page) => {
-  const canonical = new URL(mountSitePath(page.path, siteBase), siteUrl).href;
+  const canonical = canonicalSiteUrl(page.path, siteBase, siteUrl);
+  const landing = isSeoLandingPage(page);
+  const alternates = landing ? Object.entries(page.alternates).map(
+    ([language, path]) => [language, canonicalSiteUrl(path, siteBase, siteUrl)],
+  ) : [];
   const indexable = LAUNCH_ROUTES.includes(page.path);
-  const { head, app } = renderPage(page, canonical, indexable);
-  const html = template
+  const { head, app } = renderPage(page, canonical, indexable, alternates);
+  const routeTemplate = landing ? landingTemplate : page.path === '/' ? template
+    : page.path === SHOPIFY_PRICE_UPDATE_PATH ? studioTemplate : repairTemplate;
+  const html = routeTemplate
+    .replace(languageSlot, landing ? `<html lang="${page.locale}" dir="${page.direction}">` : languageSlot)
     .replace(headSlot, () => head)
     .replace(appSlot, () => `<div id="root" data-route="${page.path}">${app}</div>`);
-  verifyPage(html, page, canonical, indexable);
+  verifyPage(html, page, canonical, indexable, alternates);
   return { path: page.path, canonical, html, indexable };
 });
 
@@ -92,6 +104,34 @@ if (mounted) {
 
 console.log(`Prerendered and verified ${output.length} routes for ${siteUrl.origin}${mounted ? siteBase : ''} (${LAUNCH_ROUTES.length} in sitemap)`);
 
+function withClientEntry(entry) {
+  assert(manifest[entry]?.isEntry, `Expected a client entry for ${entry}`);
+  const scriptTag = /<script type="module" crossorigin src="[^"]+"><\/script>/g;
+  assert.equal([...template.matchAll(scriptTag)].length, 1, 'Expected one Vite client script in the template');
+  const stylesheetHrefs = new Set([...template.matchAll(/<link rel="stylesheet" crossorigin href="([^"]+)">/g)].map((match) => match[1]));
+  const visited = new Set();
+  const preloadTags = [];
+  function visit(key) {
+    if (visited.has(key)) return;
+    visited.add(key);
+    const chunk = manifest[key];
+    assert(/^assets\/[\w.-]+\.js$/.test(chunk?.file), `Invalid client chunk for ${key}`);
+    for (const dependency of chunk.imports ?? []) visit(dependency);
+    for (const css of chunk.css ?? []) {
+      assert(stylesheetHrefs.has(siteBase + css), `Expected the shared stylesheet ${css} in index.html`);
+    }
+    if (key !== entry) preloadTags.push(`<link rel="modulepreload" crossorigin href="${siteBase}${chunk.file}">`);
+  }
+  visit(entry);
+  const routeTags = [
+    `<script type="module" crossorigin src="${siteBase}${manifest[entry].file}"></script>`,
+    ...preloadTags,
+  ];
+  return template
+    .replace(/^    <link rel="modulepreload" crossorigin href="[^"]+">\r?\n/gm, '')
+    .replace(scriptTag, () => routeTags.join('\n    '));
+}
+
 async function readMountedPrivacyMeta() {
   const headers = await readFile(new URL('_headers', dist), 'utf8');
   const policy = headers.match(/^  Content-Security-Policy: (.+)$/m)?.[1];
@@ -101,37 +141,37 @@ async function readMountedPrivacyMeta() {
   return `\n    <meta http-equiv="Content-Security-Policy" content="${metaPolicy}" />\n    <meta name="referrer" content="no-referrer" />`;
 }
 
-function verifyPage(html, page, canonical, indexable) {
+function verifyPage(html, page, canonical, indexable, alternates) {
   const head = html.match(/<head>([\s\S]*?)<\/head>/)?.[1] ?? '';
   const body = html.match(/<body>([\s\S]*?)<\/body>/)?.[1] ?? '';
   assert.equal(decodeText(head.match(/<title>([^<]*)<\/title>/)?.[1]), page.title, `${page.path} title`);
   assert.equal(decodeText(head.match(/<meta name="description" content="([^"]*)"/)?.[1]), page.description, `${page.path} description`);
   assert.equal(head.match(/<link rel="canonical" href="([^"]*)"/)?.[1], canonical, `${page.path} canonical`);
+  assert.deepEqual(
+    [...head.matchAll(/<link rel="alternate" hreflang="([^"]+)" href="([^"]+)"/g)].map((match) => match.slice(1)),
+    alternates,
+    `${page.path} language alternates`,
+  );
   assert.equal(head.match(/<meta name="robots" content="([^"]*)"/)?.[1], indexable ? undefined : 'noindex,follow', `${page.path} robots meta`);
+  const pageData = head.match(/<script id="page-data" type="application\/json">([^<]*)<\/script>/)?.[1];
+  assert(pageData, `${page.path} hydration data`);
+  assert.deepEqual(JSON.parse(pageData), getClientPage(page), `${page.path} hydration data agrees with the prerendered page`);
   assert.deepEqual(
     [...body.matchAll(/<h1>([^<]*)<\/h1>/g)].map((match) => decodeText(match[1])),
     [page.heading],
     `${page.path} H1`,
   );
   assert(body.includes(`id="root" data-route="${page.path}"`), `${page.path} hydration route`);
-  const fileInputs = [...body.matchAll(/<input\b[^>]*\btype="file"/g)];
-  if (page.path === SHOPIFY_PRICE_UPDATE_PATH) {
-    assert.equal(fileInputs.length, 2, `${page.path} baseline and supplier file inputs`);
-    assert(body.includes('aria-label="Shopify Safe Price Update workbench"'), `${page.path} selected workbench`);
+  if (isSeoLandingPage(page)) {
+    assert(html.includes(`<html lang="${page.locale}" dir="${page.direction}">`), `${page.path} document language and direction`);
+    const otherLocale = page.locale === 'ar' ? 'en' : 'ar';
+    const otherHref = mountSitePath(page.alternates[otherLocale], siteBase);
+    assert(body.includes(`<a href="${otherHref}" lang="${otherLocale}" hrefLang="${otherLocale}">`), `${page.path} language link`);
   } else {
-    assert.equal(fileInputs.length, 1, `${page.path} static workbench`);
-    const activeTabs = [...body.matchAll(/<button\b[^>]*\brole="tab"[^>]*\baria-selected="true"[^>]*>/g)];
-    assert(activeTabs.length === 1 && activeTabs[0][0].includes(`-${page.platform}-tab"`), `${page.path} selected platform`);
+    verifyWorkbench(body, page);
   }
 
-  const table = body.match(/<table class="site-example-table"[\s\S]*?<\/table>/)?.[0] ?? '';
-  assert.deepEqual(
-    [...table.matchAll(/<code>([\s\S]*?)<\/code>/g)].map((match) => decodeText(match[1])),
-    page.examples.flatMap(({ before, after }) => [before, after]),
-    `${page.path} before and after examples`,
-  );
-
-  const faq = body.match(/<section class="site-faq"[\s\S]*?<\/section>/)?.[0] ?? '';
+  const faq = body.match(/<section\b[^>]*aria-labelledby="faq-heading"[\s\S]*?<\/section>/)?.[0] ?? '';
   const questions = [...faq.matchAll(/<details><summary>([^<]*)<\/summary><p>([^<]*)<\/p><\/details>/g)]
     .map((match) => ({ question: decodeText(match[1]), answer: decodeText(match[2]) }));
   assert.deepEqual(questions, page.faq, `${page.path} visible FAQ`);
@@ -153,6 +193,25 @@ function verifyPage(html, page, canonical, indexable) {
   assert(software?.name === 'ImportMedic' && software.url === canonical && software.description === page.description,
     `${page.path} SoftwareApplication`);
   assert(schemas.every((schema) => schema['@context'] === 'https://schema.org'), `${page.path} JSON-LD context`);
+}
+
+function verifyWorkbench(body, page) {
+  const fileInputs = [...body.matchAll(/<input\b[^>]*\btype="file"/g)];
+  if (page.path === SHOPIFY_PRICE_UPDATE_PATH) {
+    assert.equal(fileInputs.length, 2, `${page.path} baseline and supplier file inputs`);
+    assert(body.includes('aria-label="Shopify Safe Price Update workbench"'), `${page.path} selected workbench`);
+  } else {
+    assert.equal(fileInputs.length, 1, `${page.path} static workbench`);
+    const activeTabs = [...body.matchAll(/<button\b[^>]*\brole="tab"[^>]*\baria-selected="true"[^>]*>/g)];
+    assert(activeTabs.length === 1 && activeTabs[0][0].includes(`-${page.platform}-tab"`), `${page.path} selected platform`);
+  }
+
+  const table = body.match(/<table class="site-example-table"[\s\S]*?<\/table>/)?.[0] ?? '';
+  assert.deepEqual(
+    [...table.matchAll(/<code>([\s\S]*?)<\/code>/g)].map((match) => decodeText(match[1])),
+    page.examples.flatMap(({ before, after }) => [before, after]),
+    `${page.path} before and after examples`,
+  );
 }
 
 function decodeText(text) {

@@ -1,6 +1,6 @@
 import { useCallback, useId } from 'react';
 import type { ImportDiffRow } from '../../core/verify-import/inspector';
-import type { WorkbenchWorker } from '../../core/worker/client';
+import type { WorkbenchWorker } from '../worker/client';
 import { PAGE_SIZE, Pagination, usePagination } from './Pagination';
 import { useWorkerPage } from './useWorkerPage';
 

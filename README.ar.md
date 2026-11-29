@@ -8,7 +8,12 @@
 
 [افتح ImportMedic على GitHub Pages](https://otiapois.github.io/import-medic/)
 
-يمكنك استخدام قائمة تجهيز الطلبات أدناه عند بناء هذه النسخة من الشفرة محليًا (v3.4.0).
+يفتح الرابط أعلاه النسخة المستضافة. ابنِ الشيفرة الحالية (v3.5.0) محليًا لتجربة الصفحات الأربع الجديدة. الروابط أدناه هي عناوينها على GitHub Pages بعد أن ينشر مالك المشروع الإصدار v3.5.0. عند استخدام المعاينة المحلية بالإعدادات الافتراضية، افتح المسارات نفسها بعد حذف البادئة `/import-medic`.
+
+- فحص ملفات CSV قبل استيرادها إلى سلة وزد · [English](https://otiapois.github.io/import-medic/salla-zid-csv-import-fix/) · [العربية](https://otiapois.github.io/import-medic/ar/salla-zid-csv-import-fix/)
+- إصلاح ملفات CSV لمتاجر Shopify وWooCommerce · [English](https://otiapois.github.io/import-medic/shopify-woocommerce-csv-repair/) · [العربية](https://otiapois.github.io/import-medic/ar/shopify-woocommerce-csv-repair/)
+
+تتيح لك الأمثلة المضمّنة تجربة فحص كتالوج سلة وإصلاح ملف منتجات Shopify. تُعالَج ملفات CSV وXLSX التي تختارها محليًا. يلخّص تقرير التشخيص في v3.5.0 نتائج الفحص والصفوف السليمة التي بقيت دون تغيير في التشغيل الحالي. نتائج المثال تخص ملفه، وأي رصد لحركة الشبكة يبيّن الفترة التي شملها، متى توفّر. [مواصفات ملخّص التشخيص](docs/subsystems/commercial-and-seo.md#before-and-after-diagnostic-summary)
 
 **ImportMedic** مجموعة أدوات مفتوحة المصدر تعمل محليًا بالكامل داخل المتصفح دون رفع أي ملفات (مع أداة سطر أوامر دون اتصال بـ 20 وضعًا)، ومخصّصة لإصلاح وتحديث ومراجعة جداول CSV وXLSX لمتاجر **Shopify** و**Shopify Markets** و**WooCommerce** و**BigCommerce** (النسخة التقليدية) و**Amazon Seller Central**، إضافة إلى جداول المحاسبة في **QuickBooks Online** و**Stripe** و**PayPal** و**Xero** و**FreshBooks**. تُنفَّذ جميع عمليات التحليل والحساب والتراجع داخل ذاكرة جهازك وWeb Workers المحليين وفق سياسة أمان صارمة (`Content-Security-Policy: connect-src 'none'`).
 
@@ -175,6 +180,6 @@ npm run build
 npm run test:e2e
 ```
 
-يدعم البناء النشر في مجلد فرعي عبر `VITE_BASE`. يستخدم سير عمل GitHub Pages اليدوي `VITE_BASE=/import-medic/` و`SITE_URL=https://otiapois.github.io`. [إعدادات النشر والفهرسة](docs/subsystems/web-ui-seo.md#static-routes)
+يدعم البناء النشر في مجلد فرعي عبر `VITE_BASE`. يستخدم سير عمل GitHub Pages اليدوي `VITE_BASE=/import-medic/` و`SITE_URL=https://otiapois.github.io`. تضمّ خريطة الموقع ست صفحات قابلة للفهرسة، وتحمل الصفحات الإحدى عشرة المتبقية توجيه `noindex,follow`. [إعدادات النشر والفهرسة](docs/subsystems/commercial-and-seo.md#static-routes-and-indexing)
 
 استخدم `npm run export:public -- <targetDir>` لتصدير الشيفرة من آخر التزام في Git مع الأدلة الثلاثة وسيرَي عمل CI وPages. شغّل `npm run typecheck` من المجلد الناتج بعد توفير التبعيات المحدَّدة للإصدار. [سجل التغييرات](CHANGELOG.md) · [الترخيص](LICENSE) · [إشعارات الجهات الخارجية](THIRD_PARTY_NOTICES.md)

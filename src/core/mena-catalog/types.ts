@@ -1,3 +1,5 @@
+import type { DiagnosticCategory, DiagnosticRowEvidence } from '../diagnostic-summary';
+
 export type MenaCatalogPreset = 'salla-v1' | 'zid-v1';
 
 export interface MenaCatalogSource {
@@ -67,6 +69,12 @@ export interface MenaCatalogSummary {
 export interface MenaCatalogResult {
   status: 'ready' | 'partial' | 'blocked';
   summary: MenaCatalogSummary;
+  diagnosticSummary: {
+    filename: string;
+    preset: MenaCatalogPreset;
+    rows: DiagnosticRowEvidence;
+    categories: readonly DiagnosticCategory[];
+  };
   diagnostics: readonly MenaCatalogDiagnostic[];
   parts: readonly MenaCatalogCsv[];
   rollback: MenaCatalogCsv | null;

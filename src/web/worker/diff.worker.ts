@@ -1,27 +1,26 @@
-import { repairCsvWithBytes } from '..';
-import { buildAmazonPriceDiff, type AmazonPriceResult } from '../amazon-price-diff';
-import { createCatalogImpact, type CatalogMarginRow } from '../analytics/catalog-impact';
-import { sha256, type BomFingerprint, type PriceCustody, type RepairCustody, type SupplierFingerprint } from '../audit/custody';
-import { parseBom, type BomSheet } from '../bom/rollup';
-import { decodeCsv, parseCsv } from '../csv';
-import { Journal } from '../journal';
-import { stripBankStatement } from '../profiles/quickbooks-bank';
-import { createBookkeeperSignoffHtml } from '../repair/bookkeeper-signoff';
-import { parseBaseline, parseSupplier, previewPricingFormula, suggestColumns } from '../shopify-price-diff';
-import { applySupplierRecipe, createSupplierRecipe, MAX_RECIPE_BYTES, parseSupplierRecipe, serializeSupplierRecipe } from '../shopify-price-diff/recipe';
-import { parseWooCommerceBaseline } from '../woocommerce-price-diff';
-import { parseBigCommerceBaseline } from '../bigcommerce-price-diff';
-import { bigCommerceSkuHeader } from '../bigcommerce-price-diff/source';
-import { createSignoffHtml } from '../shopify-price-diff/signoff-html';
-import type { Baseline, ColumnSelection, DiffIssue, DiffRow, PriceDiffResult, SourceTable, SupplierFile } from '../shopify-price-diff/types';
-import type { RepairOptions, RepairResult } from '../types';
-import { inspectImport, type ImportInspection } from '../verify-import/inspector';
-import { suggestPlatforms } from './platform-suggestion';
-import { invalidatesResult, resultScope, supersededResult } from './protocol';
-import type { AmazonPriceSummary, DiffFilter, DiffSummary, DownloadFormat, InspectionSummary, PlatformSuggestion, RepairSummary, SheetMeta, SupplierMeta, WorkerDownload, WorkerMessage, WorkerPage, WorkerProgress, WorkerReply, WorkerRequest, WorkerResult } from './protocol';
-import { guardSummary, indexRepairViews, repairAudit, repairAuditText } from './repair-views';
-import type { SignoffBrand } from '../branding/signoff-brand';
-import { runPriceComparison, simulatePriceScenarios, type PriceComparison } from '../whatif/simulator';
+import { repairCsvWithBytes } from '../../core';
+import { buildAmazonPriceDiff, type AmazonPriceResult } from '../../core/amazon-price-diff';
+import { createCatalogImpact, type CatalogMarginRow } from '../../core/analytics/catalog-impact';
+import { sha256, type BomFingerprint, type PriceCustody, type RepairCustody, type SupplierFingerprint } from '../../core/audit/custody';
+import { parseBom, type BomSheet } from '../../core/bom/rollup';
+import { decodeCsv, parseCsv } from '../../core/csv';
+import { serializeDiagnosticSummary } from '../../core/diagnostic-summary';
+import { createRepairDiagnosticSummary, repairedCsvFilename } from '../../core/repair/diagnostic-summary';
+import { Journal } from '../../core/journal';
+import { stripBankStatement } from '../../core/profiles/quickbooks-bank';
+import { parseBaseline, parseSupplier, previewPricingFormula, suggestColumns } from '../../core/shopify-price-diff';
+import { parseWooCommerceBaseline } from '../../core/woocommerce-price-diff';
+import { parseBigCommerceBaseline } from '../../core/bigcommerce-price-diff';
+import { bigCommerceSkuHeader } from '../../core/bigcommerce-price-diff/source';
+import type { Baseline, ColumnSelection, DiffIssue, DiffRow, PriceDiffResult, SourceTable, SupplierFile } from '../../core/shopify-price-diff/types';
+import type { RepairOptions, RepairResult } from '../../core/types';
+import { inspectImport, type ImportInspection } from '../../core/verify-import/inspector';
+import { suggestPlatforms } from '../../core/worker/platform-suggestion';
+import { invalidatesResult, resultScope, supersededResult } from '../../core/worker/protocol';
+import type { AmazonPriceSummary, DiffFilter, DiffSummary, DownloadFormat, InspectionSummary, PlatformSuggestion, RepairSummary, SheetMeta, SupplierMeta, WorkerDownload, WorkerMessage, WorkerPage, WorkerProgress, WorkerReply, WorkerRequest, WorkerResult } from '../../core/worker/protocol';
+import { guardSummary, indexRepairViews, repairAudit, repairAuditText } from '../../core/worker/repair-views';
+import type { SignoffBrand } from '../../core/branding/signoff-brand';
+import { runPriceComparison, simulatePriceScenarios, type PriceComparison } from '../../core/whatif/simulator';
 
 const scope = globalThis as unknown as {
   onmessage: (event: MessageEvent<WorkerMessage>) => void;
@@ -162,7 +161,7 @@ function pricePlatformName(): string {
   return baseline?.platform === 'bigcommerce' ? 'BigCommerce' : baseline?.platform === 'woocommerce' ? 'WooCommerce' : 'Shopify';
 }
 
-function download(format: DownloadFormat, branding?: SignoffBrand): WorkerDownload {
+async function download(format: DownloadFormat, branding?: SignoffBrand): Promise<WorkerDownload> {
   if (format.startsWith('amazon-')) {
     const state = requireLoaded(amazonPrice, 'Run the Amazon comparison before downloading.');
     if (format === 'amazon-audit-json') return makeDownload(state.fileNames.audit, state.auditJson, jsonMime);
@@ -179,6 +178,7 @@ function download(format: DownloadFormat, branding?: SignoffBrand): WorkerDownlo
     if (format === 'price-audit-csv') return makeDownload(`${basename}-price-diff.audit.csv`, state.result.auditCsv, csvMime);
     if (format === 'price-audit-json') return makeDownload(`${basename}-price-diff.audit.json`, state.result.serializeAuditJson(state.summary.custody), jsonMime);
     if (format === 'price-signoff-html') {
+      const { createSignoffHtml } = await import('../../core/shopify-price-diff/signoff-html');
       const source = requireLoaded(baseline, 'Choose a ' + pricePlatformName() + ' baseline CSV first.');
       return makeDownload(`${basename}-client-sign-off.html`, createSignoffHtml(source, state.result, state.pricingRule,
         { summary: state.summary.analytics, watchlist: state.rows['margin-watchlist'] }, state.summary.custody, branding), 'text/html;charset=utf-8');
@@ -193,11 +193,17 @@ function download(format: DownloadFormat, branding?: SignoffBrand): WorkerDownlo
   const state = requireLoaded(repair, 'Repair your CSV before downloading.');
   const { result } = state;
   const basename = result.filename.replace(/\.csv$/i, '') || 'import-medic';
+  if (format === 'repair-diagnostic-json' || format === 'repair-diagnostic-html') {
+    const { bytes, ...file } = serializeDiagnosticSummary(createRepairDiagnosticSummary(result, { custody: state.custody }),
+      format === 'repair-diagnostic-json' ? 'json' : 'html');
+    return { ...file, bytes: bytes.buffer };
+  }
   if (format === 'repair-csv') {
     if (!state.verifiedBytes) throw new Error('The repaired CSV is blocked. Review the audit before exporting.');
-    return { filename: `${basename}-repaired.csv`, bytes: state.verifiedBytes.slice().buffer, mime: csvMime };
+    return { filename: repairedCsvFilename(result.filename), bytes: state.verifiedBytes.slice().buffer, mime: csvMime };
   }
   if (format === 'repair-bookkeeper-html') {
+    const { createBookkeeperSignoffHtml } = await import('../../core/repair/bookkeeper-signoff');
     const safeBasename = basename.replace(/[<>:"/\\|?*\u0000-\u001f\u007f]/g, '_').slice(0, 160).replace(/[ .]+$/, '') || 'import-medic';
     const detectedProvider = state.suggestions.find(({ platform }) => platform === result.platform)?.provider;
     return makeDownload(`${safeBasename}-bookkeeper-sign-off.html`, createBookkeeperSignoffHtml(result,
@@ -438,7 +444,7 @@ async function run(request: WorkerRequest, progress: Progress, ensureCurrent: ()
       progress('exporting', 25);
       await yieldToWorker();
       ensureCurrent();
-      const result = download(request.format, request.branding);
+      const result = await download(request.format, request.branding);
       progress('exporting', 90);
       await yieldToWorker();
       ensureCurrent();
@@ -447,6 +453,7 @@ async function run(request: WorkerRequest, progress: Progress, ensureCurrent: ()
     }
     case 'loadRecipe': {
       if (!/\.json$/i.test(request.file.name)) return { ok: false, diagnostics: [{ code: 'invalid-recipe-extension', message: 'Choose an ImportMedic supplier recipe with a .json extension.' }] };
+      const { MAX_RECIPE_BYTES, parseSupplierRecipe } = await import('../../core/shopify-price-diff/recipe');
       if (request.file.size > MAX_RECIPE_BYTES) return { ok: false, diagnostics: [{ code: 'recipe-too-large', message: 'Choose an ImportMedic recipe smaller than 64 KB.' }] };
       return parseSupplierRecipe(new Uint8Array(await request.file.arrayBuffer()));
     }
@@ -459,6 +466,7 @@ async function run(request: WorkerRequest, progress: Progress, ensureCurrent: ()
       }
       const supplierId = request.supplierId ?? defaultSupplierId;
       const input = requireLoaded(suppliers.get(supplierId), 'Choose a supplier file before applying a recipe.');
+      const { applySupplierRecipe } = await import('../../core/shopify-price-diff/recipe');
       const { recipe, sheetIndex } = request;
       const name = recipe.sheetName;
       const explicit = recipe.version === 6;
@@ -479,6 +487,7 @@ async function run(request: WorkerRequest, progress: Progress, ensureCurrent: ()
     case 'saveRecipe': {
       const input = requireLoaded(suppliers.get(request.supplierId ?? defaultSupplierId), 'Choose a supplier file before saving a recipe.');
       const sheet = requireLoaded(input.sheets[request.sheetIndex], 'Choose an available supplier worksheet before saving a recipe.');
+      const { applySupplierRecipe, createSupplierRecipe, serializeSupplierRecipe } = await import('../../core/shopify-price-diff/recipe');
       const recipe = createSupplierRecipe(request.supplierLabel, sheet.headers, request.selection, /\.xlsx$/i.test(input.name) ? sheet.name : null, request.storeLabel,
         input.selectedSheet === undefined ? undefined : { selectedSheet: input.selectedSheet });
       if (!recipe.ok) return recipe;

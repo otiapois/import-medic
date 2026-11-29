@@ -1,6 +1,6 @@
 import { lazy, Suspense, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { ImportPlatform } from '../../core/verify-import/inspector';
-import type { WorkbenchWorker } from '../../core/worker/client';
+import type { WorkbenchWorker } from '../worker/client';
 import type { InspectionSummary } from '../../core/worker/protocol';
 import { AMAZON_FILE_ERROR, AMAZON_FILE_EXTENSION, AMAZON_VERIFY_FIELDS } from './amazon/flatFileFields';
 import { BIGCOMMERCE_DEMO } from './bigCommerceDemo';
