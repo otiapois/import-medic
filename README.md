@@ -8,6 +8,8 @@ On the Accounting Workbench or Price Update Studio, open **What do you need to d
 
 [Open ImportMedic on GitHub Pages](https://otiapois.github.io/import-medic/)
 
+The Salla / Zid workflow below is available when you build this v3.3.0 checkout locally.
+
 ImportMedic compares a Shopify, WooCommerce, or legacy BigCommerce product export with one to three supplier CSV or XLSX files in your browser. Use supplier prices directly or calculate retail prices from wholesale costs, with optional manual currency conversion, cost brackets, and stock updates where supported. Attach a bundle bill of materials to recalculate kit costs when component prices change. Review proposed changes and competing offers before downloading matched update and rollback CSVs, audits, or a standalone Client Sign-Off HTML report. Save supplier mappings and store defaults as separate JSON files. A separate workbench repairs Shopify Products, QuickBooks Online Bank, Stripe or PayPal, Xero bank statement, and FreshBooks expense CSVs and offers a printable Bookkeeper Sign-Off HTML report.
 
 **Amazon Seller Central** compares a legacy Price & Quantity TSV or CSV with one local proposal file. It checks prices against the supplied minimum and maximum and prepares a matched update and rollback in the baseline delimiter.
@@ -65,6 +67,12 @@ Open the price update workbench and choose **Load Synthetic Agency Demo** for a 
 With a baseline and candidate alone, zero residual differences means the supplied scoped cells agree with the original values. To verify that a rollback covers and reverses a particular update, use the actual matched update. Check the intended values and the current catalog before importing either file. Store login and live changes happen in the store's admin.
 
 Open **Shortcuts (?)** or press `?` outside text entry. Press `/` to focus workbench search when available. Use `Escape` to close the dialog or cancel an active edit and return to its trigger. The dialog has a switch to turn off single-character shortcuts.
+
+### Check a Salla or Zid catalog CSV
+
+1. Choose **Check Salla / Zid CSV** in **What do you need to do?**. Pick **Salla** or **Zid** and add the new CSV. Optionally add a previous CSV for price comparison, or select **Try 10-Row Realistic Trap Sample**. Use the column names in the matching local profile. [Profile headers and platform guides](docs/subsystems/mena-catalog-preflight.md#local-csv-profiles)
+2. Read the traffic lights. Red blocks the whole batch. Yellow calls for a manual correction, such as recovering `10-Oct` from the original source or deciding what `299.50 ريال` means. Correct both colors in the source and run the check again. Each finding points to the file and physical line, with SKU and variant when available. Green covers safe changes such as trimming space around valid image links, while exact text such as SKU `00419` keeps its leading zeros.
+3. When all rows pass, choose **Download Ready Pack** or save the individual files. Each UTF-8 CSV part includes a BOM and the same headers, and defaults to strictly less than 5,000,000 bytes, including the BOM. The audit includes SHA-256 fingerprints. If you added a previous CSV, open the offline A4/Letter card to review eligible changes and check **Store CSV**, **Product Page**, **Promo Caption**, and **Video Subtitles**. A scoped rollback CSV is available when earlier prices can be restored for eligible rows. Confirm your store's active template, mapping, and import settings before uploading the CSVs yourself. [File scope and hold behavior](docs/subsystems/mena-catalog-preflight.md)
 
 ### Audit catalog SKUs and barcodes
 
@@ -309,8 +317,11 @@ Use a separate output directory for each run. Completed explicit modes write `cu
 | `stock-transfer` | A warehouse pick list, guarded Shopify inventory update and rollback, per-SKU conservation audit, and branded offline transfer slip |
 | `rma-reconcile` | A refund ledger, resellable-only stock delta, damaged and quarantine ledger, JSON audit, and branded offline RMA sign-off for review |
 | `vat-audit` | A VAT/GST filing summary and verified invoice register, JSON audit, and branded offline pre-filing sign-off |
+| `mena-preflight` | Salla or Zid CSV parts, a SHA-256 audit, and an optional offline price check card and scoped rollback |
 
 Exit `0` means the local run passed. Exit `2` means a hold, rejected candidate, or reconciliation with exceptions. The available files remain in the batch directory for review. Exit `1` means an argument, input/output, or execution error. The unsigned manifest lists the SHA-256 of the original input bytes and each emitted result. Keep it with the originals and outputs to check for byte changes.
+
+For Salla or Zid, use `--mode mena-preflight --preset <salla|zid> --input <csv>` with an optional `--baseline <csv>` and a fresh `--out-dir <dir>`. Add `--strict` for the same whole-batch yellow hold as the browser. Without it, a run with yellow findings can export a partial set of passing rows. Red always holds the batch. [Preflight commands, split limits, and exit codes](docs/subsystems/cli-automation.md#mena-preflight)
 
 Pass a saved Supplier Recipe JSON to `price-diff` with its supplier file. Review the current mapping, worksheet, and any currency or conflict settings before confirming them for this batch. For earlier single-file scripts, omitting `--mode` preserves `--platform`, the CSV stream on stdout or `--output`, and the optional `--audit` JSON. [CLI commands, options, and exit codes](docs/subsystems/cli-automation.md)
 
@@ -404,6 +415,7 @@ To prepare a source snapshot from a Git checkout, use `npm run export:public -- 
 
 - **多平台安全改价与逐字节回滚（Build Update & Rollback）**：将 Shopify / Shopify Markets / WooCommerce / BigCommerce / Amazon 商品导出表与 1–3 份供应商 CSV/XLSX 对比，支持成本倍率、毛利率、阶梯成本档、人工汇率换算、套装 BOM 成本汇总及毛利 What-If 模拟；每次导出均成对生成**更新 CSV** 与**逐字节可回滚 CSV**，以及可离线打开的签字 HTML 报告。
 - **导入前独立核验（Verify Before Import）**：上传原始导出表与待导入/回滚 CSV，在不重建批次的情况下独立校验 SKU 身份、允许改动的列、商品分组规则与 SHA-256 指纹。
+- **Salla / Zid 商品目录预检（v3.3.0）**在本机按所选配置检查新 CSV，按文件、物理行号、SKU 和商品变体定位问题。通过后下载带 UTF-8 BOM 的分卷文件。提供旧表时，可核对可验证的价格变化。 [完整中文操作说明](README.zh-CN.md#salla--zid-商品目录预检)
 - **VAT/GST 税率与发票编号审计（v3.0.0）**按选定税率表核对发票和贷项通知单，按原编号前缀查缺号、重复和日期倒序，并按币种、税务辖区和税码分开汇总。通过后可下载汇总 CSV、明细 CSV、审计 JSON 和可离线打开的会计师复核报告。遇到阻断项时可下载审计 JSON 查看原始行号。 [完整中文操作说明](README.zh-CN.md#vatgst-税率与发票编号审计)
 - **退货、退款与库存核对（RMA Returns Reconciler，v2.9.0）**在本机比对原订单、仓库验收表和可选的退款流水，按币种核算退款总额、退货处理费和实退金额，检查扣费前的累计退款是否超过原订单实收。可再次销售的商品计入建议入库量，破损和隔离商品另列台账。核对通过后可下载复核 CSV、审计 JSON 和离线签字报告。未提供退款流水时，仍可核对退货数量和仓库处置，退款待核。
 - **多仓调拨规划（Stock Transfer，v2.8.0）**：面向 Shopify 2–8 个仓库的「All states」库存导出，按可用库存与安全预留自动规划跨仓调拨，严格遵守两端箱规与最小调拨量，逐 SKU 证明全网在手库存守恒，输出拣货单、可打印调拨单 HTML 及带现存校验的更新/回滚 CSV。

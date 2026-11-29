@@ -2,7 +2,24 @@
 .guided-entry .site-intro h1 { font-size: clamp(1.75rem, 3.8vw, 2.7rem); }
 .guided-entry .site-intro p { margin-top: 5px; font-size: .98rem; }
 .guided-launcher { margin-bottom: 10px; }
-.guided-launcher h2 { margin-bottom: 6px; font-size: 1rem; font-weight: 740; }
+.guided-launcher-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 7px; margin-bottom: 6px; }
+.guided-launcher h2 { font-size: 1rem; font-weight: 740; }
+.guided-featured {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 2px 8px;
+  border: 1px solid var(--teal-strong);
+  border-radius: 6px;
+  background: var(--teal-soft);
+  color: var(--teal-strong);
+  font-size: .84rem;
+  font-weight: 740;
+  line-height: 1.2;
+  text-decoration: underline;
+  text-underline-offset: .15em;
+}
+.guided-featured:hover { background: var(--teal-strong); color: white; }
 .guided-pillars, .guided-task-options {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -122,6 +139,7 @@
 @media (max-width: 490px) {
   .site-header:has(+ .guided-entry) .site-header-inner { min-height: 64px; padding-block: 5px; }
   .guided-launcher, .guided-strip { margin-bottom: 8px; }
+  .guided-launcher h2 { font-size: .92rem; }
   .guided-pillars button { min-height: 42px; padding-block: 4px; }
   .guided-strip { padding: 6px; }
   .guided-entry .price-build-platform .price-store-platform { display: grid; gap: 4px; margin-bottom: 4px; }

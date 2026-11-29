@@ -1,13 +1,14 @@
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
-import { deriveGuidedStepState, generateStarterCsv, getGuidedTask, GUIDED_TASK_GROUPS } from '../../core/ux/guided-tasks';
-import type { GuidedStepInput, GuidedTask, GuidedTaskId } from '../../core/ux/guided-tasks';
+import type { MouseEvent, ReactNode } from 'react';
+import { deriveGuidedStepState, FEATURED_GUIDED_TASK, generateStarterCsv, getGuidedTask, GUIDED_TASK_GROUPS } from '../../core/ux/guided-tasks';
+import type { GuidedStepInput, GuidedTask } from '../../core/ux/guided-tasks';
 import { mountSitePath } from '../seo/base-path.mjs';
 import { downloadFile } from './downloads';
 import './guided-experience.css';
 
 type Request = { task: GuidedTask };
-type Progress = ReturnType<typeof deriveGuidedStepState>;
+type StepLabels = readonly [string, string, string];
+type Progress = ReturnType<typeof deriveGuidedStepState> & { labels?: StepLabels };
 
 const TaskRequest = createContext<Request | null>(null);
 const ProgressUpdates = createContext<{
@@ -21,7 +22,7 @@ export function useGuidedRequest() {
 }
 
 const STEPS = ['Add files or try demo', 'Check green/red changes', 'Download safe files'] as const;
-const INITIAL = deriveGuidedStepState({ status: 'idle' });
+const INITIAL: Progress = deriveGuidedStepState({ status: 'idle' });
 
 export function GuidedExperience({ route, children }: { route: GuidedTask['route']; children: ReactNode }) {
   const [request, setRequest] = useState<Request | null>(null);
@@ -56,11 +57,25 @@ export function GuidedExperience({ route, children }: { route: GuidedTask['route
 
   const progress = snapshot?.progress ?? INITIAL;
   const currentGroup = GUIDED_TASK_GROUPS.find(({ id }) => id === group);
+
+  function followTask(event: MouseEvent<HTMLAnchorElement>, task: GuidedTask) {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || task.route !== route) return;
+    event.preventDefault();
+    const hash = `#task=${task.id}`;
+    if (window.location.hash !== hash) window.history.pushState(null, '', hash);
+    setRequest({ task });
+    setGroup(undefined);
+  }
+
   return (
     <TaskRequest.Provider value={request}>
       <ProgressUpdates.Provider value={updates}>
         <section className="guided-launcher" aria-labelledby="guided-task-heading">
-          <h2 id="guided-task-heading">What do you need to do?</h2>
+          <div className="guided-launcher-heading">
+            <h2 id="guided-task-heading">What do you need to do?</h2>
+            <a className="guided-featured" href={mountSitePath(`${FEATURED_GUIDED_TASK.route}#task=${FEATURED_GUIDED_TASK.id}`, import.meta.env.BASE_URL)}
+              onClick={(event) => followTask(event, FEATURED_GUIDED_TASK)}>{FEATURED_GUIDED_TASK.title}</a>
+          </div>
           <div className="guided-pillars">
             {GUIDED_TASK_GROUPS.map(({ id, title }) => (
               <button key={id} type="button" aria-expanded={group === id} aria-controls="guided-task-options"
@@ -74,14 +89,7 @@ export function GuidedExperience({ route, children }: { route: GuidedTask['route
               <li key={task.id}>
                 <a href={mountSitePath(`${task.route}#task=${task.id}`, import.meta.env.BASE_URL)}
                   aria-labelledby={`guided-title-${task.id}`} aria-describedby={`guided-format-${task.id} guided-outcome-${task.id}`}
-                  onClick={(event) => {
-                    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || task.route !== route) return;
-                    event.preventDefault();
-                    const hash = `#task=${task.id}`;
-                    if (window.location.hash !== hash) window.history.pushState(null, '', hash);
-                    setRequest({ task });
-                    setGroup(undefined);
-                  }}>
+                  onClick={(event) => followTask(event, task)}>
                   <strong id={`guided-title-${task.id}`}>{task.title}</strong>
                   <span className="guided-format" id={`guided-format-${task.id}`}>{task.formats}</span>
                 </a>
@@ -92,7 +100,7 @@ export function GuidedExperience({ route, children }: { route: GuidedTask['route
         </section>
         <section className="guided-strip" aria-label="Guided progress" data-step={progress.step} data-status={progress.status}>
           <ol>
-            {STEPS.map((label, index) => {
+            {(progress.labels ?? STEPS).map((label, index) => {
               const step = index + 1;
               return (
                 <li key={label} aria-current={progress.step === step ? 'step' : undefined} data-complete={step < progress.step}>
@@ -110,7 +118,7 @@ export function GuidedExperience({ route, children }: { route: GuidedTask['route
   );
 }
 
-export function useGuidedProgress(active: boolean, input?: GuidedStepInput) {
+export function useGuidedProgress(active: boolean, input?: GuidedStepInput, labels?: StepLabels) {
   const updates = useContext(ProgressUpdates);
   const id = useId();
   const { step, status, nextAction } = input ? deriveGuidedStepState(input) : INITIAL;
@@ -119,8 +127,8 @@ export function useGuidedProgress(active: boolean, input?: GuidedStepInput) {
     if (enabled && updates) return () => updates.clear(id);
   }, [enabled, id, updates]);
   useLayoutEffect(() => {
-    if (enabled) updates?.publish(id, { step, status, nextAction });
-  }, [enabled, id, nextAction, status, step, updates]);
+    if (enabled) updates?.publish(id, { step, status, nextAction, labels });
+  }, [enabled, id, labels, nextAction, status, step, updates]);
 }
 
 export function guidedProgress({ blocked, pending, ready, checkedWithoutDownload, warnings, changeCount, hasRollback, downloadLabel, holdReason, setupHint }: {
@@ -137,31 +145,36 @@ export function guidedProgress({ blocked, pending, ready, checkedWithoutDownload
   };
 }
 
-export function GuidedActions({ taskId, active = true, progress, onDemo, demoDisabled, children }: {
-  taskId: GuidedTaskId;
+export function GuidedActions({ taskId, active = true, progress, steps, onDemo, demoDisabled, demoLabel = 'Try Live Demo (No File Needed)', children }: {
+  taskId: GuidedTask['id'];
   active?: boolean;
   progress?: GuidedStepInput;
+  steps?: StepLabels;
   onDemo: () => void;
   demoDisabled?: boolean;
+  demoLabel?: string;
   children?: ReactNode;
 }) {
   const updates = useContext(ProgressUpdates);
   const request = useContext(TaskRequest);
   const intake = useRef<HTMLDivElement>(null);
-  useGuidedProgress(active, progress);
+  useGuidedProgress(active, progress, steps);
   useEffect(() => {
     if (active && request && request.task.id === taskId && intake.current && updates?.claimFocus(request)) intake.current.focus();
   }, [active, request, taskId, updates]);
   if (!updates || !active) return null;
-  const task = getGuidedTask(taskId)!;
   return (
     <div className="guided-actions" role="group" aria-label="Files and examples for this task" tabIndex={-1} ref={intake}>
-      <button className="button button-secondary button-small" type="button" onClick={onDemo} disabled={demoDisabled}>Try Live Demo (No File Needed)</button>
-      <button className="guided-template" type="button" onClick={() =>
-        downloadFile(`${taskId}-sample.csv`, new Uint8Array(generateStarterCsv(taskId)).buffer, 'text/csv;charset=utf-8')}>
-        Download Sample CSV Template
-      </button>
-      <span className="guided-starter-for">Template for {task.starterFor}.</span>
+      <button className="button button-secondary button-small" type="button" onClick={onDemo} disabled={demoDisabled}>{demoLabel}</button>
+      {taskId !== FEATURED_GUIDED_TASK.id ? (
+        <>
+          <button className="guided-template" type="button" onClick={() =>
+            downloadFile(`${taskId}-sample.csv`, new Uint8Array(generateStarterCsv(taskId)).buffer, 'text/csv;charset=utf-8')}>
+            Download Sample CSV Template
+          </button>
+          <span className="guided-starter-for">Template for {getGuidedTask(taskId)!.starterFor}.</span>
+        </>
+      ) : null}
       {children}
     </div>
   );

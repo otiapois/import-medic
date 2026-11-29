@@ -14,6 +14,7 @@ import { useWorkerSession, WorkerStatus } from './workerSession';
 import { PRICE_UPDATE_PLATFORMS } from './WorkspaceProfile';
 
 const CatalogHygienePanel = lazy(() => import('./catalog-hygiene/CatalogHygienePanel'));
+const MenaCatalogPanel = lazy(() => import('./mena-catalog/MenaCatalogPanel'));
 
 type FileRole = 'baseline' | 'candidate' | 'pairedUpdate';
 type CandidateKind = 'update' | 'rollback';
@@ -33,31 +34,47 @@ interface VerifyInput {
   buildPlatform: ImportPlatform;
 }
 
-export default function VerifyImportPanel({ active, hygieneSelected, onViewChange, ...verify }: VerifyInput & {
+export type VerifyView = 'verify' | 'hygiene' | 'salla-zid';
+
+export default function VerifyImportPanel({ active, view, onViewChange, ...verify }: VerifyInput & {
   active: boolean;
-  hygieneSelected: boolean;
-  onViewChange: (hygiene: boolean) => void;
+  view: VerifyView;
+  onViewChange: (view: VerifyView) => void;
 }) {
   const id = useId();
+  const hygieneSelected = view === 'hygiene';
+  const menaSelected = view === 'salla-zid';
   const [hygieneVisited, setHygieneVisited] = useState(false);
+  const [menaVisited, setMenaVisited] = useState(false);
 
   return (
     <>
-      <div className="price-section verify-workflow">
+      <div className="price-section verify-workflow" data-view={view}>
         <div className="price-platform-toggle" role="group" aria-label="CSV verification view">
-          <button type="button" aria-pressed={!hygieneSelected} aria-controls={`${id}-verify`}
-            onClick={() => onViewChange(false)}>Verify Update / Rollback</button>
+          <button type="button" aria-pressed={menaSelected} aria-controls={`${id}-salla-zid`} onClick={() => {
+            setMenaVisited(true);
+            onViewChange('salla-zid');
+          }}>Salla / Zid Catalog Check</button>
+          <button type="button" aria-pressed={view === 'verify'} aria-controls={`${id}-verify`}
+            onClick={() => onViewChange('verify')}>Verify Update / Rollback</button>
           <button type="button" aria-pressed={hygieneSelected} aria-controls={`${id}-hygiene`} onClick={() => {
             setHygieneVisited(true);
-            onViewChange(true);
+            onViewChange('hygiene');
           }}>Catalog &amp; Barcode Hygiene</button>
         </div>
       </div>
-      <div id={`${id}-verify`} hidden={hygieneSelected}><VerifyUpdatePanel active={active && !hygieneSelected} {...verify} /></div>
+      <div id={`${id}-verify`} hidden={view !== 'verify'}><VerifyUpdatePanel active={active && view === 'verify'} {...verify} /></div>
       <div id={`${id}-hygiene`} hidden={!hygieneSelected}>
         {hygieneVisited || hygieneSelected ? (
           <Suspense fallback={<p className="price-section" role="status">Opening Catalog &amp; Barcode Hygiene…</p>}>
             <CatalogHygienePanel active={active && hygieneSelected} />
+          </Suspense>
+        ) : null}
+      </div>
+      <div id={`${id}-salla-zid`} hidden={!menaSelected}>
+        {menaVisited || menaSelected ? (
+          <Suspense fallback={<p className="price-section" role="status">Opening Salla / Zid Catalog Check…</p>}>
+            <MenaCatalogPanel active={active && menaSelected} />
           </Suspense>
         ) : null}
       </div>

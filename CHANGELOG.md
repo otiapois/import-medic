@@ -1,5 +1,12 @@
 # Changelog
 
+## v3.3.0 (M33)
+
+- Choose **Check Salla / Zid CSV** to check a catalog locally against the `salla-v1` or `zid-v1` profile. Try the 10-row sample to see why findings need attention and which healthy rows remain unchanged. Each row finding identifies its file, physical line, SKU, and available variant.
+- A browser run that passes local checks can download UTF-8 CSV parts with a BOM, repeated headers, and a default limit below 5 MB per part. A red blocker holds all catalog CSVs. Yellow findings require review before browser export, and the local CLI can explicitly scope a run to passing rows.
+- Add a previous CSV to compare verified prices by exact SKU, variant, and currency. Review the offline price check card alongside the Store CSV, Product Page, Promo Caption, and Video Subtitles. Available files include an audit with SHA-256 fingerprints and a scoped price rollback where eligible.
+- Run the preflight in a local checkout with `repair-cli --mode mena-preflight`. Confirm your store's active template and column mapping before the manual import. [Salla and Zid preflight contract](docs/subsystems/mena-catalog-preflight.md)
+
 ## v3.2.0 (M32)
 
 - Open **Inventory Sync > Lead-Time & Safety Stock** in Price Update Studio. Combine a sales velocity CSV with a supplier lead-time CSV or XLSX to calculate reorder points, target stock, days of cover, and stockout risk using exact sales ratios.

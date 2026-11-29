@@ -11,7 +11,7 @@ type Destination =
   | { route: typeof studio; mode: 'build'; subMode: 'shopify' | 'amazon' }
   | { route: typeof studio; mode: 'campaign'; subMode: 'retail' | 'wholesale' }
   | { route: typeof studio; mode: 'inventory-sync'; subMode: 'update' | 'po' | 'landed-cost' | 'stock-transfer' }
-  | { route: typeof studio; mode: 'verify'; subMode: 'verify' | 'hygiene' }
+  | { route: typeof studio; mode: 'verify'; subMode: 'verify' | 'hygiene' | 'salla-zid' }
   | { route: typeof studio; mode: 'delta'; subMode: 'delta' }
   | { route: typeof studio; mode: 'migrate'; subMode?: never };
 
@@ -86,11 +86,26 @@ const groups = [
 ] as const satisfies readonly { id: string; title: string; tasks: readonly TaskDetails[] }[];
 
 export type GuidedTaskId = typeof groups[number]['tasks'][number]['id'];
-export type GuidedTask = Readonly<TaskDetails & { id: GuidedTaskId }>;
+export const FEATURED_GUIDED_TASK = {
+  id: 'salla-zid',
+  title: 'Check Salla / Zid CSV',
+  outcome: 'Find problems in a product catalog before uploading it to your store.',
+  formats: 'CSV',
+  route: studio,
+  mode: 'verify',
+  subMode: 'salla-zid',
+  starterFor: 'Salla or Zid',
+} as const satisfies TaskDetails;
+export type GuidedTask = Readonly<TaskDetails & { id: GuidedTaskId | typeof FEATURED_GUIDED_TASK.id }>;
 
-export const GUIDED_TASK_GROUPS: readonly { readonly id: string; readonly title: string; readonly tasks: readonly GuidedTask[] }[] = groups;
+export const GUIDED_TASK_GROUPS: readonly {
+  readonly id: string;
+  readonly title: string;
+  readonly tasks: readonly (GuidedTask & { id: GuidedTaskId })[];
+}[] = groups;
 
 const tasksById = new Map<string, GuidedTask>(GUIDED_TASK_GROUPS.flatMap(({ tasks }) => tasks.map(task => [task.id, task])));
+tasksById.set(FEATURED_GUIDED_TASK.id, FEATURED_GUIDED_TASK);
 
 export function getGuidedTask(id: string): GuidedTask | undefined {
   return tasksById.get(id);

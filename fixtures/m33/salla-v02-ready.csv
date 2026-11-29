@@ -1,0 +1,5 @@
+Product Name,Price,SKU,Variant,Size,Weight,Supplier SKU,Quantity,Images,Currency,Notes
+مطحنة القهوة Coffee Grinder 咖啡磨豆机,289.50,XG-120,Black,,,,10,,SAR,Price control
+عبوة الشاي Tea Tin 茶叶罐,39.00,00419,Silver,10-12,,,007,,SAR,Leading-zero control
+كوب Mug 杯子,19.90,IMG-1,Red,,,,9," https://images.example/mug.jpg , https://images.example/mug-side.jpg ",SAR,=1+1
+حصيرة Bath Mat 防滑垫,22.00,CN-22,Green,,,,0,,SAR,Unchanged control

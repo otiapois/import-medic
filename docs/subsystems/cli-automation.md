@@ -15,11 +15,11 @@ Every explicit mode needs `--mode <mode>` and `--out-dir <dir>`. Choose a new or
 
 | Exit | Meaning | Files |
 | --- | --- | --- |
-| `0` | The run completed and passed its local checks. `verify` reports `PASS`. A price diff, inventory sync, or stock transfer with no changes can pass without a native pair. | Available mode outputs and `custody-manifest.json` |
+| `0` | The run completed and its output passed local checks. `verify` reports `PASS`. `mena-preflight` can return `partial` for a checked subset. A price diff, inventory sync, or stock transfer with no changes can pass without a native pair. | Available mode outputs and `custody-manifest.json` |
 | `2` | The run completed with a hold, unsafe result, or reconciliation exceptions. `verify` reports `FAIL_UNSAFE`. | The manifest and mode-specific review files. Native import files are withheld on a hold. Payout reconciliation also leaves the individually proven pairs for review. |
 | `1` | Usage, filesystem, or execution error. | Read stderr and treat the run as failed. A completed batch receipt is unavailable. |
 
-A completed explicit batch with exit `0` or `2` writes one JSON line to stdout with `mode`, `status`, `exitCode`, and `outputs`, an array of the output filenames including the manifest. Use `npm run --silent repair-cli -- …` to suppress npm's script banner. `verify` uses `PASS` or `FAIL_UNSAFE`. The other modes use `ready` or `blocked`, with `no-changes` for a valid price diff, inventory sync, or stock transfer that would leave the relevant quantities or catalog cells unchanged. A help invocation prints usage text.
+A completed explicit batch with exit `0` or `2` writes one JSON line to stdout with `mode`, `status`, `exitCode`, and `outputs`, an array of the output filenames including the manifest. Use `npm run --silent repair-cli -- …` to suppress npm's script banner. `verify` uses `PASS` or `FAIL_UNSAFE`. The other modes use `ready` or `blocked`, with `partial` for scoped `mena-preflight` output and `no-changes` for a valid price diff, inventory sync, or stock transfer that would leave the relevant quantities or catalog cells unchanged. A help invocation prints usage text.
 
 Options ending in `-b64` accept canonical unpadded base64url of UTF-8 text. They can carry values with shell metacharacters. For example, use `node -p "Buffer.from('Q4 Prices').toString('base64url')"` to encode a worksheet name. For a single value, choose one spelling of the option.
 
@@ -401,6 +401,26 @@ npm run --silent repair-cli -- --mode vat-audit --ledger fixtures/m30/rate-misma
 The first command passes with separate GBP, AED, and SAR buckets. The next three hold for a sequence gap, a duplicate invoice number, and a one-cent scheduled tax mismatch. The gap and rate options can be used independently when the relevant difference is accepted for the batch. Duplicate invoice numbers and chronological inversions always hold.
 
 Exit `0` writes `vat-filing-summary.csv`, `verified-invoice-register.csv`, `vat-prefiling-sign-off.html`, `vat-audit.json`, and `custody-manifest.json`. Exit `2` leaves `vat-audit.json` and `custody-manifest.json`. Compare the input and output hashes against the file bytes and use the audit to review the issue lines and options. [Ledger fields, schedules, and audit rules](vat-audit.md)
+
+## mena-preflight
+
+Provide `--preset <salla|zid>`, `--input <csv>`, and `--out-dir <dir>`. Use a UTF-8, comma-delimited file with the supported headers for the selected local profile. [Exact headers and platform scope](mena-catalog-preflight.md#local-csv-profiles)
+
+The CLI checks the on-disk size of each input before reading it. A file above 25,000,000 bytes returns exit `1` with a size error before any batch artifacts are written.
+
+| Optional flag | Use |
+| --- | --- |
+| `--baseline <csv>` | Compare the current file with a previous UTF-8 CSV under the same preset. |
+| `--max-chunk-bytes <integer>` | Exclusive size ceiling per part, including BOM, header, separators, quotes, and line endings. The default is 5,000,000 bytes. |
+| `--max-rows-per-chunk <integer>` | Maximum data records per part, excluding the repeated header. No row limit is configured by default. |
+| `--strict` | Hold the whole batch if either supplied file has a yellow finding. Matches the browser's export rule. |
+
+```sh
+npm run --silent repair-cli -- --mode mena-preflight --preset salla --input fixtures/m33/salla-v02-ready.csv --baseline fixtures/m33/salla-v01.csv --max-chunk-bytes 480 --strict --out-dir ./batches/salla-ready
+npm run --silent repair-cli -- --mode mena-preflight --preset zid --input fixtures/m33/zid-v02-trap.csv --baseline fixtures/m33/zid-v01.csv --out-dir ./batches/zid-held
+```
+
+The Salla example exits `0` and writes two numbered CSV parts, the audit, the price comparison, and a scoped rollback. The Zid trap example exits `2` and leaves the audit, custody manifest, and historical price comparison for review. A red blocker in either input always holds the catalog and rollback files. Without `--strict`, `partial` with exit `0` means the CLI emitted a checked subset and excluded every current row that still needs review. If all current rows are held, the exit is `2`. Read the audit before acting on a partial output. [File names, SHA-256, and rollback scope](mena-catalog-preflight.md#prices-rollback-and-sha-256)
 
 ## Legacy single-file repair
 

@@ -8,7 +8,9 @@
 
 [在 GitHub Pages 打开 ImportMedic](https://otiapois.github.io/import-medic/)
 
-**ImportMedic** 是一款纯浏览器本地运行、零文件上传的跨境电商表格运营与财务对账工作台（配套 18 模式离线命令行工具）。支持 Shopify、Shopify Markets、WooCommerce、传统 BigCommerce、Amazon Seller Central 以及 QuickBooks Online / Stripe / PayPal / Xero / FreshBooks 表格处理。所有文件解析、计算、回滚校验与签字报告生成都在用户本机内存和 Web Worker 中执行，页面启用严格内容安全策略（`Content-Security-Policy: connect-src 'none'`），敏感价格表、成本表和银行流水不会离开你的设备。
+下文的 Salla / Zid 工作流可在本地构建此 v3.3.0 源码后使用。
+
+**ImportMedic** 是一款纯浏览器本地运行、零文件上传的跨境电商表格运营与财务对账工作台（配套 19 模式离线命令行工具）。支持 Shopify、Shopify Markets、WooCommerce、传统 BigCommerce、Amazon Seller Central 以及 QuickBooks Online / Stripe / PayPal / Xero / FreshBooks 表格处理。所有文件解析、计算、回滚校验与签字报告生成都在用户本机内存和 Web Worker 中执行，页面启用严格内容安全策略（`Content-Security-Policy: connect-src 'none'`），敏感价格表、成本表和银行流水不会离开你的设备。
 
 ---
 
@@ -17,6 +19,7 @@
 - [本地启动](#本地启动)
 - [多平台安全改价与逐字节回滚（Build Update）](#多平台安全改价与逐字节回滚build-update)
 - [导入前独立核验（Verify Before Import）](#导入前独立核验verify-before-import)
+- [Salla / Zid 商品目录预检](#salla--zid-商品目录预检)
 - [商品目录去重与 GS1 条码体检（Catalog & Barcode Hygiene）](#商品目录去重与-gs1-条码体检catalog--barcode-hygiene)
 - [Amazon Seller Central 价格走廊更新](#amazon-seller-central-价格走廊更新)
 - [促销活动包与一键还原（Sale Campaign Pack）](#促销活动包与一键还原sale-campaign-pack)
@@ -66,6 +69,12 @@ npm run preview -- --port 4173 --strictPort
 - 在回滚页同时上传对应的更新文件，可本地完整回放「更新 → 回滚」，验证是否逐字节回到原始表格。
 
 ---
+
+## Salla / Zid 商品目录预检
+
+1. 在 **What do you need to do?** 打开 **Check Salla / Zid CSV**，选择 **Salla（سلة）** 或 **Zid（زد）**，添加新版 CSV。可同时添加旧版 CSV 核对价格，或点 **Try 10-Row Realistic Trap Sample** 试用十行示例。按所选配置准备表头。 [配置表头和平台手册](docs/subsystems/mena-catalog-preflight.md#local-csv-profiles)
+2. 红色会阻断整批，黄色需要人工核对。例如 `10-Oct` 要回原表恢复，`299.50 ريال` 要核实原价和币种。修正后重新检查。每条问题标出来源文件和物理行号，有记录时也标出 SKU 和商品变体。绿色调整只涉及能安全处理的内容，例如清理有效图片链接周围的空格。`00419` 这样的 SKU 保留前导零。
+3. 整批通过后点 **Download Ready Pack**，也可单独保存文件。分卷采用带 BOM 的 UTF-8，每份重复原表头，默认含 BOM 严格小于 5,000,000 字节。审计记录 SHA-256 指纹。如果添加了旧版 CSV，可打开离线价格核对卡，按 A4 或 Letter 打印，逐项核对店铺 CSV、商品页、促销文案和视频字幕。能确认部分 SKU 的原价时，可下载范围受限的价格回滚 CSV。手动上传前，到店铺后台确认当前模板、列映射和导入设置。 [下载文件和阻断规则](docs/subsystems/mena-catalog-preflight.md)
 
 ## 商品目录去重与 GS1 条码体检（Catalog & Barcode Hygiene）
 
@@ -158,7 +167,7 @@ npm run preview -- --port 4173 --strictPort
 
 ## 本地命令行工具（CLI）
 
-无需启动浏览器，直接用 Node 24 离线批处理 18 种模式（`repair`、`price-diff`、`verify`、`promo`、`supplier-delta`、`migrate`、`inventory-sync`、`stock-transfer`、`cost-creep`、`purchase-order`、`reorder-forecast`、`categorize`、`wholesale-sheet`、`catalog-hygiene`、`reconcile-payouts`、`landed-cost`、`rma-reconcile`、`vat-audit`）。
+无需启动浏览器，直接用 Node 24 离线批处理 19 种模式（`repair`、`price-diff`、`verify`、`promo`、`supplier-delta`、`migrate`、`inventory-sync`、`stock-transfer`、`cost-creep`、`purchase-order`、`reorder-forecast`、`categorize`、`wholesale-sheet`、`catalog-hygiene`、`reconcile-payouts`、`landed-cost`、`rma-reconcile`、`vat-audit`、`mena-preflight`）。
 
 ```sh
 # 1) 多仓库存调拨规划（退出 0 生成调拨与回滚包；重复仓/非法箱规退出 2 并扣留原生 CSV）
@@ -191,6 +200,8 @@ npm run --silent repair-cli -- --mode reorder-forecast --velocity fixtures/m32/s
 用 `--mode vat-audit --ledger <csv>` 指定发票台账，在 `--vat-preset <uk|uae|ksa|eu-france|au|demo>` 和 `--rate-schedule <json>` 中选一项，并用 `--out-dir <dir>` 指定新建或空的目录。可选参数为 `--allow-sequence-gaps`、`--allow-one-cent-tolerance` 和 `--workspace-profile <json>`。退出码 `2` 表示批次待复核，目录只保留 `vat-audit.json` 和 `custody-manifest.json`。 [VAT/GST 命令和阻断示例](docs/subsystems/cli-automation.md#vat-audit)
 
 `reorder-forecast` 退出码为 `2` 时只保留审计 JSON 和文件校验清单。计算通过后，用 `purchase-order --baseline` 读取阈值 CSV，再提供供应商成本目录。 [补货阈值命令及采购单示例](docs/subsystems/cli-automation.md#reorder-forecast)
+
+用 `--mode mena-preflight --preset <salla|zid> --input <csv>` 运行 Salla 或 Zid 预检，可选 `--baseline <csv>`，并用 `--out-dir <dir>` 指定新建或空目录。添加 `--strict` 时，黄色和红色问题都阻断整批导出，与浏览器一致。省略 `--strict` 时可以仅导出通过检查的部分行。红色问题始终阻断整批。 [预检命令、分卷上限和退出码](docs/subsystems/cli-automation.md#mena-preflight)
 
 全部 CLI 参数、退出码及验证步骤见 [docs/subsystems/cli-automation.md](docs/subsystems/cli-automation.md)，各模块技术合同见 [docs/subsystems/README.md](docs/subsystems/README.md)。
 

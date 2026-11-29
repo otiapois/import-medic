@@ -1,0 +1,61 @@
+.mena-catalog { display: grid; gap: 12px; min-width: 0; }
+.mena-catalog h2, .mena-catalog h3 { margin: 0; }
+.mena-setup { display: flex; flex-wrap: wrap; align-items: end; gap: 7px 16px; }
+.mena-setup .guided-actions { margin: 0; }
+.guided-entry .mena-setup .guided-actions { display: flex; }
+.mena-setup .price-sheet { width: min(100%, 138px); margin: 0; }
+.mena-catalog .price-files { margin: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.mena-catalog .drop-zone { min-height: 0; margin: 0; padding: 9px; gap: 7px; }
+.mena-status { color: var(--teal-strong); font-size: .91rem; font-weight: 700; }
+.mena-status[data-state='held'] { color: #80251f; }
+.mena-results { display: grid; min-width: 0; gap: 13px; }
+.mena-row-counts { display: flex; flex-wrap: wrap; gap: 4px 13px; margin-block: 3px 9px; }
+.mena-traffic { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+.mena-traffic li, .mena-issue {
+  padding: 9px 11px;
+  border: 1px solid currentColor;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.mena-traffic li { display: grid; align-content: start; gap: 3px; font-size: .84rem; line-height: 1.25; }
+.mena-traffic strong { font-size: .95rem; }
+.mena-count { font-size: 1.4rem; font-weight: 750; }
+.mena-catalog [data-tone='red'] { color: #80251f; background: #fff2ef; }
+.mena-catalog [data-tone='yellow'] { color: #69430a; background: #fff7df; }
+.mena-catalog [data-tone='green'] { color: #185d45; background: #ecf8f0; }
+.mena-downloads, .mena-factcheck, .mena-issues {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.mena-price-change { overflow-wrap: anywhere; }
+.mena-parts { display: flex; flex-wrap: wrap; gap: 8px 15px; }
+.mena-parts li { display: grid; justify-items: start; gap: 2px; min-width: 0; }
+.mena-issue-list { display: grid; gap: 6px; }
+.mena-issue { display: grid; gap: 3px; font-size: .9rem; }
+.mena-evidence { font-size: .84rem; overflow-wrap: anywhere; }
+.mena-cell { font-family: inherit; font-weight: 700; white-space: pre-wrap; }
+.mena-issues .price-sheet { margin: 0 0 3px; }
+
+@media (max-width: 490px) {
+  .verify-workflow[data-view='salla-zid'] .price-platform-toggle {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .verify-workflow[data-view='salla-zid'] .price-platform-toggle button { padding: 3px 4px; font-size: .75rem; line-height: 1.16; }
+  .mena-catalog { gap: 8px; padding: 9px 12px 12px; }
+  .mena-catalog > div:first-child .field-help { font-size: .8rem; line-height: 1.25; }
+  .mena-catalog .price-file { padding: 7px; }
+  .mena-catalog .drop-zone { padding: 5px; font-size: .78rem; }
+  .mena-catalog .price-file .drop-zone p { font-size: .78rem; line-height: 1.22; }
+  .mena-catalog .drop-zone .button { min-height: 32px; padding: 4px 6px; font-size: .78rem; }
+  .mena-setup { gap: 5px 8px; }
+  .mena-setup .price-sheet { display: flex; gap: 5px; align-items: center; width: auto; }
+  .mena-setup .price-sheet select { min-height: 34px; padding: 3px 5px; }
+  .mena-traffic { gap: 4px; }
+  .mena-traffic li { padding: 6px; font-size: .75rem; }
+  .mena-traffic strong { font-size: .84rem; }
+}

@@ -12,6 +12,7 @@ import wooDemoSupplier from '../../../fixtures/woocommerce-price-diff/supplier.c
 import { BIGCOMMERCE_DEMO } from './bigCommerceDemo';
 import { kitBomDemo, kitDemoBaselineName } from './kitBomDemo';
 import { GuidedActions, guidedProgress, useGuidedRequest } from './GuidedExperience';
+import type { VerifyView } from './VerifyImportPanel';
 import { ModeNavigation } from './ModeNavigation';
 import { PriceDiffIssues } from './PriceDiffIssues';
 import { PriceFileInput } from './PriceFileInput';
@@ -159,7 +160,7 @@ export function PriceDiffWorkbench({ characterKeys }: { characterKeys: boolean }
   const request = useGuidedRequest();
   const [mode, setMode] = useState<StudioMode>('build');
   const [verifyVisited, setVerifyVisited] = useState(false);
-  const [hygieneSelected, setHygieneSelected] = useState(false);
+  const [verifyView, setVerifyView] = useState<VerifyView>('verify');
   const [campaignVisited, setCampaignVisited] = useState(false);
   const [deltaVisited, setDeltaVisited] = useState(false);
   const [migrationVisited, setMigrationVisited] = useState(false);
@@ -524,7 +525,7 @@ export function PriceDiffWorkbench({ characterKeys }: { characterKeys: boolean }
   const openGuidedMode = useEffectEvent((next: StudioMode, subMode?: string) => {
     changeMode(next);
     if (next === 'build' && (subMode === 'shopify' || subMode === 'amazon')) choosePlatform(subMode);
-    if (next === 'verify') setHygieneSelected(subMode === 'hygiene');
+    if (next === 'verify') setVerifyView(subMode === 'hygiene' || subMode === 'salla-zid' ? subMode : 'verify');
   });
 
   useLayoutEffect(() => {
@@ -539,7 +540,7 @@ export function PriceDiffWorkbench({ characterKeys }: { characterKeys: boolean }
   }, [request]);
 
   function openCampaignVerification() {
-    setHygieneSelected(false);
+    setVerifyView('verify');
     changeMode('verify');
     document.getElementById(`${heading}-verify-tab`)?.focus({ preventScroll: true });
   }
@@ -734,7 +735,7 @@ export function PriceDiffWorkbench({ characterKeys }: { characterKeys: boolean }
         {verifyVisited ? (
           <Suspense fallback={<p className="price-section" role="status">Opening CSV verification…</p>}>
             <VerifyImportPanel pairSource={pairSource} buildPlatform={buildPlatform} active={mode === 'verify'}
-              hygieneSelected={hygieneSelected} onViewChange={setHygieneSelected} />
+              view={verifyView} onViewChange={setVerifyView} />
           </Suspense>
         ) : null}
       </div>

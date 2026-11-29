@@ -8,7 +8,9 @@
 
 [افتح ImportMedic على GitHub Pages](https://otiapois.github.io/import-medic/)
 
-**ImportMedic** مجموعة أدوات مفتوحة المصدر تعمل محليًا بالكامل داخل المتصفح دون رفع أي ملفات (مع أداة سطر أوامر دون اتصال بـ 18 وضعًا)، ومخصّصة لإصلاح وتحديث ومراجعة جداول CSV وXLSX لمتاجر **Shopify** و**Shopify Markets** و**WooCommerce** و**BigCommerce** (النسخة التقليدية) و**Amazon Seller Central**، إضافة إلى جداول المحاسبة في **QuickBooks Online** و**Stripe** و**PayPal** و**Xero** و**FreshBooks**. تُنفَّذ جميع عمليات التحليل والحساب والتراجع داخل ذاكرة جهازك وWeb Workers المحليين وفق سياسة أمان صارمة (`Content-Security-Policy: connect-src 'none'`).
+ميزة فحص كتالوج سلة وزد أدناه متاحة عند بناء هذه النسخة من الشفرة (v3.3.0) محليًا.
+
+**ImportMedic** مجموعة أدوات مفتوحة المصدر تعمل محليًا بالكامل داخل المتصفح دون رفع أي ملفات (مع أداة سطر أوامر دون اتصال بـ 19 وضعًا)، ومخصّصة لإصلاح وتحديث ومراجعة جداول CSV وXLSX لمتاجر **Shopify** و**Shopify Markets** و**WooCommerce** و**BigCommerce** (النسخة التقليدية) و**Amazon Seller Central**، إضافة إلى جداول المحاسبة في **QuickBooks Online** و**Stripe** و**PayPal** و**Xero** و**FreshBooks**. تُنفَّذ جميع عمليات التحليل والحساب والتراجع داخل ذاكرة جهازك وWeb Workers المحليين وفق سياسة أمان صارمة (`Content-Security-Policy: connect-src 'none'`).
 
 ---
 
@@ -17,6 +19,7 @@
 - [التشغيل المحلي](#التشغيل-المحلي)
 - [تحديث الأسعار الآمن مع التراجع بالبايت (Build Update)](#تحديث-الأسعار-الآمن-مع-التراجع-بالبايت-build-update)
 - [التحقّق قبل الاستيراد وفحص الكتالوج والباركود](#التحقّق-قبل-الاستيراد-وفحص-الكتالوج-والباركود)
+- [فحص كتالوج سلة وزد قبل الاستيراد](#فحص-كتالوج-سلة-وزد-قبل-الاستيراد)
 - [العروض الترويجية وقوائم أسعار الجملة B2B](#العروض-الترويجية-وقوائم-أسعار-الجملة-b2b)
 - [مزامنة المخزون، النقل بين المستودعات، وأوامر الشراء](#مزامنة-المخزون-النقل-بين-المستودعات-وأوامر-الشراء)
 - [حاسبة التكلفة الواصلة للشحنات (Landed Cost)](#حاسبة-التكلفة-الواصلة-للشحنات-landed-cost)
@@ -61,6 +64,12 @@ npm run preview -- --port 4173 --strictPort
 - **Catalog & Barcode Hygiene**: افحص ملف كتالوج واحدًا أو ملفَّين عبر منصتَين لاكتشاف تكرار الـ SKU (مع اختلاف حالة الأحرف)، والباركود المشترك، وأرقام التحقّق **GS1 Mod-10** لأكواد `EAN-8` و`UPC-A` و`EAN-13` و`GTIN-14` مع الحفاظ على الأصفار البادئة وإصدار ملف منظَّف ونسخة تراجع أصلية عند اجتياز الفحص.
 
 ---
+
+## فحص كتالوج سلة وزد قبل الاستيراد
+
+1. افتح **Check Salla / Zid CSV** من **What do you need to do?**، واختر **سلة (Salla)** أو **زد (Zid)** وأضف ملف CSV الجديد. يمكنك إضافة الملف السابق لمقارنة الأسعار أو تجربة مثال من عشرة صفوف عبر **Try 10-Row Realistic Trap Sample**. استخدم أسماء الأعمدة المعتمدة في الإعداد الذي اخترته. [الأعمدة وأدلة المنصتين](docs/subsystems/mena-catalog-preflight.md#local-csv-profiles)
+2. النتائج الحمراء توقف الدفعة كاملة، والصفراء تحتاج إلى مراجعة يدوية. ارجع إلى الملف الأصلي لاستعادة مقاس ظهر بصيغة `10-Oct` مثلًا، وتحقّق من السعر والعملة عند ظهور قيمة مثل `299.50 ريال`. صحّح الملف وأعد الفحص. يعرض كل تنبيه اسم الملف ورقم السطر فيه، ورمز SKU ومتغيّر المنتج عند توفرهما. يشير الأخضر إلى تعديلات آمنة، مثل إزالة المسافات حول روابط صور سليمة. تبقى الأصفار في بداية رموز مثل `00419`.
+3. بعد اجتياز الدفعة للفحص، اختر **Download Ready Pack** أو نزّل الملفات كلًا على حدة. كل جزء بترميز UTF-8 مع BOM، ويكرّر العناوين الأصلية. الحدّ الافتراضي لكل جزء أقل من 5,000,000 بايت مع احتساب BOM. يتضمّن سجل التدقيق بصمات SHA-256. إذا أضفت ملف CSV سابقًا، افتح بطاقة المراجعة دون اتصال واطبعها على ورق A4 أو Letter. راجع بها ملف CSV للمتجر وصفحة المنتج ونص العرض الترويجي وترجمة الفيديو. يتاح ملف CSV للتراجع عن تغييرات الأسعار التي أمكن التحقّق من قيمها السابقة. راجع قالب المتجر الحالي وربط الأعمدة وإعدادات الاستيراد قبل رفع الملفات يدويًا. [الملفات وحالات الإيقاف](docs/subsystems/mena-catalog-preflight.md)
 
 ## العروض الترويجية وقوائم أسعار الجملة B2B
 
@@ -115,7 +124,7 @@ npm run preview -- --port 4173 --strictPort
 
 ## التشغيل من سطر الأوامر (CLI)
 
-يدعم `repair-cli` 18 وضعًا دون اتصال بالإنترنت (`repair` و`price-diff` و`verify` و`promo` و`supplier-delta` و`migrate` و`inventory-sync` و`stock-transfer` و`cost-creep` و`purchase-order` و`reorder-forecast` و`categorize` و`wholesale-sheet` و`catalog-hygiene` و`reconcile-payouts` و`landed-cost` و`rma-reconcile` و`vat-audit`).
+يدعم `repair-cli` 19 وضعًا دون اتصال بالإنترنت (`repair` و`price-diff` و`verify` و`promo` و`supplier-delta` و`migrate` و`inventory-sync` و`stock-transfer` و`cost-creep` و`purchase-order` و`reorder-forecast` و`categorize` و`wholesale-sheet` و`catalog-hygiene` و`reconcile-payouts` و`landed-cost` و`rma-reconcile` و`vat-audit` و`mena-preflight`).
 
 ```sh
 npm run --silent repair-cli -- --mode stock-transfer \
@@ -137,6 +146,8 @@ npm run --silent repair-cli -- --mode reorder-forecast --velocity fixtures/m32/s
 لتدقيق VAT/GST، مرّر `--mode vat-audit --ledger <csv>` مع خيار واحد من `--vat-preset <uk|uae|ksa|eu-france|au|demo>` أو `--rate-schedule <json>`، وحدّد مجلدًا جديدًا أو فارغًا عبر `--out-dir <dir>`. الخيارات الإضافية هي `--allow-sequence-gaps` و`--allow-one-cent-tolerance` و`--workspace-profile <json>`. تعني حالة الخروج `2` أن الدفعة تحتاج إلى مراجعة، ويبقى فقط `vat-audit.json` و`custody-manifest.json`. [أوامر تدقيق VAT/GST وأمثلة المراجعة](docs/subsystems/cli-automation.md#vat-audit)
 
 في وضع `reorder-forecast`، يبقى سجل التدقيق وملف بصمات الدفعة عند الخروج بالحالة `2`. بعد نجاح الحساب، مرّر ملف الحدود إلى `purchase-order` عبر `--baseline` وأضف كتالوج تكاليف المورّد. [أوامر التوقّع ومثال إعداد أمر الشراء](docs/subsystems/cli-automation.md#reorder-forecast)
+
+لفحص ملف سلة أو زد، استخدم `--mode mena-preflight --preset <salla|zid> --input <csv>`، وأضف `--baseline <csv>` إن كان لديك ملف سابق. استخدم `--out-dir <dir>` لتحديد مجلد جديد أو فارغ. مع `--strict` توقف النتائج الصفراء والحمراء تصدير الدفعة، كما في المتصفح. وبغياب هذا الخيار، يمكن تصدير الصفوف التي اجتازت الفحص فقط. وتوقف النتائج الحمراء الدفعة في الحالتين. [أوامر الفحص وحدود التقسيم وحالات الخروج](docs/subsystems/cli-automation.md#mena-preflight)
 
 راجع الخيارات الكاملة في [docs/subsystems/cli-automation.md](docs/subsystems/cli-automation.md) وعقود الأنظمة الفرعية في [docs/subsystems/README.md](docs/subsystems/README.md).
 

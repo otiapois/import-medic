@@ -9,6 +9,7 @@ import { auditCatalogHygiene, type CatalogHygieneOptions, type CatalogHygieneSou
 import { buildCatalogMigration } from '../catalog-migrator/engine';
 import { buildCostCreep, costCreepFilenames, type CostCreepOptions, type CostCreepPeriod } from '../cost-creep/engine';
 import { allocateLandedCost, landedCostFilenames, type LandedCostOptions, type LandedCostSource } from '../landed-cost/allocator';
+import { createMenaCatalogAudit, menaCatalogFilenames, preflightMenaCatalog, type MenaCatalogInput } from '../mena-catalog/engine';
 import { buildPromoCampaign, type PromoCampaignOptions } from '../promo-campaign';
 import { buildPurchaseOrder, type PurchaseOrderOptions, type PurchaseOrderSupplier } from '../purchase-order/engine';
 import { reconcilePayouts, type ReconciliationInput } from '../reconciliation/payout-matcher';
@@ -30,13 +31,13 @@ import { runPriceComparison } from '../whatif/simulator';
 import type { SignoffBrand } from '../branding/signoff-brand';
 import { buildWholesalePriceList, type WholesaleOptions } from '../wholesale-pricelist/engine';
 
-export const cliModes = ['repair', 'price-diff', 'verify', 'promo', 'supplier-delta', 'migrate', 'inventory-sync', 'cost-creep', 'purchase-order', 'categorize', 'wholesale-sheet', 'catalog-hygiene', 'reconcile-payouts', 'landed-cost', 'stock-transfer', 'rma-reconcile', 'vat-audit', 'reorder-forecast'] as const;
+export const cliModes = ['repair', 'price-diff', 'verify', 'promo', 'supplier-delta', 'migrate', 'inventory-sync', 'cost-creep', 'purchase-order', 'categorize', 'wholesale-sheet', 'catalog-hygiene', 'reconcile-payouts', 'landed-cost', 'stock-transfer', 'rma-reconcile', 'vat-audit', 'reorder-forecast', 'mena-preflight'] as const;
 export const storePlatforms = ['shopify', 'woocommerce', 'bigcommerce'] as const satisfies readonly StorePlatform[];
 export const importPlatforms = [...storePlatforms, 'amazon'] as const satisfies readonly ImportPlatform[];
 export type CliMode = typeof cliModes[number];
 export interface CliFile { filename: string; bytes: Uint8Array }
 export type CliArtifact = CliFile & { role: string };
-export type CliStatus = 'ready' | 'blocked' | 'no-changes' | 'PASS' | 'FAIL_UNSAFE';
+export type CliStatus = 'ready' | 'partial' | 'blocked' | 'no-changes' | 'PASS' | 'FAIL_UNSAFE';
 export interface CliResult {
   status: CliStatus;
   exitCode: 0 | 2;
@@ -86,6 +87,7 @@ export type CliRequest =
   | ({ mode: 'rma-reconcile' } & RmaInput)
   | ({ mode: 'vat-audit' } & VatInput)
   | ({ mode: 'reorder-forecast' } & ReorderForecastInput)
+  | ({ mode: 'mena-preflight' } & MenaCatalogInput)
   | ({ mode: 'categorize' } & CategorizationInput)
   | { mode: 'migrate'; source: CliFile; sourcePlatform: StorePlatform; targetPlatform: StorePlatform };
 
@@ -339,6 +341,20 @@ export async function dispatchCli(request: CliRequest): Promise<CliResult> {
         artifact('po-ready-thresholds-csv', reorderForecastFilenames.csv, forecast.files.csv),
         artifact('forecast-plan-html', reorderForecastFilenames.html, forecast.files.html), audit);
       return { ...batch, availabilityBasis: forecast.availabilityBasis };
+    }
+    case 'mena-preflight': {
+      const checked = preflightMenaCatalog(request);
+      const { status, parts, rollback, factCheck } = checked;
+      const artifacts = [
+        ...parts.map(({ filename, bytes }, index) => artifact('catalog-part-' + (index + 1) + '-csv', filename, bytes)),
+        ...(rollback ? [artifact('price-rollback-csv', rollback.filename, rollback.bytes)] : []),
+        ...(factCheck ? [
+          artifact('fact-check-html', menaCatalogFilenames.factCheckHtml, factCheck.html),
+          artifact('fact-check-json', menaCatalogFilenames.factCheckJson, factCheck.json),
+        ] : []),
+        artifact('audit-json', menaCatalogFilenames.audit, await createMenaCatalogAudit(request, checked)),
+      ];
+      return { ...result(status), artifacts };
     }
     case 'supplier-delta': return supplierDelta(request.previous, request.next);
     case 'cost-creep': {

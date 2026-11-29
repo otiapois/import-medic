@@ -9,6 +9,7 @@ import { cliModes, createCustodyManifest, dispatchCli, importPlatforms, storePla
 import { isSafeFileName, isSafeLocalPath } from '../src/core/cli/paths';
 import { PLATFORM_IDS, repairCsvWithBytes } from '../src/core/index';
 import { allocationMethods, dutyBases } from '../src/core/landed-cost/allocator';
+import { maxMenaCatalogSourceBytes } from '../src/core/mena-catalog/engine';
 import { purchaseOrderPolicies } from '../src/core/purchase-order/engine';
 import { hasDuplicateKeys, profileText } from '../src/core/shopify-price-diff/settings-validation';
 import { conflictPolicies } from '../src/core/shopify-price-diff/types';
@@ -126,11 +127,12 @@ const modeFlags = {
   'rma-reconcile': ['orders', 'inspection', 'refunds', 'workspace-profile'],
   'vat-audit': ['ledger', 'vat-preset', 'rate-schedule', 'allow-sequence-gaps', 'allow-one-cent-tolerance', 'workspace-profile'],
   'reorder-forecast': ['velocity', 'supplier-lead-time', 'sheet', 'sheet-b64', 'safety-buffer-days', 'target-cover-days', 'workspace-profile'],
+  'mena-preflight': ['preset', 'input', 'baseline', 'max-chunk-bytes', 'max-rows-per-chunk', 'strict'],
   migrate: ['source-platform', 'target-platform'],
 };
 const booleanFlags = new Set(['help', 'exclude-paypal-memo', 'formula-guard', ...checks.map(check => `confirm-${check}`),
   'confirm-conflict-policy', 'preserve-higher-compare-at', 'cost-check', 'approve-large-drop', 'trim-skus', 'strip-zero-width',
-  'allow-sequence-gaps', 'allow-one-cent-tolerance']);
+  'allow-sequence-gaps', 'allow-one-cent-tolerance', 'strict']);
 const sharedFlags = ['mode', 'help', 'out-dir'];
 const repeatable = new Set([...supplierFlags, ...inventorySupplierFlags, ...periodFlags, ...orderSupplierFlags,
   ...checks.map(check => `confirm-${check}-supplier`), 'sku', 'sku-b64', 'skip-line', ...transferLocations]);
@@ -155,6 +157,7 @@ const modeUsage = {
   'rma-reconcile': '--orders <csv> --inspection <csv> [--refunds <csv>] [--workspace-profile <json>]',
   'vat-audit': `--ledger <csv> (--vat-preset <${vatPresetIds.join('|')}> | --rate-schedule <json>) [--allow-sequence-gaps] [--allow-one-cent-tolerance] [--workspace-profile <json>]`,
   'reorder-forecast': '--velocity <csv> --supplier-lead-time <csv|xlsx> [--sheet <name> | --sheet-b64 <name>] [--safety-buffer-days <integer>] [--target-cover-days <integer>] [--workspace-profile <json>]',
+  'mena-preflight': '--preset <salla|zid> --input <csv> [--baseline <csv>] [--max-chunk-bytes <integer>] [--max-rows-per-chunk <integer>] [--strict]',
   migrate: '--source-platform <store> --target-platform <store> <input.csv>',
 };
 
@@ -172,12 +175,16 @@ function pathEntries(path: string): string[] {
   return path.slice(root.length).split(sep).map(part => current = join(current, part));
 }
 
-function readLocal(path: string): Uint8Array {
+function readLocal(path: string, maxBytes?: number): Uint8Array {
   const entries = pathEntries(path);
   for (const [index, entry] of entries.entries()) {
     const details = lstatSync(entry);
-    const regular = index === entries.length - 1 ? details.isFile() : details.isDirectory();
+    const isFile = index === entries.length - 1;
+    const regular = isFile ? details.isFile() : details.isDirectory();
     if (details.isSymbolicLink() || !regular) throw new Error('Use regular local input files with no symbolic links in the path.');
+    if (isFile && maxBytes !== undefined && details.size > maxBytes) {
+      throw new Error('Use input files no larger than ' + maxBytes.toLocaleString('en-US') + ' bytes.');
+    }
   }
   return readFileSync(path);
 }
@@ -298,12 +305,12 @@ async function explicitMain(args: string[]) {
   };
   const outDir = localPath(required('out-dir'));
   const inputs: CliArtifact[] = [];
-  const read = (role: string, filename: string | undefined, extension?: RegExp) => {
+  const read = (role: string, filename: string | undefined, extension?: RegExp, maxBytes?: number) => {
     if (filename === undefined) throw new Error(`Provide --${role}.`);
     const path = localPath(filename);
     const name = basename(path);
     if (extension && !extension.test(name)) throw new Error(`The ${role} filename has the wrong extension.`);
-    const file = { role, filename: name, bytes: readLocal(path) };
+    const file = { role, filename: name, bytes: readLocal(path, maxBytes) };
     inputs.push(file);
     return file;
   };
@@ -602,6 +609,21 @@ async function explicitMain(args: string[]) {
         defaultTargetCoverDays: option('target-cover-days'),
         workspaceProfile,
       } };
+      break;
+    }
+    case 'mena-preflight': {
+      const preset = z.enum(['salla', 'zid']).parse(required('preset'));
+      const baseline = option('baseline');
+      const maxChunkBytes = option('max-chunk-bytes');
+      const maxRowsPerChunk = option('max-rows-per-chunk');
+      request = {
+        mode, preset: preset === 'salla' ? 'salla-v1' : 'zid-v1',
+        source: read('input', option('input'), csv, maxMenaCatalogSourceBytes),
+        baseline: baseline === undefined ? undefined : read('baseline', baseline, csv, maxMenaCatalogSourceBytes),
+        maxChunkBytes: maxChunkBytes === undefined ? undefined : number(maxChunkBytes),
+        maxRowsPerChunk: maxRowsPerChunk === undefined ? undefined : number(maxRowsPerChunk),
+        strict: flag('strict'),
+      };
       break;
     }
   }

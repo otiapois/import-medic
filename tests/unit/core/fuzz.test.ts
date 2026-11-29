@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { menaCatalogHeaders, preflightMenaCatalog } from '../../../src/core/mena-catalog/engine';
 import { readFileSync } from 'node:fs';
 import fc from 'fast-check';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
@@ -3476,7 +3477,104 @@ describe('M32 deterministic reorder forecast replay', () => {
   }, 120_000);
 });
 
-it('accounts for all 68,210 seeded executions without skips', () => {
-  expect(fuzzExecutions).toEqual({ accepted: 68_210, discarded: 0, properties: 117 });
+describe('M33 seeded local MENA catalog preflight', () => {
+  const preset = fc.constantFrom('salla-v1', 'zid-v1');
+  const textRow = fc.record({
+    label: fc.constantFrom('قهوة 咖啡', 'شاي, Tea', 'كوب\r\n杯子', 'مقاس "كبير"', '  تمر 日期  '),
+    value: fc.nat({ max: 9999 }),
+    variant: fc.constantFrom('أزرق', '10-12', '250g', 'Big'),
+    note: fc.constantFrom('مورد', '中国', 'عربي\rEnglish', 'text,quote "keep"'),
+  });
+  const writeCsv = (fields: string[], rows: string[][], bom = '') =>
+    bytes(bom + serializeCsv(fields, rows, 'mena-catalog'));
+
+  it('preserves every clean byte while partitioning arbitrary strict UTF-8 byte and row limits', () => {
+    checkFuzz(fc.property(
+      preset, fc.boolean(), fc.constantFrom('', '\uFEFF'), fc.constantFrom('\n', '\r\n', '\r'),
+      fc.array(textRow, { minLength: 1, maxLength: 12 }), fc.nat({ max: 500 }), fc.integer({ min: 1, max: 15 }),
+      (id, arabic, bom, separator, generatedRows, cushion, maxRowsPerChunk) => {
+        const fields = menaCatalogHeaders[id];
+        const language = arabic ? 1 : 0;
+        const headers = [fields.name[language], fields.price[language], fields.sku[language], fields.variant[language], 'Notes'];
+        const quote = (cell: string) => '"' + cell.replaceAll('"', '""') + '"';
+        const header = headers.map(quote).join(',');
+        const rows = generatedRows.map(({ label, value, variant, note }, index) => [
+          label, '000' + value + '.0500', '000' + index, variant, note,
+        ]);
+        const rawRecords = rows.map(row => row.map(quote).join(','));
+        const headerBytes = bytes('\uFEFF' + header + '\r\n').byteLength;
+        const maxChunkBytes = headerBytes + Math.max(...rawRecords.map(raw => bytes(raw + '\r\n').byteLength)) + 1 + cushion;
+        const source = { filename: 'catalog.csv', bytes: bytes(bom + [header, ...rawRecords].join(separator)) };
+        const result = preflightMenaCatalog({ preset: id, source, maxChunkBytes, maxRowsPerChunk, strict: true });
+        expect(result).toMatchObject({ status: 'ready', summary: {
+          rows: rows.length, cleanRows: rows.length, untouchedRows: rows.length, exportedRows: rows.length, withheldRows: 0,
+        } });
+        let offset = 0;
+        for (const part of result.parts) {
+          expect(part.rowCount).toBeGreaterThan(0);
+          expect(part.rowCount).toBeLessThanOrEqual(maxRowsPerChunk);
+          expect(part.bytes.byteLength).toBeLessThan(maxChunkBytes);
+          const expectedRecords = rawRecords.slice(offset, offset + part.rowCount);
+          expect(part.bytes).toEqual(bytes('\uFEFF' + header + '\r\n' + expectedRecords.join('\r\n') + '\r\n'));
+          const decoded = decodeCsv(part.bytes);
+          expect(decoded.encoding).toBe('utf-8-bom');
+          const replayed = parseCsv(decoded.text).records;
+          expect(replayed.map(record => record.cells)).toEqual([headers, ...rows.slice(offset, offset + part.rowCount)]);
+          offset += part.rowCount;
+        }
+        expect(offset).toBe(rows.length);
+      },
+    ), { seed: seed + 3300, numRuns: 1_100 });
+  }, 120_000);
+
+  it('fails closed on generated negative prices, exact duplicate SKUs or missing required template columns', () => {
+    checkFuzz(fc.property(
+      preset, textRow, fc.constantFrom('', '\uFEFF'), fc.constantFrom('duplicate-sku', 'invalid-price', 'missing-header'),
+      (id, { label, value, variant, note }, bom, fault) => {
+        const { name, price, sku, variant: variantHeader } = menaCatalogHeaders[id];
+        const headers = [name[0], fault === 'missing-header' ? 'Old Price' : price[0], sku[0], variantHeader[0], 'Notes'];
+        const rows = [
+          [label, value + '.00', '00419', variant, note],
+          ['صيني', fault === 'invalid-price' ? '-0.50' : '0008.75', fault === 'duplicate-sku' ? '00419' : '00420', variant + ' 改', '箱'],
+        ];
+        const source = { filename: 'unsafe.csv', bytes: writeCsv(headers, rows, bom) };
+        const result = preflightMenaCatalog({ preset: id, source });
+        expect(result).toMatchObject({ status: 'blocked', parts: [], rollback: null, summary: { exportedRows: 0, withheldRows: 2 } });
+        expect(result.diagnostics.some(item => item.code === fault && item.severity === 'BLOCKER' && item.sourceFile === 'unsafe.csv')).toBe(true);
+      },
+    ), { seed: seed + 3301, numRuns: 800 });
+  }, 120_000);
+
+  it('leaves any generated decorated price and conflicting supplier variant pending review', () => {
+    checkFuzz(fc.property(
+      preset, textRow, fc.constantFrom('', '\uFEFF'), fc.constantFrom('ريال', 'SAR', 'USD', 'ريال سعودي'),
+      (id, { label, value, note }, bom, suffix) => {
+        const fields = menaCatalogHeaders[id];
+        const headers = [fields.name[0], fields.price[0], fields.sku[0], fields.variant[0], fields.weight[0], fields.supplierSku[0], 'Notes'];
+        const decorated = value + '.50 ' + suffix;
+        const rows = [
+          [label, '9.25', '00419', 'Stable', '', '', note],
+          ['منتج', '4', 'SKU-A', '250g', '250g', 'A-001', ''],
+          ['منتج', '7', 'SKU-B', '500g', '500g', 'A-001', ''],
+          ['منتج', decorated, 'SKU-C', 'Test', '', '', ''],
+        ];
+        const input = { preset: id, source: { filename: 'review.csv', bytes: writeCsv(headers, rows, bom) } };
+        const partial = preflightMenaCatalog(input);
+        expect(partial).toMatchObject({
+          status: 'partial', summary: { rows: 4, reviewRequired: 3, exportedRows: 1, withheldRows: 3, blockers: 0 },
+        });
+        expect(partial.diagnostics.filter(({ code }) => code === 'supplier-variant-conflict')).toHaveLength(2);
+        expect(partial.diagnostics).toContainEqual(expect.objectContaining({
+          code: 'decorated-price', severity: 'REVIEW_REQUIRED', before: decorated, sku: 'SKU-C',
+        }));
+        expect(parseCsv(decodeCsv(partial.parts[0].bytes).text).records.map(({ cells }) => cells)).toEqual([headers, rows[0]]);
+        expect(preflightMenaCatalog({ ...input, strict: true })).toMatchObject({ status: 'blocked', parts: [], rollback: null });
+      },
+    ), { seed: seed + 3302, numRuns: 650 });
+  }, 120_000);
+});
+
+it('accounts for all 70,760 seeded executions without skips', () => {
+  expect(fuzzExecutions).toEqual({ accepted: 70_760, discarded: 0, properties: 120 });
   console.info(`Deterministic fuzz: ${fuzzExecutions.accepted} accepted, ${fuzzExecutions.discarded} discarded across ${fuzzExecutions.properties} properties.`);
 });

@@ -1,13 +1,14 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { basename, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { repairCsvWithBytes } from '../../../src/core';
-import { parseCsv } from '../../../src/core/csv';
+import { decodeCsv, parseCsv } from '../../../src/core/csv';
+import { maxMenaCatalogSourceBytes, menaCatalogFilenames } from '../../../src/core/mena-catalog/engine';
 import { createSupplierRecipe, serializeSupplierRecipe } from '../../../src/core/shopify-price-diff/recipe';
 import { serializeWorkspaceProfile } from '../../../src/core/shopify-price-diff/workspace-profile';
 import { listWorkbookSheets } from '../../../src/core/xlsx';
@@ -46,6 +47,82 @@ beforeAll(() => {
   scratch = mkdtempSync(resolve(directory, 'run-'));
 });
 afterAll(() => { if (scratch) rmSync(scratch, { recursive: true, force: true }); });
+
+describe('M33 MENA local CLI', () => {
+  const spawnTimeout = 75_000;
+  const testTimeout = 180_000;
+  const { audit, factCheckHtml, factCheckJson, rollback } = menaCatalogFilenames;
+
+  it('writes BOM splits and verified scoped rollback on ready and only review artifacts on RED', () => {
+    const baseline = fixture('m33/salla-v01.csv');
+    const input = fixture('m33/salla-v02-ready.csv');
+    const dir = resolve(scratch, 'mena-salla-ready');
+    const parts = ['salla-v1-part-001.csv', 'salla-v1-part-002.csv'];
+    verifyReceipt('mena-preflight', 0, 'ready', dir, ['--preset', 'salla', '--input', input, '--baseline', baseline,
+      '--max-chunk-bytes', '480', '--strict'], { input, baseline }, [...parts, rollback, factCheckHtml, factCheckJson, audit], undefined, spawnTimeout);
+    const sourceRows = parseCsv(decodeCsv(readFileSync(input)).text).records;
+    const exported = parts.flatMap((filename) => {
+      const bytes = readFileSync(resolve(dir, filename));
+      expect(bytes.length).toBeLessThan(480);
+      expect([...bytes.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+      const decoded = decodeCsv(bytes);
+      expect(decoded.text.startsWith('\uFEFF')).toBe(false);
+      const [headers, ...data] = parseCsv(decoded.text).records;
+      expect(headers.raw).toBe(sourceRows[0].raw);
+      return data;
+    });
+    expect(exported).toHaveLength(4);
+    for (const index of [0, 1, 3]) expect(exported[index].raw).toBe(sourceRows[index + 1].raw);
+    expect(exported[2].cells[10]).toBe("'=1+1");
+    const restored = parseCsv(decodeCsv(readFileSync(resolve(dir, rollback))).text).records;
+    const previous = [...exported[0].cells];
+    previous[1] = '299.50';
+    expect(restored.map(({ cells }) => cells)).toEqual([sourceRows[0].cells, previous]);
+    const receipt = JSON.parse(readFileSync(resolve(dir, audit), 'utf8'));
+    expect(receipt.summary).toMatchObject({ exportedRows: 4, withheldRows: 0, untouchedRows: 3 });
+    expect(receipt.custody.source.sha256).toBe(digest(readFileSync(input)));
+    expect(receipt.custody.baseline.sha256).toBe(digest(readFileSync(baseline)));
+    for (const record of receipt.custody.outputs) {
+      const bytes = readFileSync(resolve(dir, record.filename));
+      expect(record).toMatchObject({ bytes: bytes.length, sha256: digest(bytes) });
+    }
+    expect(JSON.parse(readFileSync(resolve(dir, factCheckJson), 'utf8'))).toMatchObject({
+      complete: true, changes: [{ sku: 'XG-120', oldPrice: '299.50', newPrice: '289.50', currency: 'SAR' }],
+    });
+
+    const trap = fixture('m33/zid-v02-trap.csv');
+    const prior = fixture('m33/zid-v01.csv');
+    const hold = resolve(scratch, 'mena-zid-held');
+    verifyReceipt('mena-preflight', 2, 'blocked', hold, ['--preset', 'zid', '--input', trap, '--baseline', prior],
+      { input: trap, baseline: prior }, [factCheckHtml, factCheckJson, audit], undefined, spawnTimeout);
+    const held = JSON.parse(readFileSync(resolve(hold, audit), 'utf8'));
+    expect(held.summary).toMatchObject({ rows: 10, blockers: 3, reviewRequired: 6, exportedRows: 0 });
+    expect(held.custody.outputs.map(({ filename }: { filename: string }) => filename)).toEqual([factCheckHtml, factCheckJson]);
+  }, testTimeout);
+
+  it('makes the default scoped partial explicit and withholds all CSV under strict review', () => {
+    const input = content('mena-review.csv', 'Arabic Name,Price,SKU,Stock\nقهوة,14.00,00419,infinite\nشاي,SAR 20,00900,5');
+    const flags = ['--preset', 'zid', '--input', input, '--max-rows-per-chunk', '1'];
+    const partial = resolve(scratch, 'mena-review-partial');
+    verifyReceipt('mena-preflight', 0, 'partial', partial, flags, { input },
+      ['zid-v1-part-001.csv', audit], undefined, spawnTimeout);
+    const auditData = JSON.parse(readFileSync(resolve(partial, audit), 'utf8'));
+    expect(auditData.summary).toMatchObject({ rows: 2, exportedRows: 1, withheldRows: 1 });
+    expect(auditData.diagnostics).toContainEqual(expect.objectContaining({ rowNumber: 3, sku: '00900', before: 'SAR 20' }));
+    const held = resolve(scratch, 'mena-review-strict');
+    verifyReceipt('mena-preflight', 2, 'blocked', held, [...flags, '--strict'], { input }, [audit], undefined, spawnTimeout);
+  }, testTimeout);
+
+  it('rejects oversized local inputs before publishing any artifacts', () => {
+    const path = content('oversized-mena.csv', '');
+    truncateSync(path, maxMenaCatalogSourceBytes + 1);
+    const out = 'mena-oversized';
+    const run = cli(['--mode', 'mena-preflight', '--preset', 'salla', '--input', path, '--out-dir', resolve(scratch, out)], root, spawnTimeout);
+    expect(run.status).toBe(1);
+    expect(run.stderr).toContain('25,000,000 bytes');
+    expect(readdirSync(scratch)).not.toContain(out);
+  }, testTimeout);
+});
 
 function content(name: string, value: string | Uint8Array): string {
   const filename = resolve(scratch, name);

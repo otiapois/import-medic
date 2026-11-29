@@ -28,6 +28,7 @@ Read the owning subsystem contract before changing code, and update it in the sa
 | Wholesale B2B Line-Sheet | One catalog, per-SKU floor and quantity inputs, exact tier pricing, a Shopify catalog CSV for one tier, buyer downloads, and internal margin review | [wholesale-pricelist.md](wholesale-pricelist.md) |
 | Verify Before Import | Cross-platform candidate inspection, native column and group validation, file fingerprints, exact cell differences, and optional matched rollback replay | [shopify-price-diff.md](shopify-price-diff.md#verify-before-import) |
 | Catalog & Barcode Hygiene | Cross-file SKU and barcode collisions, GS1 Mod 10, opt-in text cleanup, original-byte rollback, and offline review | [catalog-hygiene.md](catalog-hygiene.md) |
+| Salla / Zid Catalog Preflight | Local catalog profiles, physical row diagnostics, BOM CSV splitting, scoped price rollback, and offline price comparison | [mena-catalog-preflight.md](mena-catalog-preflight.md) |
 | Agency Sign-Off Branding | Validated Workspace Profile branding and escaped offline header for generated reports and packs | [web-ui-seo.md](web-ui-seo.md#agency-sign-off-branding) |
 | Web Workbench & SEO Pages | Local Web Worker, supplier stack and mapping, paged review and downloads, keyboard shortcuts, mobile layout, pre-rendered routes, launch indexing, and static response headers | [web-ui-seo.md](web-ui-seo.md) |
 
