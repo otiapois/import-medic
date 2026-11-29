@@ -125,6 +125,7 @@ const modeFlags = {
     'safety-reserve', 'target-stock', 'case-pack', 'min-transfer-qty', 'workspace-profile'],
   'rma-reconcile': ['orders', 'inspection', 'refunds', 'workspace-profile'],
   'vat-audit': ['ledger', 'vat-preset', 'rate-schedule', 'allow-sequence-gaps', 'allow-one-cent-tolerance', 'workspace-profile'],
+  'reorder-forecast': ['velocity', 'supplier-lead-time', 'sheet', 'sheet-b64', 'safety-buffer-days', 'target-cover-days', 'workspace-profile'],
   migrate: ['source-platform', 'target-platform'],
 };
 const booleanFlags = new Set(['help', 'exclude-paypal-memo', 'formula-guard', ...checks.map(check => `confirm-${check}`),
@@ -153,6 +154,7 @@ const modeUsage = {
   'stock-transfer': '--baseline <csv> [--rules <csv|xlsx> [--rules-sheet <name>]] [--donor-location <name>] … [--recipient-location <name>] … [--donor-priority <name>] … [--safety-reserve <integer>] [--target-stock <integer>] [--case-pack <integer>] [--min-transfer-qty <integer>] [--workspace-profile <json>]',
   'rma-reconcile': '--orders <csv> --inspection <csv> [--refunds <csv>] [--workspace-profile <json>]',
   'vat-audit': `--ledger <csv> (--vat-preset <${vatPresetIds.join('|')}> | --rate-schedule <json>) [--allow-sequence-gaps] [--allow-one-cent-tolerance] [--workspace-profile <json>]`,
+  'reorder-forecast': '--velocity <csv> --supplier-lead-time <csv|xlsx> [--sheet <name> | --sheet-b64 <name>] [--safety-buffer-days <integer>] [--target-cover-days <integer>] [--workspace-profile <json>]',
   migrate: '--source-platform <store> --target-platform <store> <input.csv>',
 };
 
@@ -587,11 +589,27 @@ async function explicitMain(args: string[]) {
         allowOneCentTolerance: flag('allow-one-cent-tolerance'), branding: profile?.value.branding };
       break;
     }
+    case 'reorder-forecast': {
+      if (tokens.filter(token => token.kind === 'option' && (token.name === 'sheet' || token.name === 'sheet-b64')).length > 1) {
+        throw new Error('Use --sheet or --sheet-b64 once.');
+      }
+      const velocity = source('velocity');
+      const supplier = { ...read('supplier-lead-time', option('supplier-lead-time'), /\.(?:csv|xlsx)$/i), sheetName: named('sheet') };
+      const profilePath = option('workspace-profile');
+      const workspaceProfile = profilePath === undefined ? undefined : read('workspace-profile', profilePath, /\.json$/i);
+      request = { mode, velocity, supplier, options: {
+        defaultSafetyBufferDays: option('safety-buffer-days'),
+        defaultTargetCoverDays: option('target-cover-days'),
+        workspaceProfile,
+      } };
+      break;
+    }
   }
-  const { status, exitCode, artifacts } = await dispatchCli(request);
+  const { status, exitCode, artifacts, availabilityBasis } = await dispatchCli(request);
   const manifest = await createCustodyManifest(mode, exitCode, inputs, artifacts);
   publish(outDir, artifacts, manifest);
-  process.stdout.write(JSON.stringify({ mode, status, exitCode, outputs: [...artifacts.map(({ filename }) => filename), 'custody-manifest.json'] }) + '\n');
+  process.stdout.write(JSON.stringify({ mode, status, exitCode, availabilityBasis,
+    outputs: [...artifacts.map(({ filename }) => filename), 'custody-manifest.json'] }) + '\n');
   process.exitCode = exitCode;
 }
 

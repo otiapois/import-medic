@@ -6,9 +6,9 @@
 
 在财务工作台或改价工作台打开 **What do you need to do?**，选择要处理的任务。可以添加自己的文件，点 **Try Live Demo (No File Needed)** 试用内置示例，也可以点 **Download Sample CSV Template** 下载模板查看所需列。按页面的三步提示核对结果、下载可用文件。遇到阻断时，当前步骤会指出需要核查的地方。
 
-网页应用将在发布后通过 GitHub Pages 地址开放。 [ImportMedic 的 GitHub Pages 地址](https://otiapois.github.io/import-medic/)
+[在 GitHub Pages 打开 ImportMedic](https://otiapois.github.io/import-medic/)
 
-**ImportMedic** 是一款纯浏览器本地运行、零文件上传的跨境电商表格运营与财务对账工作台（配套 17 模式离线命令行工具）。支持 Shopify、Shopify Markets、WooCommerce、传统 BigCommerce、Amazon Seller Central 以及 QuickBooks Online / Stripe / PayPal / Xero / FreshBooks 表格处理。所有文件解析、计算、回滚校验与签字报告生成都在用户本机内存和 Web Worker 中执行，页面启用严格内容安全策略（`Content-Security-Policy: connect-src 'none'`），敏感价格表、成本表和银行流水不会离开你的设备。
+**ImportMedic** 是一款纯浏览器本地运行、零文件上传的跨境电商表格运营与财务对账工作台（配套 18 模式离线命令行工具）。支持 Shopify、Shopify Markets、WooCommerce、传统 BigCommerce、Amazon Seller Central 以及 QuickBooks Online / Stripe / PayPal / Xero / FreshBooks 表格处理。所有文件解析、计算、回滚校验与签字报告生成都在用户本机内存和 Web Worker 中执行，页面启用严格内容安全策略（`Content-Security-Policy: connect-src 'none'`），敏感价格表、成本表和银行流水不会离开你的设备。
 
 ---
 
@@ -108,6 +108,7 @@ npm run preview -- --port 4173 --strictPort
 1. **单仓库存同步（Inventory Update）**：上传 Shopify「All states」库存导出与 1–3 份供应商库存表，设定安全库存预留、清零阈值和可选库存上限，生成带现存值校验（CAS）的更新/回滚 CSV 与签字 HTML。
 2. **多仓调拨规划（Stock Transfer，v2.8.0）**：支持 Shopify **2–8 个仓库**跨仓调拨。依据可用库存（Available）、安全预留、目标库存、供货仓优先级、两端箱规与最小调拨量生成调拨方案，**逐 SKU 证明全网在手库存守恒（零偏差）**，拦截跨仓变体身份错位、重复仓库行或非法箱规；产出拣货单 CSV、A4/Letter 可离线打印的调拨单 HTML、更新/回滚 CSV 及未满足缺口清单。
 3. **多供应商补货拆单（Reorder PO Pack）**：按补货点（Reorder Point）、目标库存与 1–3 份供应商成本目录，遵守最小起订量（MOQ）和箱规倍数自动按供应商拆单（最低采购小计平局时安全拦下），产出各供应商独立采购单 CSV、汇总表与离线打印采购包。
+4. 打开 **Lead-Time & Safety Stock**，加入销量 CSV 和供应商交期 CSV 或 XLSX，也可选 **Synthetic Seasonal Lead-Time Forecast Demo** 试用。安全缓冲和目标覆盖默认分别为 7 天和 14 天，供应商表中的逐行设置优先。核对每个 SKU 和地点的库存可用天数及缺货风险。销量表整列未提供可用库存时，结果会明确标记按 0 计算。要按实际库存评估风险，请逐行提供当前可用数量。把 `replenishment-thresholds.csv` 作为库存表交给 **Reorder PO Pack**，再加入供应商成本目录。通过后可下载离线打印报告；遇到阻断可下载审计 JSON 查阅源文件行号。 [输入字段、计算和文件校验](docs/subsystems/reorder-forecast.md)
 
 ---
 
@@ -157,7 +158,7 @@ npm run preview -- --port 4173 --strictPort
 
 ## 本地命令行工具（CLI）
 
-无需启动浏览器，直接用 Node 24 离线批处理全部 17 种模式（`repair`、`price-diff`、`verify`、`promo`、`supplier-delta`、`migrate`、`inventory-sync`、`stock-transfer`、`cost-creep`、`purchase-order`、`categorize`、`wholesale-sheet`、`catalog-hygiene`、`reconcile-payouts`、`landed-cost`、`rma-reconcile`、`vat-audit`）。
+无需启动浏览器，直接用 Node 24 离线批处理 18 种模式（`repair`、`price-diff`、`verify`、`promo`、`supplier-delta`、`migrate`、`inventory-sync`、`stock-transfer`、`cost-creep`、`purchase-order`、`reorder-forecast`、`categorize`、`wholesale-sheet`、`catalog-hygiene`、`reconcile-payouts`、`landed-cost`、`rma-reconcile`、`vat-audit`）。
 
 ```sh
 # 1) 多仓库存调拨规划（退出 0 生成调拨与回滚包；重复仓/非法箱规退出 2 并扣留原生 CSV）
@@ -182,9 +183,14 @@ npm run --silent repair-cli -- --mode landed-cost \
 
 # 4) VAT/GST 税率与发票编号审计
 npm run --silent repair-cli -- --mode vat-audit --ledger fixtures/m30/invoice-ledger.csv --vat-preset demo --out-dir ./batches/vat-demo
+
+# 5) 根据销量和交期计算补货阈值
+npm run --silent repair-cli -- --mode reorder-forecast --velocity fixtures/m32/sales-velocity.csv --supplier-lead-time fixtures/m32/supplier-lead-time.csv --out-dir ./batches/forecast-demo
 ```
 
 用 `--mode vat-audit --ledger <csv>` 指定发票台账，在 `--vat-preset <uk|uae|ksa|eu-france|au|demo>` 和 `--rate-schedule <json>` 中选一项，并用 `--out-dir <dir>` 指定新建或空的目录。可选参数为 `--allow-sequence-gaps`、`--allow-one-cent-tolerance` 和 `--workspace-profile <json>`。退出码 `2` 表示批次待复核，目录只保留 `vat-audit.json` 和 `custody-manifest.json`。 [VAT/GST 命令和阻断示例](docs/subsystems/cli-automation.md#vat-audit)
+
+`reorder-forecast` 退出码为 `2` 时只保留审计 JSON 和文件校验清单。计算通过后，用 `purchase-order --baseline` 读取阈值 CSV，再提供供应商成本目录。 [补货阈值命令及采购单示例](docs/subsystems/cli-automation.md#reorder-forecast)
 
 全部 CLI 参数、退出码及验证步骤见 [docs/subsystems/cli-automation.md](docs/subsystems/cli-automation.md)，各模块技术合同见 [docs/subsystems/README.md](docs/subsystems/README.md)。
 

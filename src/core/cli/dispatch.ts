@@ -12,6 +12,7 @@ import { allocateLandedCost, landedCostFilenames, type LandedCostOptions, type L
 import { buildPromoCampaign, type PromoCampaignOptions } from '../promo-campaign';
 import { buildPurchaseOrder, type PurchaseOrderOptions, type PurchaseOrderSupplier } from '../purchase-order/engine';
 import { reconcilePayouts, type ReconciliationInput } from '../reconciliation/payout-matcher';
+import { buildReorderForecast, reorderForecastFilenames, type ReorderForecastAvailabilityBasis, type ReorderForecastInput } from '../reorder-forecast/engine';
 import { createBookkeeperSignoffHtml } from '../repair/bookkeeper-signoff';
 import { reconcileRma, rmaFilenames, type RmaInput } from '../rma-reconcile/engine';
 import { parseBaseline, parseSupplier, suggestColumns, type ColumnSelection, type RowResolution, type SupplierDiffInput } from '../shopify-price-diff';
@@ -29,14 +30,19 @@ import { runPriceComparison } from '../whatif/simulator';
 import type { SignoffBrand } from '../branding/signoff-brand';
 import { buildWholesalePriceList, type WholesaleOptions } from '../wholesale-pricelist/engine';
 
-export const cliModes = ['repair', 'price-diff', 'verify', 'promo', 'supplier-delta', 'migrate', 'inventory-sync', 'cost-creep', 'purchase-order', 'categorize', 'wholesale-sheet', 'catalog-hygiene', 'reconcile-payouts', 'landed-cost', 'stock-transfer', 'rma-reconcile', 'vat-audit'] as const;
+export const cliModes = ['repair', 'price-diff', 'verify', 'promo', 'supplier-delta', 'migrate', 'inventory-sync', 'cost-creep', 'purchase-order', 'categorize', 'wholesale-sheet', 'catalog-hygiene', 'reconcile-payouts', 'landed-cost', 'stock-transfer', 'rma-reconcile', 'vat-audit', 'reorder-forecast'] as const;
 export const storePlatforms = ['shopify', 'woocommerce', 'bigcommerce'] as const satisfies readonly StorePlatform[];
 export const importPlatforms = [...storePlatforms, 'amazon'] as const satisfies readonly ImportPlatform[];
 export type CliMode = typeof cliModes[number];
 export interface CliFile { filename: string; bytes: Uint8Array }
 export type CliArtifact = CliFile & { role: string };
 export type CliStatus = 'ready' | 'blocked' | 'no-changes' | 'PASS' | 'FAIL_UNSAFE';
-export interface CliResult { status: CliStatus; exitCode: 0 | 2; artifacts: CliArtifact[] }
+export interface CliResult {
+  status: CliStatus;
+  exitCode: 0 | 2;
+  artifacts: CliArtifact[];
+  availabilityBasis?: ReorderForecastAvailabilityBasis | null;
+}
 
 export interface PriceSupplier {
   file: CliFile;
@@ -79,6 +85,7 @@ export type CliRequest =
   | { mode: 'stock-transfer'; baseline: CliFile; rules?: StockTransferRulesSource; options?: StockTransferOptions }
   | ({ mode: 'rma-reconcile' } & RmaInput)
   | ({ mode: 'vat-audit' } & VatInput)
+  | ({ mode: 'reorder-forecast' } & ReorderForecastInput)
   | ({ mode: 'categorize' } & CategorizationInput)
   | { mode: 'migrate'; source: CliFile; sourcePlatform: StorePlatform; targetPlatform: StorePlatform };
 
@@ -324,6 +331,14 @@ export async function dispatchCli(request: CliRequest): Promise<CliResult> {
         artifact('filing-summary-csv', vatFilenames.filingSummary, files.filingSummary),
         artifact('verified-register-csv', vatFilenames.register, files.register),
         artifact('sign-off-html', vatFilenames.html, files.html), audit);
+    }
+    case 'reorder-forecast': {
+      const forecast = await buildReorderForecast(request);
+      const audit = artifact('audit-json', reorderForecastFilenames.audit, forecast.files.audit);
+      const batch = forecast.status === 'blocked' ? result('blocked', audit) : result('ready',
+        artifact('po-ready-thresholds-csv', reorderForecastFilenames.csv, forecast.files.csv),
+        artifact('forecast-plan-html', reorderForecastFilenames.html, forecast.files.html), audit);
+      return { ...batch, availabilityBasis: forecast.availabilityBasis };
     }
     case 'supplier-delta': return supplierDelta(request.previous, request.next);
     case 'cost-creep': {

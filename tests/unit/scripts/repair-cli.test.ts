@@ -247,6 +247,61 @@ function verifyReceipt(mode: string, code: 0 | 2, status: string, directory: str
   return run;
 }
 
+describe('M32 reorder forecast CLI and M22 handoff', () => {
+  const spawnTimeout = 75_000;
+  const supplier = fixture('m32/supplier-lead-time.csv');
+  const thresholds = 'replenishment-thresholds.csv';
+  const audit = 'reorder-forecast-audit.json';
+  const html = 'replenishment-forecast-plan.html';
+
+  it('emits hashed forecast files and passes their unchanged bytes to purchase-order', () => {
+    const velocity = fixture('m32/sales-velocity.csv');
+    const directory = resolve(scratch, 'reorder-forecast-ready');
+    const run = verifyReceipt('reorder-forecast', 0, 'ready', directory,
+      ['--velocity', velocity, '--supplier-lead-time', supplier, '--safety-buffer-days', '7', '--target-cover-days', '14'],
+      { velocity, 'supplier-lead-time': supplier }, [thresholds, audit, html], undefined, spawnTimeout);
+    expect(JSON.parse(run.stdout).availabilityBasis).toBe('reported');
+    const receipt = JSON.parse(readFileSync(resolve(directory, audit), 'utf8'));
+    for (const [key, filename] of Object.entries({ csv: thresholds, html })) {
+      const data = readFileSync(resolve(directory, filename));
+      expect(receipt.custody.outputs[key]).toEqual({ filename, byteLength: data.length, sha256: digest(data) });
+    }
+    const baseline = resolve(directory, thresholds);
+    const catalog = fixture('m32/supplier-order-catalog.csv');
+    const poDirectory = resolve(scratch, 'reorder-forecast-po');
+    const poRun = cli(['--mode', 'purchase-order', '--baseline', baseline, '--supplier', catalog,
+      '--supplier-label', 'Demo supplier', '--out-dir', poDirectory], root, spawnTimeout);
+    expect(poRun.status, poRun.stderr).toBe(0);
+    const po = JSON.parse(readFileSync(resolve(poDirectory, 'po-audit.json'), 'utf8'));
+    expect(po).toMatchObject({ status: 'ready', targetLocation: 'North', summary: { unitsOrdered: 64, totalCents: 7000 },
+      custody: { inventory: { sha256: receipt.custody.outputs.csv.sha256 } },
+      groups: [{ lines: [{ sku: '00123', orderQty: 58 }, { sku: '00124', orderQty: 6 }] }] });
+  }, 180_000);
+
+  it('withholds threshold CSV and HTML for a negative or duplicate row and identifies the source lines', () => {
+    const velocity = fixture('m32/sales-velocity-hold.csv');
+    const directory = resolve(scratch, 'reorder-forecast-hold');
+    verifyReceipt('reorder-forecast', 2, 'blocked', directory, ['--velocity', velocity, '--supplier-lead-time', supplier],
+      { velocity, 'supplier-lead-time': supplier }, [audit], undefined, spawnTimeout);
+    const receipt = JSON.parse(readFileSync(resolve(directory, audit), 'utf8'));
+    expect(receipt).toMatchObject({ status: 'blocked', custody: { outputs: {} }, issues: [
+      { code: 'invalid-whole-number', column: 'Units Sold', line: 3, value: '-11' },
+      { code: 'duplicate-sku-location', line: 2, lines: [2, 4], sku: '00123' },
+    ] });
+    expect(receipt.custody.outputs).toEqual({});
+  }, 120_000);
+
+  it('exposes assumed-zero availability in machine-readable stdout', () => {
+    const velocity = content('velocity-only.csv', 'SKU,Units Sold,Period Days\n00123,4,2');
+    const directory = resolve(scratch, 'reorder-forecast-assumed-zero');
+    const run = verifyReceipt('reorder-forecast', 0, 'ready', directory, ['--velocity', velocity, '--supplier-lead-time', supplier],
+      { velocity, 'supplier-lead-time': supplier }, [thresholds, audit, html], undefined, spawnTimeout);
+    expect(JSON.parse(run.stdout).availabilityBasis).toBe('assumed-zero');
+    expect(JSON.parse(readFileSync(resolve(directory, audit), 'utf8')).availabilityBasis).toBe('assumed-zero');
+    expect(readFileSync(resolve(directory, html), 'utf8')).toContain('Available stock was assumed to be 0');
+  }, 120_000);
+});
+
 const pricingHeaders = 'Handle,Title,Option1 Name,Option1 Value,Variant SKU,Variant Price,Variant Compare At Price,Cost per item\n';
 const catalog = (price: string) => pricingHeaders + `part,Spare Part,Title,Default Title,0001,${price},,5.00\nkit,Bundle,Title,Default Title,KIT,20.00,,10.00\n`;
 

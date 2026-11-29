@@ -5,8 +5,9 @@ import InventorySyncPanel from './InventorySyncPanel';
 const PurchaseOrderPanel = lazy(() => import('../purchase-order/PurchaseOrderPanel'));
 const LandedCostPanel = lazy(() => import('../landed-cost/LandedCostPanel'));
 const StockTransferPanel = lazy(() => import('../stock-transfer/StockTransferPanel'));
+const ReorderForecastPanel = lazy(() => import('../reorder-forecast/ReorderForecastPanel'));
 
-type InventoryView = 'update' | 'po' | 'landed-cost' | 'stock-transfer';
+type InventoryView = 'update' | 'po' | 'landed-cost' | 'stock-transfer' | 'reorder-forecast';
 
 export default function InventoryWorkflow({ active, characterKeys }: { active: boolean; characterKeys: boolean }) {
   const id = useId();
@@ -14,12 +15,14 @@ export default function InventoryWorkflow({ active, characterKeys }: { active: b
   const [plannerVisited, setPlannerVisited] = useState(false);
   const [landedCostVisited, setLandedCostVisited] = useState(false);
   const [stockTransferVisited, setStockTransferVisited] = useState(false);
+  const [forecastVisited, setForecastVisited] = useState(false);
   const request = useGuidedRequest();
 
   function selectView(next: InventoryView) {
     if (next === 'po') setPlannerVisited(true);
     if (next === 'landed-cost') setLandedCostVisited(true);
     if (next === 'stock-transfer') setStockTransferVisited(true);
+    if (next === 'reorder-forecast') setForecastVisited(true);
     setView(next);
   }
 
@@ -40,6 +43,8 @@ export default function InventoryWorkflow({ active, characterKeys }: { active: b
           aria-controls={`${id}-landed-cost`} onClick={() => selectView('landed-cost')}>Landed Cost Calculator</button>
         <button type="button" className="button button-secondary button-small" aria-pressed={view === 'stock-transfer'}
           aria-controls={`${id}-stock-transfer`} onClick={() => selectView('stock-transfer')}>Stock Transfer</button>
+        <button type="button" className="button button-secondary button-small" aria-pressed={view === 'reorder-forecast'}
+          aria-controls={`${id}-reorder-forecast`} onClick={() => selectView('reorder-forecast')}>Lead-Time &amp; Safety Stock</button>
       </div>
       <div id={`${id}-update`} hidden={view !== 'update'}>
         <InventorySyncPanel guidedActive={active && view === 'update'} characterKeys={characterKeys} />
@@ -62,6 +67,13 @@ export default function InventoryWorkflow({ active, characterKeys }: { active: b
         {stockTransferVisited ? (
           <Suspense fallback={<p className="price-section" role="status">Opening Stock Transfer…</p>}>
             <StockTransferPanel active={active && view === 'stock-transfer'} />
+          </Suspense>
+        ) : null}
+      </div>
+      <div id={`${id}-reorder-forecast`} hidden={view !== 'reorder-forecast'}>
+        {forecastVisited ? (
+          <Suspense fallback={<p className="price-section" role="status">Opening Lead-Time &amp; Safety Stock…</p>}>
+            <ReorderForecastPanel active={active && view === 'reorder-forecast'} />
           </Suspense>
         ) : null}
       </div>

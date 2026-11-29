@@ -1,0 +1,5 @@
+SKU,Lead Time Days,Safety Buffer Days,Target Cover Days,Location
+00123,21,,,North
+00124,3,4,8,North
+00125,4,2,9,North
+00126,14,7,14,North

@@ -6,7 +6,7 @@
 
 On the Accounting Workbench or Price Update Studio, open **What do you need to do?** and choose a task. Add your files, select **Try Live Demo (No File Needed)**, or choose **Download Sample CSV Template** to see the expected columns. Follow the three steps to review the result and download the available files. If a check blocks a download, the current step tells you what to review.
 
-The web app will be available at the GitHub Pages address once published. [ImportMedic on GitHub Pages](https://otiapois.github.io/import-medic/)
+[Open ImportMedic on GitHub Pages](https://otiapois.github.io/import-medic/)
 
 ImportMedic compares a Shopify, WooCommerce, or legacy BigCommerce product export with one to three supplier CSV or XLSX files in your browser. Use supplier prices directly or calculate retail prices from wholesale costs, with optional manual currency conversion, cost brackets, and stock updates where supported. Attach a bundle bill of materials to recalculate kit costs when component prices change. Review proposed changes and competing offers before downloading matched update and rollback CSVs, audits, or a standalone Client Sign-Off HTML report. Save supplier mappings and store defaults as separate JSON files. A separate workbench repairs Shopify Products, QuickBooks Online Bank, Stripe or PayPal, Xero bank statement, and FreshBooks expense CSVs and offers a printable Bookkeeper Sign-Off HTML report.
 
@@ -29,6 +29,8 @@ ImportMedic compares a Shopify, WooCommerce, or legacy BigCommerce product expor
 **Stock Transfer** plans warehouse-to-warehouse moves across two to eight locations in **Inventory Sync**. Review the lanes and remaining shortages, then save the pick list, branded offline slip, guarded Shopify on-hand update, and matched rollback.
 
 **Reorder PO Pack** is another workflow inside **Inventory Sync**. Plan replenishment for one location using inventory quantities and up to three supplier cost catalogs, then download separate purchase order CSVs and a printable offline pack.
+
+**Lead-Time & Safety Stock** uses recent sales and supplier lead times to estimate stockout risk and calculate reorder points and target stock. Download the thresholds as the inventory input for **Reorder PO Pack**.
 
 **Landed Cost Calculator** allocates freight, insurance, port and brokerage fees, and other charges across one shipment. Review per-SKU duty estimates and exact shipment totals, then download a cost CSV for pricing review, an audit, and an offline breakdown.
 
@@ -107,6 +109,12 @@ Schedule and import the files manually in the store's admin. Confirm the current
 1. Open **Inventory Sync > Stock Transfer** in Price Update Studio and choose **Synthetic 3-Warehouse Rebalance Demo**, or upload a fresh Shopify **All states** inventory CSV covering two to eight locations. ImportMedic plans against **Available** stock. A CSV without that column needs both explicit **Committed** and **Unavailable** quantities to derive it from **On hand (current)**. [Shopify inventory states](https://help.shopify.com/en/manual/inventory-and-locations/fundamentals/inventory-states)
 2. Select donor and recipient locations and set the reserve, target, case pack, and minimum transfer. Add optional **Transfer rules (CSV or XLSX)** to override those settings for individual SKU and location pairs. Choose **Build stock transfer plan**, then review each lane, the conservation totals, and any unmet deficit. A blocking issue keeps the audit available with source evidence.
 3. For a plan with moves, download the transfer pick list, printable transfer slip, Shopify update and rollback CSVs, and transfer audit. Use the slip offline during picking and keep both native files with the source and audit. The files prove conservation and rollback locally against the uploaded snapshot. Shopify checks the current on-hand value on each row at import, so review the actual import result and reconcile both sides of each move before using the matched rollback. [Transfer inputs, rules, and download contract](docs/subsystems/stock-transfer.md)
+
+### Calculate reorder points from sales and supplier lead times
+
+1. Open **Inventory Sync > Lead-Time & Safety Stock** in Price Update Studio. Choose **Synthetic Seasonal Lead-Time Forecast Demo**, or add a sales velocity CSV and a supplier lead-time CSV or XLSX. For a workbook with several visible sheets, choose **Supplier worksheet**.
+2. Check **Safety Buffer Days** and **Target Cover Days**. They start at 7 and 14. Values supplied on a supplier row take precedence. Review days of cover and risk for each SKU and location. A velocity CSV with no available-stock column uses an explicit zero-stock assumption. Include a current quantity for every row to assess risk against actual stock.
+3. Select **Download PO-Ready Thresholds CSV**, **Download Audit JSON**, and **Download Branded Printable Forecast HTML**. A hold keeps the audit available with the source lines to review. To plan orders, give `replenishment-thresholds.csv` to **Reorder PO Pack** as its inventory CSV, add your supplier cost catalogs, and select the intended location if prompted. [Forecast inputs, calculations, and file custody](docs/subsystems/reorder-forecast.md)
 
 ### Plan replenishment and split purchase orders by supplier
 
@@ -292,6 +300,7 @@ Use a separate output directory for each run. Completed explicit modes write `cu
 | `inventory-sync` | A Shopify inventory update and matched rollback for one location, JSON audit, and offline Inventory Sign-Off |
 | `cost-creep` | A multi-period supplier history CSV, JSON audit, and offline Vendor Negotiation Brief |
 | `purchase-order` | A supplier split PO pack with one CSV per chosen supplier, a consolidated summary, a JSON audit, and printable offline HTML |
+| `reorder-forecast` | Replenishment thresholds for the PO planner, a JSON audit, and a branded offline forecast plan |
 | `categorize` | A categorized transaction CSV, a per-currency account summary, a JSON audit, and offline Bookkeeper Categorization Sign-Off |
 | `wholesale-sheet` | A buyer matrix CSV, printable buyer HTML, a selected-tier Shopify catalog CSV, and separate internal margin files |
 | `catalog-hygiene` | Catalog diagnostics and branded offline HTML, plus one cleaned catalog and original-byte rollback per source when the batch passes |
@@ -308,6 +317,8 @@ Pass a saved Supplier Recipe JSON to `price-diff` with its supplier file. Review
 For an Amazon Price & Quantity batch, run `price-diff` with `--platform amazon` and a single proposal file. Use the actual downloaded pair as inputs for `verify` with the original baseline. [Runnable Amazon TSV and CSV example](docs/subsystems/cli-automation.md#amazon-price-diff)
 
 For a reorder batch, use `--mode purchase-order` with one inventory CSV and one to three supplier catalogs. Set the location, worksheet, and supplier policy for the current files. [Runnable PO split and hold examples](docs/subsystems/cli-automation.md#purchase-order)
+
+Use `--mode reorder-forecast` with `--velocity <csv>` and `--supplier-lead-time <csv|xlsx>` to calculate the thresholds first. Exit `2` leaves the audit and custody manifest. [Forecast commands and M22 handoff example](docs/subsystems/cli-automation.md#reorder-forecast)
 
 For a bookkeeping review batch, use `--mode categorize` with a transaction CSV and `--rules <rules.json>`. Compare the CSV and HTML bytes against the audit before resaving the downloads. [Runnable categorization and hold examples](docs/subsystems/cli-automation.md#categorize)
 

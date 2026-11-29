@@ -1,0 +1,26 @@
+.reorder-forecast .inventory-demo { margin-top: 8px; }
+.reorder-forecast .inventory-files { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.forecast-settings .price-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 34rem; }
+.reorder-forecast .signoff-branding { margin-top: 12px; }
+.reorder-forecast .forecast-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.forecast-metrics dt { overflow-wrap: anywhere; }
+.forecast-metrics [data-risk='critical'], .forecast-risk[data-risk='CRITICAL'] { background: #fae7e2; color: #762c1f; }
+.forecast-metrics [data-risk='warning'], .forecast-risk[data-risk='WARNING'] { background: var(--amber-soft); color: var(--amber); }
+.forecast-metrics [data-risk='healthy'], .forecast-risk[data-risk='HEALTHY'] { background: var(--teal-soft); color: var(--teal-strong); }
+.forecast-metrics [data-risk] dt { color: inherit; }
+.forecast-table-scroll { min-width: 0; border-radius: 8px; border: 1px solid var(--line); }
+.forecast-table-scroll:focus-visible { outline-offset: -3px; }
+.table-scroll .forecast-table { width: 100%; min-width: 49rem; font-variant-numeric: tabular-nums; }
+.forecast-table :is(th, td) { padding: 8px 10px; text-align: start; white-space: normal; }
+.forecast-table :is(th, td):first-child { min-width: 7ch; max-width: 16ch; overflow-wrap: anywhere; }
+.forecast-table tbody th code { min-width: 6ch; }
+.forecast-table td:nth-child(3) { max-width: 16ch; overflow-wrap: anywhere; }
+.forecast-table .forecast-sort { display: inline-block; margin: 0; padding: 3px; color: var(--teal-strong); text-align: start; }
+.forecast-table .forecast-risk { white-space: nowrap; }
+.forecast-issues .inventory-issues { list-style: none; padding-inline: 0; }
+.forecast-downloads .button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: start; }
+
+@media (max-width: 580px) {
+  .reorder-forecast .inventory-files { grid-template-columns: minmax(0, 1fr); }
+  .reorder-forecast .forecast-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

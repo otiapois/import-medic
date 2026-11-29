@@ -6,9 +6,9 @@
 
 في واجهة المحاسبة أو استوديو تحديث الأسعار، افتح **What do you need to do?** واختر المهمة التي تريدها. أضف ملفاتك، أو جرّب المثال الجاهز عبر **Try Live Demo (No File Needed)**، أو نزّل قالب CSV لمعرفة الأعمدة المطلوبة عبر **Download Sample CSV Template**. اتّبع الخطوات الثلاث لمراجعة النتيجة وتنزيل الملفات المتاحة. إذا توقّف التنزيل، توضّح لك الخطوة الحالية ما يحتاج إلى مراجعة.
 
-سيصبح تطبيق الويب متاحًا بعد نشره على GitHub Pages. [عنوان ImportMedic على GitHub Pages](https://otiapois.github.io/import-medic/)
+[افتح ImportMedic على GitHub Pages](https://otiapois.github.io/import-medic/)
 
-**ImportMedic** مجموعة أدوات مفتوحة المصدر تعمل محليًا بالكامل داخل المتصفح دون رفع أي ملفات (مع أداة سطر أوامر دون اتصال بـ 17 وضعًا)، ومخصّصة لإصلاح وتحديث ومراجعة جداول CSV وXLSX لمتاجر **Shopify** و**Shopify Markets** و**WooCommerce** و**BigCommerce** (النسخة التقليدية) و**Amazon Seller Central**، إضافة إلى جداول المحاسبة في **QuickBooks Online** و**Stripe** و**PayPal** و**Xero** و**FreshBooks**. تُنفَّذ جميع عمليات التحليل والحساب والتراجع داخل ذاكرة جهازك وWeb Workers المحليين وفق سياسة أمان صارمة (`Content-Security-Policy: connect-src 'none'`).
+**ImportMedic** مجموعة أدوات مفتوحة المصدر تعمل محليًا بالكامل داخل المتصفح دون رفع أي ملفات (مع أداة سطر أوامر دون اتصال بـ 18 وضعًا)، ومخصّصة لإصلاح وتحديث ومراجعة جداول CSV وXLSX لمتاجر **Shopify** و**Shopify Markets** و**WooCommerce** و**BigCommerce** (النسخة التقليدية) و**Amazon Seller Central**، إضافة إلى جداول المحاسبة في **QuickBooks Online** و**Stripe** و**PayPal** و**Xero** و**FreshBooks**. تُنفَّذ جميع عمليات التحليل والحساب والتراجع داخل ذاكرة جهازك وWeb Workers المحليين وفق سياسة أمان صارمة (`Content-Security-Policy: connect-src 'none'`).
 
 ---
 
@@ -75,6 +75,7 @@ npm run preview -- --port 4173 --strictPort
 - **Inventory Update**: حدّث كميات مستودع Shopify واحد اعتمادًا على تصدير **All states** مع احتياطي أمان وحدّ تصفير وسقف اختياري وملف تراجع متطابق.
 - **Stock Transfer (v2.8.0)**: خطّط نقل المخزون بين **2 إلى 8 مستودعات Shopify** بناءً على الكميات المتاحة والاحتياطي والأهداف وحجم العبوة وأدنى كمية نقل، مع **إثبات حفظ إجمالي المخزون على مستوى الشبكة لكل SKU بصفر انحراف**، وإصدار قائمة التقاط وورقة نقل قابلة للطباعة (A4/Letter) وملفَي تحديث وتراجع محميَّين بقيمة المخزون الحالية.
 - **Reorder PO Pack**: أنشئ أوامر شراء مقسّمة حسب المورّد استنادًا إلى نقطة إعادة الطلب والحد الأدنى للطلب ومضاعفات الصندوق مع إيقاف آمن عند تعادل أقل تكلفة.
+- في **Lead-Time & Safety Stock**، أضف ملف CSV للمبيعات وملف CSV أو XLSX لمهل التوريد، أو جرّب **Synthetic Seasonal Lead-Time Forecast Demo**. يبدأ هامش الأمان عند 7 أيام والتغطية المستهدفة عند 14 يومًا، وللقيم الواردة في صف المورّد الأولوية. راجع أيام التغطية وخطر نفاد المخزون لكل SKU وموقع. إذا غاب عمود الكمية المتاحة بالكامل، يفترض الحساب أن المخزون صفر ويبيّن ذلك في النتيجة. أدخل كمية حالية في كل صف لتقييم الخطر وفق المخزون الفعلي. نزّل `replenishment-thresholds.csv` وقدّمه بصفته ملف المخزون في **Reorder PO Pack** مع كتالوجات تكاليف المورّدين. يتوفّر أيضًا تقرير HTML قابل للطباعة دون اتصال، وعند تعليق الدفعة يبقى سجل التدقيق متاحًا لمراجعة أسطر المصدر. [مدخلات التوقّع والحسابات وبصمات الملفات](docs/subsystems/reorder-forecast.md)
 
 ---
 
@@ -114,7 +115,7 @@ npm run preview -- --port 4173 --strictPort
 
 ## التشغيل من سطر الأوامر (CLI)
 
-يدعم `repair-cli` جميع الأوضاع الـ 17 دون اتصال بالإنترنت (`repair` و`price-diff` و`verify` و`promo` و`supplier-delta` و`migrate` و`inventory-sync` و`stock-transfer` و`cost-creep` و`purchase-order` و`categorize` و`wholesale-sheet` و`catalog-hygiene` و`reconcile-payouts` و`landed-cost` و`rma-reconcile` و`vat-audit`).
+يدعم `repair-cli` 18 وضعًا دون اتصال بالإنترنت (`repair` و`price-diff` و`verify` و`promo` و`supplier-delta` و`migrate` و`inventory-sync` و`stock-transfer` و`cost-creep` و`purchase-order` و`reorder-forecast` و`categorize` و`wholesale-sheet` و`catalog-hygiene` و`reconcile-payouts` و`landed-cost` و`rma-reconcile` و`vat-audit`).
 
 ```sh
 npm run --silent repair-cli -- --mode stock-transfer \
@@ -129,9 +130,13 @@ npm run --silent repair-cli -- --mode rma-reconcile \
   --out-dir ./batches/rma-demo
 
 npm run --silent repair-cli -- --mode vat-audit --ledger fixtures/m30/invoice-ledger.csv --vat-preset demo --out-dir ./batches/vat-demo
+
+npm run --silent repair-cli -- --mode reorder-forecast --velocity fixtures/m32/sales-velocity.csv --supplier-lead-time fixtures/m32/supplier-lead-time.csv --out-dir ./batches/forecast-demo
 ```
 
 لتدقيق VAT/GST، مرّر `--mode vat-audit --ledger <csv>` مع خيار واحد من `--vat-preset <uk|uae|ksa|eu-france|au|demo>` أو `--rate-schedule <json>`، وحدّد مجلدًا جديدًا أو فارغًا عبر `--out-dir <dir>`. الخيارات الإضافية هي `--allow-sequence-gaps` و`--allow-one-cent-tolerance` و`--workspace-profile <json>`. تعني حالة الخروج `2` أن الدفعة تحتاج إلى مراجعة، ويبقى فقط `vat-audit.json` و`custody-manifest.json`. [أوامر تدقيق VAT/GST وأمثلة المراجعة](docs/subsystems/cli-automation.md#vat-audit)
+
+في وضع `reorder-forecast`، يبقى سجل التدقيق وملف بصمات الدفعة عند الخروج بالحالة `2`. بعد نجاح الحساب، مرّر ملف الحدود إلى `purchase-order` عبر `--baseline` وأضف كتالوج تكاليف المورّد. [أوامر التوقّع ومثال إعداد أمر الشراء](docs/subsystems/cli-automation.md#reorder-forecast)
 
 راجع الخيارات الكاملة في [docs/subsystems/cli-automation.md](docs/subsystems/cli-automation.md) وعقود الأنظمة الفرعية في [docs/subsystems/README.md](docs/subsystems/README.md).
 

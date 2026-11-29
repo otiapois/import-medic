@@ -1,5 +1,11 @@
 # Changelog
 
+## v3.2.0 (M32)
+
+- Open **Inventory Sync > Lead-Time & Safety Stock** in Price Update Studio. Combine a sales velocity CSV with a supplier lead-time CSV or XLSX to calculate reorder points, target stock, days of cover, and stockout risk using exact sales ratios.
+- Download replenishment thresholds for **Reorder PO Pack**, a SHA-256 audit, and a branded offline Replenishment Forecast Plan. The audit records whether available stock was supplied or assumed and identifies the source lines behind a hold.
+- Run the same calculation locally with `repair-cli --mode reorder-forecast`. Exit `2` keeps the audit and custody manifest for review.
+
 ## v3.1.0 (M31)
 
 - **What do you need to do?** groups 17 workflows by goal on the Accounting Workbench and Price Update Studio. Pick a task to open its workflow and try a built-in demo or download a starter CSV with example columns.

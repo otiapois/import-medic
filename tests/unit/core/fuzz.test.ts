@@ -31,6 +31,7 @@ import { buildPurchaseOrder } from '../../../src/core/purchase-order/engine';
 import { readPurchaseOrderInventory } from '../../../src/core/purchase-order/source';
 import { reconcilePayouts } from '../../../src/core/reconciliation/payout-matcher';
 import { parseReconciliationSource } from '../../../src/core/reconciliation/source';
+import { buildReorderForecast, reorderForecastFilenames } from '../../../src/core/reorder-forecast/engine';
 import { reconcileRma } from '../../../src/core/rma-reconcile/engine';
 import { readOrders } from '../../../src/core/rma-reconcile/source';
 import type { RmaIssue } from '../../../src/core/rma-reconcile/types';
@@ -3343,5 +3344,139 @@ describe('M31 deterministic guided intake and progress', () => {
 
 it('accounts for all 65,610 seeded executions without skips', () => {
   expect(fuzzExecutions).toEqual({ accepted: 65_610, discarded: 0, properties: 113 });
+  console.info(`Deterministic fuzz: ${fuzzExecutions.accepted} accepted, ${fuzzExecutions.discarded} discarded across ${fuzzExecutions.properties} properties.`);
+});
+
+describe('M32 deterministic reorder forecast replay', () => {
+  const velocityHeaders = ['SKU', 'Available Stock', 'Units Sold', 'Period Days'];
+  const supplierHeaders = ['SKU', 'Lead Time Days', 'Safety Buffer Days', 'Target Cover Days'];
+  const source = (filename: string, headers: string[], rows: string[][]) => ({ filename, bytes: csvBytes(headers, rows) });
+  const velocity = (rows: string[][], headers = velocityHeaders) => source('velocity.csv', headers, rows);
+  const supplier = (rows: string[][], headers = supplierHeaders) => source('supplier.csv', headers, rows);
+  const exactCeiling = (units: number, numerator: bigint, period: bigint) => {
+    const actual = BigInt(units) * period;
+    expect(actual).toBeGreaterThanOrEqual(numerator);
+    expect(actual - period).toBeLessThan(numerator);
+  };
+
+  it('proves the least independent ceilings and target floor over prime lookback windows', async () => {
+    await checkAsyncFuzz(fc.asyncProperty(
+      fc.constantFrom(2, 7, 13, 101, 997, 9973, 65537, 104729),
+      fc.nat({ max: 1_000_000_000 }), fc.nat({ max: 104729 }), fc.nat({ max: 1_000_000 }),
+      fc.tuple(fc.nat({ max: 100_000 }), fc.nat({ max: 100_000 }), fc.nat({ max: 100_000 })),
+      async (period, coefficient, tail, stock, [lead, safety, cover]) => {
+        const sold = BigInt(coefficient) * BigInt(period) + BigInt(tail % period);
+        const result = await buildReorderForecast({
+          velocity: velocity([['00123', String(stock), String(sold), String(period)]]),
+          supplier: supplier([['00123', String(lead), String(safety), String(cover)]]),
+        });
+        expect(result.status).toBe('ready');
+        const [line] = result.rows;
+        const window = BigInt(period);
+        exactCeiling(line.leadTimeDemand, sold * BigInt(lead), window);
+        exactCeiling(line.safetyStock, sold * BigInt(safety), window);
+        expect(line.reorderPoint).toBe(line.leadTimeDemand + line.safetyStock);
+        expect(line.reorderPoint).toBeGreaterThanOrEqual(line.leadTimeDemand);
+        expect(line.targetStock).toBeGreaterThanOrEqual(line.reorderPoint);
+        const demand = sold * BigInt(lead + cover);
+        expect(BigInt(line.targetStock) * window).toBeGreaterThanOrEqual(demand);
+        if (line.targetStock > line.reorderPoint) exactCeiling(line.targetStock, demand, window);
+      },
+    ), { seed: seed + 3201, numRuns: 900 });
+  }, 120_000);
+
+  it('returns explicit no-sales states and rounds exact 0.05-day cover ties to even', async () => {
+    await checkAsyncFuzz(fc.asyncProperty(fc.nat({ max: 1_000_000 }), fc.boolean(), fc.boolean(), async (stock, reported, roundUp) => {
+      const oddStock = stock * 4 + (roundUp ? 3 : 1);
+      const result = await buildReorderForecast({
+        velocity: reported ? velocity([['00123', String(stock), '0', '29'], ['00124', String(oddStock), '4', '1']])
+          : velocity([['00123', '0', '29'], ['00124', '4', '1']], ['SKU', 'Units Sold', 'Period Days']),
+        supplier: supplier([['00123', '31', '2', '7'], ['00124', '3', '0', '0']]),
+      });
+      expect(result).toMatchObject({ status: 'ready', availabilityBasis: reported ? 'reported' : 'assumed-zero', rows: [
+        { available: reported ? stock : 0, risk: reported && stock > 0 ? 'SLOW_MOVER' : 'CRITICAL', daysOfCover: null,
+          leadTimeDemand: 0, safetyStock: 0, reorderPoint: 0, targetStock: 0 },
+        { daysOfCover: reported ? `${stock}.${roundUp ? 8 : 2}` : '0.0' },
+      ] });
+    }), { seed: seed + 3202, numRuns: 500 });
+  }, 120_000);
+
+  it('holds invalid numbers, exact duplicate identities, and unsafe keys with physical evidence', async () => {
+    const mutation = fc.constantFrom('negative-units', 'fractional-units', 'zero-period', 'blank-available', 'negative-lead',
+      'negative-safety', 'fractional-target', 'velocity-duplicate', 'supplier-duplicate', 'resolved-duplicate', 'formula-key');
+    await checkAsyncFuzz(fc.asyncProperty(fc.nat({ max: 250_000 }), fc.nat({ max: 7 }), mutation, async (value, embedded, kind) => {
+      const sales = ['00123', '0', '2', '7', '', 'signal'];
+      const terms = ['00123', '3', '4', '7', 'North'];
+      const salesRows = [['00088', '1', '2', '7', 'North', 'record' + '\r\n'.repeat(embedded) + 'end'], sales];
+      const termsRows = [['00088', '3', '4', '7', 'North'], terms];
+      const line = 3 + embedded;
+      let issue: object;
+      switch (kind) {
+        case 'velocity-duplicate':
+        case 'resolved-duplicate':
+          salesRows.push([...sales.slice(0, 4), kind === 'resolved-duplicate' ? 'North' : '', 'repeat']);
+          issue = { source: 'velocity', code: kind === 'resolved-duplicate' ? 'duplicate-final-sku-location' : 'duplicate-sku-location',
+            line, lines: [line, line + 1] };
+          break;
+        case 'supplier-duplicate':
+          termsRows.push([...terms]);
+          issue = { source: 'supplier', code: 'duplicate-sku-location', line: 3, lines: [3, 4] };
+          break;
+        case 'formula-key':
+          sales[0] = '@' + value;
+          issue = { source: 'velocity', code: 'unsafe-identifier', line, column: 'SKU', value: sales[0] };
+          break;
+        default: {
+          const invalidCells = {
+            'negative-units': [sales, 2, 'Units Sold', '-' + (value + 1)],
+            'fractional-units': [sales, 2, 'Units Sold', value + '.1'],
+            'zero-period': [sales, 3, 'Period Days', '0'],
+            'blank-available': [sales, 1, 'Available Stock', ''],
+            'negative-lead': [terms, 1, 'Lead Time Days', '-' + (value + 1)],
+            'negative-safety': [terms, 2, 'Safety Buffer Days', '-' + (value + 1)],
+            'fractional-target': [terms, 3, 'Target Cover Days', value + '.1'],
+          } as const;
+          const [row, cell, column, invalid] = invalidCells[kind];
+          row[cell] = invalid;
+          issue = { code: 'invalid-whole-number', source: row === sales ? 'velocity' : 'supplier',
+            line: row === sales ? line : 3, column, value: invalid };
+        }
+      }
+      const result = await buildReorderForecast({
+        velocity: velocity(salesRows, [...velocityHeaders, 'Location', 'Memo']),
+        supplier: supplier(termsRows, [...supplierHeaders, 'Location']),
+      });
+      expect(result).toMatchObject({ status: 'blocked', rows: [], issues: [issue] });
+      expect(Object.keys(result.files)).toEqual(['audit']);
+      expect(JSON.parse(strFromU8(result.files.audit)).custody.outputs).toEqual({});
+    }), { seed: seed + 3203, numRuns: 750 });
+  }, 120_000);
+
+  it('feeds emitted threshold bytes unchanged to actual M22 order planning', async () => {
+    await checkAsyncFuzz(fc.asyncProperty(
+      fc.nat({ max: 99_999 }), fc.integer({ min: 1, max: 200_000 }), fc.integer({ min: 1, max: 100 }),
+      fc.constantFrom('', 'North, Depot', 'Warehouse "A"', ' دبي '), async (id, sold, lead, location) => {
+        const sku = '00' + id;
+        const result = await buildReorderForecast({
+          velocity: velocity([[sku, '0', String(sold), '37']]),
+          supplier: supplier([[sku, String(lead), '3', '14', location]], [...supplierHeaders, 'Location']),
+        });
+        if (result.status !== 'ready') throw new Error(strFromU8(result.files.audit));
+        const inventory = { filename: reorderForecastFilenames.csv, bytes: result.files.csv };
+        const catalog = { ...source('catalog.csv', ['SKU', 'Unit Cost'], [[sku, '0.01']]), label: 'Supplier' };
+        const po = await buildPurchaseOrder(inventory, [catalog]);
+        const [row] = result.rows;
+        expect(po).toMatchObject({ status: 'ready', targetLocation: location || null, issues: [],
+          groups: [{ lines: [{ sku, reorderPoint: row.reorderPoint, targetStock: row.targetStock, orderQty: row.targetStock,
+            currentQty: 0, lineTotalCents: row.targetStock }] }],
+        });
+        expect(JSON.parse(po.auditJson.content).custody.inventory.sha256).toBe(createHash('sha256').update(result.files.csv).digest('hex'));
+      },
+    ), { seed: seed + 3204, numRuns: 450 });
+  }, 120_000);
+});
+
+it('accounts for all 68,210 seeded executions without skips', () => {
+  expect(fuzzExecutions).toEqual({ accepted: 68_210, discarded: 0, properties: 117 });
   console.info(`Deterministic fuzz: ${fuzzExecutions.accepted} accepted, ${fuzzExecutions.discarded} discarded across ${fuzzExecutions.properties} properties.`);
 });

@@ -207,6 +207,29 @@ The first command exits `0`. East has 3 units of SKU `00123` available, exactly 
 
 The second command exits `2`. Check physical line 2 of `invalid-offers.csv` for the invalid case pack. The directory contains `po-audit.json` and `custody-manifest.json` only. [Reorder calculation and file custody](purchase-order.md)
 
+## reorder-forecast
+
+Give `--velocity <csv>` with the sales history, `--supplier-lead-time <csv|xlsx>` with the supplier schedule, and a fresh `--out-dir <dir>`. Include an available stock value on every velocity row for a forecast based on actual stock. If the stock column is absent, the forecast uses zero and records that assumption. This mode adds `availabilityBasis` to the stdout receipt with a value of `reported`, `assumed-zero`, or `null` when the stock basis could not be established.
+
+| Flag | Value or use |
+| --- | --- |
+| `--sheet` or `--sheet-b64` | Exact visible worksheet name. Required for a supplier lead-time XLSX. |
+| `--safety-buffer-days <integer>` | Default buffer where a supplier row leaves the field blank or omits the column. Starts at `7`. |
+| `--target-cover-days <integer>` | Default target cover beyond lead time where a supplier row leaves the field blank or omits the column. Starts at `14`. |
+| `--workspace-profile <json>` | Apply Agency Sign-Off Branding from a saved Workspace Profile. |
+
+Run the forecast and feed its emitted thresholds into M22, then run a separate held case. Give each command a fresh output directory.
+
+```sh
+npm run --silent repair-cli -- --mode reorder-forecast --velocity fixtures/m32/sales-velocity.csv --supplier-lead-time fixtures/m32/supplier-lead-time.csv --out-dir ./batches/forecast-demo
+npm run --silent repair-cli -- --mode purchase-order --baseline ./batches/forecast-demo/replenishment-thresholds.csv --supplier fixtures/m32/supplier-order-catalog.csv --target-location North --out-dir ./batches/forecast-po
+npm run --silent repair-cli -- --mode reorder-forecast --velocity fixtures/m32/sales-velocity-hold.csv --supplier-lead-time fixtures/m32/supplier-lead-time.csv --out-dir ./batches/forecast-hold
+```
+
+In the example, North has 12 units of `00123` available against 42 units of lead-time demand, a reorder point of 56, and a target of 70. SKU `00124` is at its reorder point of 12. Both qualify for purchase-order planning, with raw deficits of 58 and 6 before the supplier's minimum order quantity and case-pack rules.
+
+Exit `0` writes `replenishment-thresholds.csv`, `reorder-forecast-audit.json`, `replenishment-forecast-plan.html`, and `custody-manifest.json`. Check the audit and manifest against the input and output bytes. The held example has negative units sold on physical line 3 and a duplicate SKU/location key on lines 2 and 4 of the velocity CSV. Exit `2` retains the audit and custody manifest only. [Forecast inputs and calculation](reorder-forecast.md) · [Purchase order options](#purchase-order)
+
 ## categorize
 
 Give one positional transaction CSV and a `--rules <rules.json>` rule pack. Use a fresh `--out-dir` for each batch.
