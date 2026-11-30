@@ -7,14 +7,14 @@ import { deriveGuidedStepState, generateStarterCsv, getGuidedTask, GUIDED_TASK_G
 const tasks = GUIDED_TASK_GROUPS.flatMap(({ tasks }) => tasks);
 
 describe('guided task catalog', () => {
-  it('keeps all 19 distinct tasks in their four ordered goal groups', () => {
+  it('keeps all 21 distinct tasks in their four ordered goal groups', () => {
     expect(GUIDED_TASK_GROUPS.map(({ id, tasks }) => [id, tasks.map(task => task.id)])).toEqual([
       ['accounting', ['repair', 'categorize', 'payouts', 'rma', 'vat', 'qbo-preflight']],
       ['pricing', ['price-update', 'promo', 'wholesale', 'amazon']],
       ['inventory', ['stock-transfer', 'inventory-sync', 'purchase-order', 'landed-cost']],
-      ['catalog', ['verify', 'hygiene', 'supplier-delta', 'migration', 'merge-files']],
+      ['catalog', ['verify', 'hygiene', 'supplier-delta', 'migration', 'merge-files', 'sheet-diff', 'alt-text-audit']],
     ]);
-    expect(new Set(tasks.map(task => task.id)).size).toBe(19);
+    expect(new Set(tasks.map(task => task.id)).size).toBe(21);
     expect(getGuidedTask('missing')).toBeUndefined();
     expect(getGuidedTask('__proto__')).toBeUndefined();
     for (const task of tasks) {
@@ -26,7 +26,7 @@ describe('guided task catalog', () => {
 
   it('distinguishes which workflows take spreadsheets and explains CSV-only slots and Amazon text files', () => {
     expect(tasks.filter(task => task.formats === 'CSV or XLSX').map(task => task.id)).toEqual([
-      'price-update', 'promo', 'wholesale', 'stock-transfer', 'inventory-sync', 'purchase-order', 'landed-cost', 'supplier-delta', 'merge-files',
+      'price-update', 'promo', 'wholesale', 'stock-transfer', 'inventory-sync', 'purchase-order', 'landed-cost', 'supplier-delta', 'merge-files', 'sheet-diff',
     ]);
     expect(getGuidedTask('inventory-sync')?.formatNote).toMatch(/CSV for the inventory export/);
     expect(getGuidedTask('amazon')?.formatNote).toMatch(/\.tsv and \.txt/);

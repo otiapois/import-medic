@@ -5,6 +5,7 @@
 @import './workbench/supplier-mapper.css';
 @import './components/a6-ui.css';
 @import './workbench/a8-ui.css';
+@import './workbench/a10-ui.css';
 @source inline('sr-only');
 
 :root {

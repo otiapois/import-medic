@@ -8,11 +8,13 @@ import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { repairCsvWithBytes } from '../../../src/core';
 import { decodeCsv, parseCsv } from '../../../src/core/csv';
+import { sheetDiffFilenames } from '../../../src/core/diff/sheet-diff';
 import { inlineRepairFilenames } from '../../../src/core/inline-repair/engine';
 import { maxMenaCatalogSourceBytes, menaCatalogFilenames } from '../../../src/core/mena-catalog/engine';
 import { mergeFilenames } from '../../../src/core/merge/multi-file-merger';
 import { orderPicklistFilenames } from '../../../src/core/order-picklist/engine';
 import { qboAuditFilename } from '../../../src/core/qbo/qbo-preflight';
+import { altTextFilenames } from '../../../src/core/seo-alt/alt-text-auditor';
 import { createSupplierRecipe, serializeSupplierRecipe } from '../../../src/core/shopify-price-diff/recipe';
 import { serializeWorkspaceProfile } from '../../../src/core/shopify-price-diff/workspace-profile';
 import { buildSupplierMapperDemo, supplierMapperAuditFilename } from '../../../src/core/supplier-mapper/engine';
@@ -52,6 +54,88 @@ beforeAll(() => {
   scratch = mkdtempSync(resolve(directory, 'run-'));
 });
 afterAll(() => { if (scratch) rmSync(scratch, { recursive: true, force: true }); });
+
+describe('A10 sheet-diff and alt-text-audit CLI', () => {
+  const spawnTimeout = 75_000;
+  const testTimeout = 180_000;
+
+  it('blocks a blank WooCommerce tax column and writes only an identifiable explicit custom image-alt field', () => {
+    const { import: imported, rollback, audit } = altTextFilenames;
+    const source = content('woo-tax-column.csv', 'ID,SKU,Name,Images,Tax class,Regular price\r\n107,00123,Cup,https://images.example.test/cup,,12.000');
+    const held = resolve(scratch, 'woo-tax-column-held');
+    verifyReceipt('alt-text-audit', 2, 'blocked', held, ['--platform', 'woocommerce', '--source', source, '--alt-column', 'Tax class'],
+      { source }, [audit], undefined, spawnTimeout);
+    expect(JSON.parse(readFileSync(resolve(held, audit), 'utf8'))).toMatchObject({ altColumn: null, proposals: [], custody: { outputs: [] },
+      issues: [expect.objectContaining({ code: 'invalid-alt-column', line: 1, column: 'Tax class' })] });
+
+    const custom = 'Meta: _product_image_alt_text';
+    const csv = `ID,SKU,Name,Images,Tax class,Regular price,${custom}\r\n107,00123,Cup,https://images.example.test/cup,,12.000,`;
+    const extended = content('woo-image-alt-column.csv', csv);
+    const ready = resolve(scratch, 'woo-image-alt-column-ready');
+    verifyReceipt('alt-text-audit', 0, 'ready', ready, ['--platform', 'woocommerce', '--source', extended, '--alt-column-b64', b64(custom)],
+      { source: extended }, [imported, rollback, audit], undefined, spawnTimeout);
+    const { records } = parseCsv(decodeCsv(readFileSync(resolve(ready, imported))).text);
+    expect(records[0].cells.at(-1)).toBe(custom);
+    expect(records[1].cells).toEqual(['107', '00123', 'Cup', 'https://images.example.test/cup', '', '12.000', 'Cup']);
+    expect(readFileSync(resolve(ready, rollback)).subarray(3)).toEqual(readFileSync(extended));
+  }, testTimeout);
+
+  it('writes a CSV/XLSX diff for exact selected headers with SHA-256 and holds repeated keys', () => {
+    const baseline = fixture('sheet-diff/baseline.csv');
+    const updated = fixture('sheet-diff/updated.csv');
+    const ready = resolve(scratch, 'sheet-diff-ready');
+    verifyReceipt('sheet-diff', 0, 'ready', ready, ['--baseline', baseline, '--updated', updated, '--key-column-b64', b64('SKU')],
+      { baseline, updated }, [sheetDiffFilenames.csv, sheetDiffFilenames.html, sheetDiffFilenames.audit], undefined, spawnTimeout);
+    const receipt = JSON.parse(readFileSync(resolve(ready, sheetDiffFilenames.audit), 'utf8'));
+    expect(receipt.summary).toEqual({ added: 1, removed: 1, changed: 2, unchanged: 1 });
+    expect(receipt.rows[0]).toMatchObject({ key: '00123', baselineLine: 2, updatedLine: 2, changes: [{ deltaCents: '101', percent: null }] });
+    expect(receipt.custody.outputs.map(({ filename, sha256 }: { filename: string; sha256: string }) =>
+      [filename, sha256])).toEqual([sheetDiffFilenames.csv, sheetDiffFilenames.html].map(filename => [filename, digest(readFileSync(resolve(ready, filename)))]));
+    const workbook = fixture('supplier-delta/synthetic-pricebook.xlsx');
+    const prices = content('sheet-diff-prices.csv', 'Item Code,Cost\r\n00123,29.01\r\nKEPT,1.006');
+    const sheet = resolve(scratch, 'sheet-diff-workbook');
+    verifyReceipt('sheet-diff', 0, 'ready', sheet, ['--baseline', workbook, '--baseline-sheet-b64', b64('Q4_Prices'), '--updated', prices,
+      '--baseline-key-column', 'SKU', '--updated-key-column', 'Item Code'], { baseline: workbook, updated: prices },
+      [sheetDiffFilenames.csv, sheetDiffFilenames.html, sheetDiffFilenames.audit], undefined, spawnTimeout);
+    expect(JSON.parse(readFileSync(resolve(sheet, sheetDiffFilenames.audit), 'utf8'))).toMatchObject({ baseline: { worksheet: 'Q4_Prices' },
+      rows: expect.arrayContaining([
+        expect.objectContaining({ key: '00123', baselineLine: 2, changes: expect.arrayContaining([expect.objectContaining({ column: 'Cost', deltaCents: '51' })]) }),
+        expect.objectContaining({ key: 'KEPT', baselineLine: 8, changes: expect.arrayContaining([expect.objectContaining({ column: 'Cost', deltaCents: null })]) }),
+      ]),
+    });
+    const repeated = fixture('sheet-diff/duplicate-keys.csv');
+    const held = resolve(scratch, 'sheet-diff-held');
+    verifyReceipt('sheet-diff', 2, 'blocked', held, ['--baseline', repeated, '--updated', updated], { baseline: repeated, updated },
+      [sheetDiffFilenames.audit], undefined, spawnTimeout);
+    expect(JSON.parse(readFileSync(resolve(held, sheetDiffFilenames.audit), 'utf8'))).toMatchObject({ issues: [{ code: 'duplicate-key', relatedLines: [2, 4] }],
+      custody: { outputs: [] } });
+  }, testTimeout);
+
+  it('writes exact, reversible Shopify CSVs and a held audit without native exports', () => {
+    const source = fixture('seo-alt/shopify-catalog.csv');
+    const ready = resolve(scratch, 'alt-audit-ready');
+    const { import: imported, rollback, audit } = altTextFilenames;
+    verifyReceipt('alt-text-audit', 0, 'ready', ready, ['--source', source, '--platform', 'shopify', '--language', 'ar'],
+      { source }, [imported, rollback, audit], undefined, spawnTimeout);
+    const incoming = readFileSync(source);
+    const reverted = readFileSync(resolve(ready, rollback));
+    expect(reverted.subarray(3)).toEqual(incoming);
+    const parsed = parseCsv(decodeCsv(readFileSync(resolve(ready, imported))).text).records;
+    expect(parsed[1].cells).toEqual(['stoneware', 'Stoneware mug', 'Harbor Studio', '00123', 'Blue', 'https://images.example.test/mug-blue.jpg', '1',
+      'Stoneware mug — Blue من Harbor Studio', 'Handmade stoneware mug', '15.50', '']);
+    expect(parsed[2].cells[7]).toBe('');
+    const noChanges = resolve(scratch, 'alt-audit-no-changes');
+    const reviewed = resolve(ready, imported);
+    verifyReceipt('alt-text-audit', 0, 'no-changes', noChanges, ['--source', reviewed, '--platform', 'shopify'], { source: reviewed },
+      [audit], undefined, spawnTimeout);
+    const repeated = fixture('seo-alt/shopify-duplicate-handles.csv');
+    const held = resolve(scratch, 'alt-audit-held');
+    verifyReceipt('alt-text-audit', 2, 'blocked', held, ['--source', repeated, '--platform', 'shopify'], { source: repeated }, [audit], undefined, spawnTimeout);
+    expect(JSON.parse(readFileSync(resolve(held, audit), 'utf8'))).toMatchObject({ issues: expect.arrayContaining([
+      expect.objectContaining({ code: 'duplicate-handle', relatedLines: [2, 4] }),
+    ]), custody: { outputs: [] } });
+  }, testTimeout);
+});
 
 describe('A8 merge-files and qbo-preflight CLI', () => {
   const spawnTimeout = 75_000;

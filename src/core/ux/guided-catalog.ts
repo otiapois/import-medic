@@ -3,7 +3,7 @@ const studio = '/shopify-price-update-diff';
 
 type Destination =
   | { route: typeof accounting; mode: 'repair'; subMode?: 'categorize' }
-  | { route: typeof accounting; mode: 'payouts' | 'rma' | 'vat' | 'merge-files' | 'qbo-preflight'; subMode?: never }
+  | { route: typeof accounting; mode: 'payouts' | 'rma' | 'vat' | 'merge-files' | 'qbo-preflight' | 'sheet-diff' | 'alt-text-audit'; subMode?: never }
   | { route: typeof studio; mode: 'build'; subMode: 'shopify' | 'amazon' }
   | { route: typeof studio; mode: 'campaign'; subMode: 'retail' | 'wholesale' }
   | { route: typeof studio; mode: 'inventory-sync'; subMode: 'update' | 'po' | 'landed-cost' | 'stock-transfer' | 'order-picklist' }
@@ -82,6 +82,10 @@ const groups = [
       { id: 'merge-files', title: 'Merge Excel & CSV Catalogs', outcome: 'Combine sheets by SKU and review duplicate rows while keeping leading zeros.',
         formats: 'CSV or XLSX', route: accounting, mode: 'merge-files', starterFor: 'a source catalog',
         formatNote: 'Add two to ten files and select a visible worksheet for each XLSX file.' },
+      { id: 'sheet-diff', title: 'Compare Two Excel or CSV Files', outcome: 'Match rows by an exact text key and review the differences between two versions.',
+        formats: 'CSV or XLSX', route: accounting, mode: 'sheet-diff', starterFor: 'a sheet to compare' },
+      { id: 'alt-text-audit', title: 'Check Image Alt Text & Product SEO', outcome: 'Find missing image descriptions and review product SEO fields before importing.',
+        formats: 'CSV', route: accounting, mode: 'alt-text-audit', starterFor: 'a Shopify product catalog' },
     ],
   },
 ] as const satisfies readonly { id: string; title: string; tasks: readonly TaskDetails[] }[];

@@ -33,6 +33,8 @@ const starters: Record<StarterTaskId, readonly (readonly string[])[]> = {
   'supplier-delta': [['SKU', 'Unit Cost', 'Currency'], ['00123', '5.00', 'USD']],
   migration: shopifyCatalog,
   'merge-files': [['SKU', 'Name'], ['00123', 'Sample Mug']],
+  'sheet-diff': [['SKU', 'Title', 'Price'], ['00123', 'Sample Mug', '15.00']],
+  'alt-text-audit': [['Handle', 'Title', 'Image Src', 'Image Alt Text'], ['sample-mug', 'Sample Mug', 'https://example.com/mug.jpg', '']],
 };
 
 export function generateStarterCsv(taskId: StarterTaskId): Uint8Array {

@@ -23,6 +23,14 @@ if (import.meta.env.DEV) {
             const { QboLandingShell } = await import('./pages/QboLandingShell');
             return { default: () => <QboLandingShell page={page} /> };
           }
+          if (page.tool === 'sheet-diff') {
+            const { DiffLandingShell } = await import('./pages/DiffLandingShell');
+            return { default: () => <DiffLandingShell page={page} /> };
+          }
+          if (page.tool === 'alt-text-audit') {
+            const { AltTextLandingShell } = await import('./pages/AltTextLandingShell');
+            return { default: () => <AltTextLandingShell page={page} /> };
+          }
           const { CsvViewerLandingShell, SupplierMapperLandingShell } = await import('./pages/CsvViewerLandingShell');
           return { default: () => page.tool === 'viewer'
             ? <CsvViewerLandingShell page={page} />

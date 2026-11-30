@@ -8,7 +8,7 @@
 
 [在 GitHub Pages 打开 ImportMedic](https://otiapois.github.io/import-medic/)
 
-上方链接打开线上演示。本地构建 v3.8.0 源码可试用多表合并、银行流水 CSV 预检和供应商映射预设。用默认配置启动本地预览时，打开下列路径并去掉 `/import-medic` 前缀。GitHub Pages 上的功能和页面随包含它们的构建发布。
+上方链接打开当前线上版本。本地构建 v3.9.0 可试用双表差异比对、商品图片替代文本与 SEO 检查。用默认配置启动本地预览时，打开下列路径并去掉 `/import-medic` 前缀。两份新指南及对应工具会随包含它们的构建发布到 GitHub Pages。
 
 - Salla / Zid 商品 CSV 导入预检 · [English](https://otiapois.github.io/import-medic/salla-zid-csv-import-fix/) · [العربية](https://otiapois.github.io/import-medic/ar/salla-zid-csv-import-fix/)
 - Shopify / WooCommerce CSV 修复 · [English](https://otiapois.github.io/import-medic/shopify-woocommerce-csv-repair/) · [العربية](https://otiapois.github.io/import-medic/ar/shopify-woocommerce-csv-repair/)
@@ -16,6 +16,8 @@
 - 供应商表列映射至 Salla、Zid 或 Shopify · [English](https://otiapois.github.io/import-medic/supplier-csv-to-salla-zid/) · [العربية](https://otiapois.github.io/import-medic/ar/supplier-csv-to-salla-zid/)
 - 合并 Excel 与 CSV 文件 · [English](https://otiapois.github.io/import-medic/merge-excel-csv-files/)
 - QuickBooks Online 银行流水 CSV 预检 · [English](https://otiapois.github.io/import-medic/import-csv-to-qbo/)
+- 比较两份 Excel 或 CSV 文件 · [English](https://otiapois.github.io/import-medic/compare-excel-csv-files/)
+- 批量检查 Shopify 图片替代文本与商品 SEO · [English](https://otiapois.github.io/import-medic/shopify-bulk-image-alt-text-csv/)
 
 在工作台页脚选择 **English**、**العربية** 或 **简体中文**，当前任务和已选文件会保留。阿语界面从右向左显示。CSV 的表头和单元格值保留原文。
 
@@ -23,7 +25,7 @@
 
 CSV 查看页可打开本地修复示例，查看 Windows-1252 编码和带前导零的 SKU `00123`。
 
-**ImportMedic** 是一款纯浏览器本地运行、零文件上传的跨境电商表格运营与财务对账工作台，配套命令行支持 24 种离线模式。支持 Shopify、Shopify Markets、WooCommerce、传统 BigCommerce、Amazon Seller Central 以及 QuickBooks Online / Stripe / PayPal / Xero / FreshBooks 表格处理。文件解析、计算、回滚校验与报告生成都在本机执行。页面内容安全策略设有 `connect-src 'none'`，价格表、成本表和银行流水都留在你的设备上。
+**ImportMedic** 是一款纯浏览器本地运行、零文件上传的跨境电商表格运营与财务对账工作台，也可通过配套命令行离线批处理。支持 Shopify、Shopify Markets、WooCommerce、传统 BigCommerce、Amazon Seller Central 以及 QuickBooks Online / Stripe / PayPal / Xero / FreshBooks 表格处理。文件解析、计算、回滚校验与报告生成都在本机执行。页面内容安全策略设有 `connect-src 'none'`，价格表、成本表和银行流水都留在你的设备上。
 
 ---
 
@@ -35,6 +37,8 @@ CSV 查看页可打开本地修复示例，查看 Windows-1252 编码和带前�
 - [Salla / Zid 商品目录预检](#salla--zid-商品目录预检)
 - [供应商表列映射与换汇定价](#供应商表列映射与换汇定价)
 - [按 SKU 合并 Excel 与 CSV 文件](#按-sku-合并-excel-与-csv-文件)
+- [比较两份 Excel 或 CSV 文件](#比较两份-excel-或-csv-文件)
+- [检查图片替代文本与商品 SEO](#检查图片替代文本与商品-seo)
 - [商品目录去重与 GS1 条码体检（Catalog & Barcode Hygiene）](#商品目录去重与-gs1-条码体检catalog--barcode-hygiene)
 - [Amazon Seller Central 价格走廊更新](#amazon-seller-central-价格走廊更新)
 - [促销活动包与一键还原（Sale Campaign Pack）](#促销活动包与一键还原sale-campaign-pack)
@@ -106,6 +110,18 @@ npm run preview -- --port 4173 --strictPort
 1. 从合并指南或首页工作台打开 **Multi-File Merger**。添加 2–10 份 CSV 或 XLSX，为每份 Excel 选一个可见工作表。核对工具识别出的 SKU 列，`00123` 一类 SKU 应在 Excel 中存为文本。
 2. 选 **Union** 保留所有列，缺失值留空。选 **Intersection** 只保留各表共有的列，并核对被略去的列。同一精确 SKU 在所保留列中完全一致时，默认保留一行。有任一保留列不一致，整批暂停导出。也可明确选 **Keep first** 或 **Keep last**，按当前的文件顺序和表内行序取值。
 3. 核对输入、输出行数和重复源行。可加 `_source_file` 追溯保留行的来源。通过后下载带 BOM 的 UTF-8 CSV，连同审计和 SHA-256 文件校验清单保存。阻断时保留复核证据，待处理后再生成合并 CSV。 [多文件合并规则](docs/subsystems/csv-engine.md#multi-file-merge)
+
+## 比较两份 Excel 或 CSV 文件
+
+1. 在首页工作台的 **目录检查、成本与迁移** 分组选 **Compare Two Excel or CSV Files**，分别添加基准文件和更新文件。Excel 工作簿有多个可见工作表时，选择要比对的表。
+2. 核对两份表的匹配列。Excel 中的标识符应以文本保存，`00123` 和 `123` 会被视为不同的键。出现重复键时停止导出比对结果，可在审计里查看对应的原始行号。
+3. 查看新增、删除、变更和未变更的行，并核对单元格修改前后的原文。符合条件的小数会显示精确到分的差额，基准值允许计算时也会显示百分比变化。通过检查后可下载差异 CSV、离线 HTML 和审计。 [比对规则与输出](docs/subsystems/csv-engine.md#two-file-spreadsheet-diff)
+
+## 检查图片替代文本与商品 SEO
+
+1. 在同一分组选择 **Check Image Alt Text & Product SEO**，选 Shopify、Salla、Zid 或 WooCommerce，再添加商品 CSV。检查结果包含缺失或过长的图片替代文本、过长的 SEO 描述、无效图片链接和重复身份记录。
+2. 核对工具为合格空白项生成的英文或阿语建议，确认描述与图像内容相符。替代文本 125 字符、SEO 描述 160 字符是本地审核阈值。
+3. 没有阻断项且有可补全的内容时，下载带 UTF-8 BOM 的更新 CSV、成对回滚 CSV 和审计 JSON。正常商品分组可以保留同一商品标识下的多行记录。导入前先确认当前店铺支持源文件格式和图片描述列。 [平台范围与导出规则](docs/subsystems/platform-rules.md#bulk-image-alt-text-and-product-seo-audit)
 
 ## 商品目录去重与 GS1 条码体检（Catalog & Barcode Hygiene）
 
@@ -211,7 +227,7 @@ npm run preview -- --port 4173 --strictPort
 
 ## 本地命令行工具（CLI）
 
-用 Node 24 可在浏览器之外运行 24 种离线批处理模式（`repair`、`price-diff`、`verify`、`promo`、`supplier-delta`、`migrate`、`inventory-sync`、`stock-transfer`、`order-picklist`、`cost-creep`、`purchase-order`、`reorder-forecast`、`categorize`、`wholesale-sheet`、`catalog-hygiene`、`reconcile-payouts`、`landed-cost`、`rma-reconcile`、`vat-audit`、`mena-preflight`、`apply-patches`、`supplier-map`、`merge-files`、`qbo-preflight`）。
+用 Node 24 可在浏览器之外运行以下离线批处理模式（`repair`、`price-diff`、`verify`、`promo`、`supplier-delta`、`migrate`、`inventory-sync`、`stock-transfer`、`order-picklist`、`cost-creep`、`purchase-order`、`reorder-forecast`、`categorize`、`wholesale-sheet`、`catalog-hygiene`、`reconcile-payouts`、`landed-cost`、`rma-reconcile`、`vat-audit`、`mena-preflight`、`apply-patches`、`supplier-map`、`merge-files`、`qbo-preflight`、`sheet-diff`、`alt-text-audit`）。
 
 ```sh
 # 1) 多仓库存调拨规划（退出 0 生成调拨与回滚包；重复仓/非法箱规退出 2 并扣留原生 CSV）
@@ -256,6 +272,8 @@ npm run --silent repair-cli -- --mode order-picklist --order shopify-orders=fixt
 
 用 `--mode merge-files` 和多个 `--source` 离线合并表格，或用 `--mode qbo-preflight --input <csv>` 预检一份银行流水或回款文件。两种模式退出码为 `2` 时均保留审计和文件校验清单。 [合并命令](docs/subsystems/cli-automation.md#merge-files) · [银行流水预检命令](docs/subsystems/cli-automation.md#qbo-preflight)
 
+用 `--mode sheet-diff --baseline <csv|xlsx> --updated <csv|xlsx>` 比较两份表，或用 `--mode alt-text-audit --source <csv> --platform <shopify|salla|zid|woocommerce>` 检查商品图片。两种模式都用 `--out-dir <dir>` 指定新建或空目录，退出码为 `2` 时保留审计 JSON 和文件校验清单。 [双表比对命令](docs/subsystems/cli-automation.md#sheet-diff) · [图片审核命令](docs/subsystems/cli-automation.md#alt-text-audit)
+
 `order-picklist` 退出码 `0` 表示生成了拣货单，也包括显式允许的部分拣货。退出码 `2` 表示整批待复核，只保留异常、可核实的缺货明细、审计和文件校验清单。 [拣货命令、选项和阻断示例](docs/subsystems/cli-automation.md#order-picklist)
 
 全部 CLI 参数、退出码及验证步骤见 [docs/subsystems/cli-automation.md](docs/subsystems/cli-automation.md)，各模块技术合同见 [docs/subsystems/README.md](docs/subsystems/README.md)。
@@ -272,6 +290,6 @@ npm run build
 npm run test:e2e
 ```
 
-构建支持通过 `VITE_BASE` 部署到子路径。GitHub Pages 手动发布工作流使用 `VITE_BASE=/import-medic/` 和 `SITE_URL=https://otiapois.github.io`。构建预渲染 22 个路由页面，其中 9 个指南页没有客户端 JavaScript 入口。站点地图包含 11 个可索引页面，其余 11 个路由页面标记为 `noindex,follow`。 [部署与索引配置](docs/subsystems/commercial-and-seo.md#static-routes-and-indexing)
+构建支持通过 `VITE_BASE` 部署到子路径。GitHub Pages 手动发布工作流使用 `VITE_BASE=/import-medic/` 和 `SITE_URL=https://otiapois.github.io`。构建将公开指南预渲染为静态 HTML，指南页不加载客户端 JavaScript。站点地图包含公开指南、首页和改价工作台，其余工作台路由标记为 `noindex,follow`。 [部署与索引配置](docs/subsystems/commercial-and-seo.md#static-routes-and-indexing)
 
 使用 `npm run export:public -- <targetDir>` 从 Git `HEAD` 导出公开源码，包含三份手册以及 CI 和 Pages 工作流。导出会排除内部研究、任务书与草稿。在目标目录使用锁定的发行依赖运行 `npm run typecheck` 和 `npm run build`。 [变更日志](CHANGELOG.md) · [许可](LICENSE) · [第三方许可声明](THIRD_PARTY_NOTICES.md)

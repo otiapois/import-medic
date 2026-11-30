@@ -1,5 +1,5 @@
 import type { Faq } from './catalog';
-import { CSV_VIEWER_PATH, MERGE_LANDING_PATH, QBO_LANDING_PATH, SUPPLIER_MAPPER_LANDING_PATH } from './navigation';
+import { ALT_TEXT_LANDING_PATH, CSV_VIEWER_PATH, MERGE_LANDING_PATH, QBO_LANDING_PATH, SHEET_DIFF_LANDING_PATH, SUPPLIER_MAPPER_LANDING_PATH } from './navigation';
 
 type Locale = 'en' | 'ar';
 type Alternates = Readonly<Record<Locale | 'x-default', string>>;
@@ -29,14 +29,18 @@ export type SupplierMapperLandingPage = StaticLanding & {
   alternates: Alternates;
 } & ({ locale: 'en'; direction: 'ltr' } | { locale: 'ar'; direction: 'rtl' });
 
-export type WorkflowLandingPage<Tool extends 'merge-files' | 'qbo-preflight' = 'merge-files' | 'qbo-preflight'> = StaticLanding & {
+type A8LandingTool = 'merge-files' | 'qbo-preflight';
+type A10LandingTool = 'sheet-diff' | 'alt-text-audit';
+export type WorkflowLandingPage<Tool extends A8LandingTool | A10LandingTool = A8LandingTool> = StaticLanding & {
   tool: Tool;
   locale: 'en';
   direction: 'ltr';
   alternates?: undefined;
 };
 
-export type StaticLandingPage = CsvViewerPage | SupplierMapperLandingPage | WorkflowLandingPage<'merge-files'> | WorkflowLandingPage<'qbo-preflight'>;
+export type StaticLandingPage = CsvViewerPage | SupplierMapperLandingPage | {
+  [Tool in A8LandingTool | A10LandingTool]: WorkflowLandingPage<Tool>;
+}[A8LandingTool | A10LandingTool];
 
 const viewerCopy: LandingCopy = {
   heading: 'CSV viewer and validator',
@@ -145,6 +149,46 @@ const qboCopy: LandingCopy = {
   ],
 };
 
+const diffCopy: LandingCopy = {
+  heading: 'Compare Two Excel or CSV Files for Differences',
+  description: 'Match two local spreadsheets by SKU, handle, or a chosen key. Review added and removed rows, cell differences, and exact cent deltas before you import.',
+  actionLabel: 'Compare two sample spreadsheets',
+  faq: [
+    {
+      question: 'How do I compare two Excel files by SKU?',
+      answer: 'Choose a baseline and an updated CSV or XLSX file. Select a visible worksheet for each workbook when prompted, then compare using the SKU column or another shared identifier.',
+    },
+    {
+      question: 'Will the comparison preserve leading zeros?',
+      answer: 'Text keys are matched exactly, so 00123 and 123 are separate rows. Keep leading zeros in the original file by storing the identifier as text.',
+    },
+    {
+      question: 'What happens when my sheet contains a duplicate key?',
+      answer: 'The comparison holds its report files and identifies the repeated key and source lines so you can correct the sheet or choose another key.',
+    },
+  ],
+};
+
+const altTextCopy: LandingCopy = {
+  heading: 'Fix Missing Shopify Image Alt Text in Bulk from a CSV',
+  description: 'Check a Shopify product CSV for missing image alt text, invalid image URLs, and long SEO descriptions. Review English and Arabic proposals before downloading an update and rollback.',
+  actionLabel: 'Review alt text in a sample catalog',
+  faq: [
+    {
+      question: 'Can I bulk update Shopify image alt text from a CSV?',
+      answer: 'Export the product catalog, audit it locally, and review the proposed text for each flagged image. When the audit is ready, download the update and matching rollback CSVs.',
+    },
+    {
+      question: 'How are the alt text proposals made?',
+      answer: 'The auditor builds deterministic English and Arabic phrases from the product title, variant, and vendor when those fields are present. Check each proposal against its image before importing.',
+    },
+    {
+      question: 'What else does the product SEO audit check?',
+      answer: 'The audit flags duplicate product handles, image URLs with whitespace or without HTTPS, alt text longer than 125 characters, and SEO descriptions longer than 160 characters.',
+    },
+  ],
+};
+
 export const staticLandingPages: readonly StaticLandingPage[] = [
   {
     ...viewerCopy, kind: 'static', tool: 'viewer', path: CSV_VIEWER_PATH,
@@ -165,5 +209,13 @@ export const staticLandingPages: readonly StaticLandingPage[] = [
   {
     ...qboCopy, kind: 'static', tool: 'qbo-preflight', path: QBO_LANDING_PATH,
     title: `${qboCopy.heading} | ImportMedic`, locale: 'en', direction: 'ltr',
+  },
+  {
+    ...diffCopy, kind: 'static', tool: 'sheet-diff', path: SHEET_DIFF_LANDING_PATH,
+    title: `${diffCopy.heading} | ImportMedic`, locale: 'en', direction: 'ltr',
+  },
+  {
+    ...altTextCopy, kind: 'static', tool: 'alt-text-audit', path: ALT_TEXT_LANDING_PATH,
+    title: `${altTextCopy.heading} | ImportMedic`, locale: 'en', direction: 'ltr',
   },
 ];

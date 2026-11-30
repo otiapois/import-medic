@@ -1,5 +1,11 @@
 # Changelog
 
+## v3.9.0 (A10-Infra)
+
+- Compare two CSV or Excel files by an exact key. Review added, removed, changed, and unchanged rows, before and after values, and exact cent differences. Download a diff CSV and standalone offline HTML after the comparison passes. A duplicate key holds those downloads and leaves source evidence in the audit. [Spreadsheet diff](docs/subsystems/csv-engine.md#two-file-spreadsheet-diff) · [CLI](docs/subsystems/cli-automation.md#sheet-diff)
+- Audit image alt text, image URLs, product identity, and SEO text in a product CSV. Review suggested English or Arabic descriptions for eligible blanks, then keep the checked UTF-8 BOM update, rollback, and JSON audit together. Store import compatibility depends on the source format and configured column support. [Image and SEO audit](docs/subsystems/platform-rules.md#bulk-image-alt-text-and-product-seo-audit) · [CLI](docs/subsystems/cli-automation.md#alt-text-audit)
+- Extend the English, Arabic, and Simplified Chinese workbench labels for the merger, QuickBooks bank preflight, spreadsheet diff, and image audit. Add static English guides for comparing Excel or CSV files and auditing Shopify image alt text. Visual design and publication follow in separate stages. [Workbench and guide routes](docs/subsystems/web-ui-seo.md#a10-workbench-tools)
+
 ## v3.8.0 (A8-Infra)
 
 - Merge 2–10 CSV files or selected visible Excel worksheets. Choose all columns or only shared columns. Compare exact SKU text, including leading zeros, review duplicate decisions, and optionally add `_source_file`. Passing runs produce a BOM CSV and retain audit and SHA-256 custody evidence. [Merger](docs/subsystems/csv-engine.md#multi-file-merge) · [CLI](docs/subsystems/cli-automation.md#merge-files)

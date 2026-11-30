@@ -9,19 +9,29 @@ import { useGuidedRequest } from './workbench/GuidedExperience';
 const PayoutReconciler = lazy(() => import('./workbench/payout-reconciliation/PayoutReconciler'));
 const RmaReconciler = lazy(() => import('./workbench/rma-reconcile/RmaReconciler'));
 const VatAuditor = lazy(() => import('./workbench/vat-audit/VatAuditor'));
-const MultiFileMergerPanel = lazy(() => import('./workbench/MultiFileMergerPanel'));
-const QboPreflightPanel = lazy(() => import('./workbench/QboPreflightPanel'));
+const toolPanels = {
+  'merge-files': lazy(() => import('./workbench/MultiFileMergerPanel')),
+  'qbo-preflight': lazy(() => import('./workbench/QboPreflightPanel')),
+  'sheet-diff': lazy(() => import('./workbench/SheetDiffPanel')),
+  'alt-text-audit': lazy(() => import('./workbench/AltTextAuditorPanel')),
+};
 const PricingActionModal = lazy(() => import('./components/PricingActionModal'));
+type Workflow = 'repair' | 'payouts' | 'rma' | 'vat' | keyof typeof toolPanels;
+
+function isToolPanel(mode: string): mode is keyof typeof toolPanels {
+  return Object.hasOwn(toolPanels, mode);
+}
 
 export function AccountingWorkbench({ initialPlatform }: { initialPlatform: PlatformId }) {
   const id = useId();
   const { t } = useUiLocale();
-  const [workflow, setWorkflow] = useState<'repair' | 'payouts' | 'rma' | 'vat' | 'merge-files' | 'qbo-preflight'>('repair');
+  const [workflow, setWorkflow] = useState<Workflow>('repair');
   const [reconcilerVisited, setReconcilerVisited] = useState(false);
   const [rmaVisited, setRmaVisited] = useState(false);
   const [vatVisited, setVatVisited] = useState(false);
   const [pricingModal, setPricingModal] = useState<{ tierId: CommercialTier['id']; origin: HTMLElement } | null>(null);
   const request = useGuidedRequest();
+  const ToolPanel = isToolPanel(workflow) ? toolPanels[workflow] : null;
 
   useEffect(() => {
     const container = document.getElementById('root');
@@ -46,7 +56,7 @@ export function AccountingWorkbench({ initialPlatform }: { initialPlatform: Plat
 
   useLayoutEffect(() => {
     const mode = request?.task.mode;
-    if (mode === 'repair' || mode === 'payouts' || mode === 'rma' || mode === 'vat' || mode === 'merge-files' || mode === 'qbo-preflight') {
+    if (mode === 'repair' || mode === 'payouts' || mode === 'rma' || mode === 'vat' || (mode && isToolPanel(mode))) {
       selectWorkflow(mode);
     }
   }, [request]);
@@ -90,9 +100,9 @@ export function AccountingWorkbench({ initialPlatform }: { initialPlatform: Plat
       <div id={`${id}-single-file`} className="accounting-single-file" hidden={workflow !== 'repair'}>
         <Workbench initialPlatform={initialPlatform} accountingHome active={workflow === 'repair'} />
       </div>
-      {workflow === 'merge-files' || workflow === 'qbo-preflight' ? (
-        <Suspense fallback={<p role="status">Opening the local workbench…</p>}>
-          {workflow === 'merge-files' ? <MultiFileMergerPanel /> : <QboPreflightPanel />}
+      {ToolPanel ? (
+        <Suspense fallback={<p role="status">{t('Opening the local workbench…')}</p>}>
+          <ToolPanel />
         </Suspense>
       ) : null}
       {pricingModal ? (

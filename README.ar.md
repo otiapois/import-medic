@@ -8,7 +8,7 @@
 
 [افتح ImportMedic على GitHub Pages](https://otiapois.github.io/import-medic/)
 
-يفتح الرابط أعلاه النسخة المستضافة. ابنِ الإصدار v3.8.0 محليًا لتجربة دمج الجداول وفحص ملفات المعاملات البنكية وحفظ إعدادات المورّد. في المعاينة المحلية بالإعدادات الافتراضية، افتح المسارات أدناه بعد حذف البادئة `/import-medic`. تتوفّر هذه الميزات والصفحات على GitHub Pages بعد أن ينشر مالك المشروع نسخة تتضمّنها.
+يفتح الرابط أعلاه النسخة المنشورة حاليًا. ابنِ الإصدار v3.9.0 محليًا لمقارنة جدولين وتدقيق النصوص البديلة للصور وبيانات SEO للمنتجات. في المعاينة المحلية بالإعدادات الافتراضية، افتح مسارات الأدلة أدناه بعد حذف البادئة `/import-medic`. يتوفّر الدليلان الجديدان وأداتاهما على GitHub Pages بعد نشر نسخة تتضمّنهما.
 
 - فحص ملفات CSV قبل استيرادها إلى سلة وزد · [English](https://otiapois.github.io/import-medic/salla-zid-csv-import-fix/) · [العربية](https://otiapois.github.io/import-medic/ar/salla-zid-csv-import-fix/)
 - إصلاح ملفات CSV لمتاجر Shopify وWooCommerce · [English](https://otiapois.github.io/import-medic/shopify-woocommerce-csv-repair/) · [العربية](https://otiapois.github.io/import-medic/ar/shopify-woocommerce-csv-repair/)
@@ -16,6 +16,8 @@
 - مطابقة أعمدة المورّد مع سلة أو زد أو Shopify · [English](https://otiapois.github.io/import-medic/supplier-csv-to-salla-zid/) · [العربية](https://otiapois.github.io/import-medic/ar/supplier-csv-to-salla-zid/)
 - دمج ملفات Excel وCSV · [English](https://otiapois.github.io/import-medic/merge-excel-csv-files/)
 - فحص ملف CSV قبل استيراد المعاملات البنكية إلى QuickBooks Online · [English](https://otiapois.github.io/import-medic/import-csv-to-qbo/)
+- مقارنة ملفين من نوع Excel أو CSV · [English](https://otiapois.github.io/import-medic/compare-excel-csv-files/)
+- تدقيق النصوص البديلة للصور وبيانات SEO لمنتجات Shopify دفعة واحدة · [English](https://otiapois.github.io/import-medic/shopify-bulk-image-alt-text-csv/)
 
 اختر **English** أو **العربية** أو **简体中文** من أسفل واجهة العمل لتبديل اللغة مع إبقاء المهمة والملفات المحدّدة. تظهر الواجهة العربية من اليمين إلى اليسار. تبقى عناوين أعمدة CSV وقيمها بلغتها الأصلية.
 
@@ -23,7 +25,7 @@
 
 تفتح صفحة عرض CSV مثالًا في أداة الإصلاح المحلية، بملف يستخدم ترميز Windows-1252 ويحتوي على رمز SKU يبدأ بصفرين (`00123`).
 
-**ImportMedic** مجموعة أدوات مفتوحة المصدر تعمل محليًا بالكامل داخل المتصفح دون رفع أي ملفات. تدعم أداة سطر الأوامر 24 وضعًا دون اتصال. تتيح الأدوات إصلاح وتحديث ومراجعة جداول CSV وXLSX لمتاجر **Shopify** و**Shopify Markets** و**WooCommerce** و**BigCommerce** (النسخة التقليدية) و**Amazon Seller Central**، إضافة إلى جداول المحاسبة في **QuickBooks Online** و**Stripe** و**PayPal** و**Xero** و**FreshBooks**. تُنفّذ عمليات التحليل والحساب والتحقّق من التراجع على جهازك وفق سياسة أمان تمنع اتصالات الشبكة من الواجهة (`Content-Security-Policy: connect-src 'none'`).
+**ImportMedic** مجموعة أدوات مفتوحة المصدر تعمل محليًا بالكامل داخل المتصفح دون رفع أي ملفات. تتضمّن أداة سطر الأوامر أوضاعًا للمعالجة دون اتصال. تتيح الأدوات إصلاح وتحديث ومراجعة جداول CSV وXLSX لمتاجر **Shopify** و**Shopify Markets** و**WooCommerce** و**BigCommerce** (النسخة التقليدية) و**Amazon Seller Central**، إضافة إلى جداول المحاسبة في **QuickBooks Online** و**Stripe** و**PayPal** و**Xero** و**FreshBooks**. تُنفّذ عمليات التحليل والحساب والتحقّق من التراجع على جهازك وفق سياسة أمان تمنع اتصالات الشبكة من الواجهة (`Content-Security-Policy: connect-src 'none'`).
 
 ---
 
@@ -35,6 +37,8 @@
 - [فحص كتالوج سلة وزد قبل الاستيراد](#فحص-كتالوج-سلة-وزد-قبل-الاستيراد)
 - [مطابقة أعمدة المورّد وتحويل أسعار التجزئة](#مطابقة-أعمدة-المورد-وتحويل-أسعار-التجزئة)
 - [دمج ملفات Excel وCSV حسب رمز SKU](#دمج-ملفات-excel-وcsv-حسب-رمز-sku)
+- [مقارنة ملفين من نوع Excel أو CSV](#مقارنة-ملفين-من-نوع-excel-أو-csv)
+- [تدقيق النصوص البديلة للصور وبيانات SEO](#تدقيق-النصوص-البديلة-للصور-وبيانات-seo)
 - [العروض الترويجية وقوائم أسعار الجملة B2B](#العروض-الترويجية-وقوائم-أسعار-الجملة-b2b)
 - [مزامنة المخزون، النقل بين المستودعات، وأوامر الشراء](#مزامنة-المخزون-النقل-بين-المستودعات-وأوامر-الشراء)
 - [قائمة تجهيز الطلبات من عدة قنوات](#قائمة-تجهيز-الطلبات-من-عدة-قنوات)
@@ -102,6 +106,18 @@ npm run preview -- --port 4173 --strictPort
 2. يحتفظ خيار **Union** بجميع الأعمدة ويترك الخلايا المفقودة فارغة. يحتفظ **Intersection** بالأعمدة المشتركة فقط. راجع الأعمدة المستبعدة. عند تطابق رمز SKU نصيًا، يحتفظ الإعداد الافتراضي بصف واحد إذا تطابقت قيم الأعمدة المختارة، ويوقف التصدير عند اختلافها. يتيح الخياران **Keep first** و**Keep last** اختيار أول صف أو آخره حسب ترتيب الملفات والصفوف.
 3. راجع عدد الصفوف قبل الدمج وبعده وأسطر التكرار. أضف `_source_file` لتتبّع الملف الذي أُخذ منه كل صف. عند اجتياز الفحص، نزّل CSV بترميز UTF-8 مع BOM واحتفظ بسجل التدقيق وملف بصمات SHA-256. إذا توقّفت الدفعة، يمكنك مراجعة الأدلة ومعالجة السبب قبل إعادة التشغيل. [قواعد دمج الملفات](docs/subsystems/csv-engine.md#multi-file-merge)
 
+## مقارنة ملفين من نوع Excel أو CSV
+
+1. في واجهة العمل الرئيسية، اختر **Compare Two Excel or CSV Files** من مجموعة **الكتالوجات والتكاليف والترحيل**. أضف الملف المرجعي والملف المحدّث. إذا احتوى ملف Excel على أكثر من ورقة عمل ظاهرة، اختر الورقة المعنيّة.
+2. راجع أعمدة المطابقة. خزّن المعرّفات كنص في Excel، إذ يُعامل `00123` و`123` على أنّهما معرّفان مختلفان. عند تكرار أحد المعرّفات، يتوقّف إصدار المقارنة ويبيّن سجل التدقيق أسطر المصدر المعنيّة.
+3. راجع الصفوف المضافة والمحذوفة والمعدّلة والتي بقيت كما هي، وقارن القيم القديمة والجديدة في الخلايا المعدّلة. تظهر الفروق بالسنت والنسبة المئوية عندما تسمح القيم بذلك. بعد اجتياز الفحص، نزّل ملف الفروق CSV وتقرير HTML للعرض دون اتصال وسجل التدقيق. [قواعد المقارنة والملفات الناتجة](docs/subsystems/csv-engine.md#two-file-spreadsheet-diff)
+
+## تدقيق النصوص البديلة للصور وبيانات SEO
+
+1. في المجموعة نفسها، اختر **Check Image Alt Text & Product SEO** وحدّد Shopify أو سلة أو زد أو WooCommerce ثم أضف ملف CSV للمنتجات. يعرض التدقيق النصوص البديلة الناقصة، والنصوص وأوصاف SEO الطويلة، وروابط الصور غير الصالحة، ومعرّفات المنتجات أو الصور المكرّرة.
+2. راجع الاقتراحات العربية أو الإنجليزية للخانات الفارغة المؤهّلة، وتحقّق من أنّ كل اقتراح يصف ما يظهر في الصورة. يستخدم التدقيق حدًّا للمراجعة قدره 125 حرفًا للنص البديل و160 حرفًا لوصف SEO.
+3. إذا اجتاز الملف الفحوص التي توقف التصدير وكان فيه تعديل مؤهّل، نزّل ملفَي التحديث والتراجع بترميز UTF-8 مع BOM، إضافةً إلى سجل JSON. قد تبقى عدّة صفوف للمعرّف نفسه إذا كانت تنتمي إلى مجموعة منتج واحدة. تحقّق من أنّ أداة الاستيراد في متجرك تدعم صيغة الملف وعمود وصف الصور قبل استخدام الملفين. [المنصّات وخيارات التصدير](docs/subsystems/platform-rules.md#bulk-image-alt-text-and-product-seo-audit)
+
 ## العروض الترويجية وقوائم أسعار الجملة B2B
 
 - **Sale Campaign Pack**: جهّز ملف بدء الحملة وملف إنهاء الحملة (Revert) بخصم نسبي أو ثابت مع حد أدنى إلزامي لسعر التجزئة وتقرير موافقة يعمل دون اتصال.
@@ -168,7 +184,7 @@ npm run preview -- --port 4173 --strictPort
 
 ## التشغيل من سطر الأوامر (CLI)
 
-يدعم `repair-cli` 24 وضعًا دون اتصال بالإنترنت (`repair` و`price-diff` و`verify` و`promo` و`supplier-delta` و`migrate` و`inventory-sync` و`stock-transfer` و`order-picklist` و`cost-creep` و`purchase-order` و`reorder-forecast` و`categorize` و`wholesale-sheet` و`catalog-hygiene` و`reconcile-payouts` و`landed-cost` و`rma-reconcile` و`vat-audit` و`mena-preflight` و`apply-patches` و`supplier-map` و`merge-files` و`qbo-preflight`).
+يمكنك تشغيل `repair-cli` دون اتصال بالإنترنت في الأوضاع التالية (`repair` و`price-diff` و`verify` و`promo` و`supplier-delta` و`migrate` و`inventory-sync` و`stock-transfer` و`order-picklist` و`cost-creep` و`purchase-order` و`reorder-forecast` و`categorize` و`wholesale-sheet` و`catalog-hygiene` و`reconcile-payouts` و`landed-cost` و`rma-reconcile` و`vat-audit` و`mena-preflight` و`apply-patches` و`supplier-map` و`merge-files` و`qbo-preflight` و`sheet-diff` و`alt-text-audit`).
 
 ```sh
 npm run --silent repair-cli -- --mode stock-transfer \
@@ -201,6 +217,8 @@ npm run --silent repair-cli -- --mode order-picklist --order shopify-orders=fixt
 
 استخدم `--mode merge-files` مع خيار `--source` لكل ملف، أو `--mode qbo-preflight --input <csv>` لفحص ملف معاملات بنكية أو دفعات واحد. يحتفظ كلا الوضعين بسجل التدقيق وملف البصمات عند الخروج بالحالة `2`. [أمر الدمج](docs/subsystems/cli-automation.md#merge-files) · [أمر الفحص البنكي](docs/subsystems/cli-automation.md#qbo-preflight)
 
+استخدم `--mode sheet-diff --baseline <csv|xlsx> --updated <csv|xlsx>` لمقارنة ملفين، أو `--mode alt-text-audit --source <csv> --platform <shopify|salla|zid|woocommerce>` لتدقيق صور المنتجات. حدّد مجلدًا جديدًا لكل تشغيل باستخدام `--out-dir <dir>`. يبقى سجل JSON وملف البصمات عند الخروج بالحالة `2`. [أمر المقارنة](docs/subsystems/cli-automation.md#sheet-diff) · [أمر تدقيق الصور](docs/subsystems/cli-automation.md#alt-text-audit)
+
 تعني حالة الخروج `0` في وضع `order-picklist` أن قائمة التجهيز متاحة، وقد تقتصر على الأصناف المتوفرة عند السماح بذلك صراحةً. تعني الحالة `2` أن الدفعة متوقفة، وتبقى ملفات الاستثناءات والنواقص التي أمكن التحقق منها والتدقيق وبصمات الملفات. [أوامر تجهيز الطلبات وخياراتها وحالات الخروج](docs/subsystems/cli-automation.md#order-picklist)
 
 راجع الخيارات الكاملة في [docs/subsystems/cli-automation.md](docs/subsystems/cli-automation.md) وعقود الأنظمة الفرعية في [docs/subsystems/README.md](docs/subsystems/README.md).
@@ -217,6 +235,6 @@ npm run build
 npm run test:e2e
 ```
 
-يدعم البناء النشر في مجلد فرعي عبر `VITE_BASE`. يستخدم سير عمل GitHub Pages اليدوي `VITE_BASE=/import-medic/` و`SITE_URL=https://otiapois.github.io`. ينتج البناء 22 صفحة مسار، منها تسع صفحات إرشادية بلا نقطة دخول JavaScript. تضمّ خريطة الموقع 11 صفحة قابلة للفهرسة، وتحمل الصفحات الـ11 الأخرى توجيه `noindex,follow`. [إعدادات النشر والفهرسة](docs/subsystems/commercial-and-seo.md#static-routes-and-indexing)
+يدعم البناء النشر في مجلد فرعي عبر `VITE_BASE`. يستخدم سير عمل GitHub Pages اليدوي `VITE_BASE=/import-medic/` و`SITE_URL=https://otiapois.github.io`. ينشئ البناء صفحات الأدلة بصيغة HTML ثابتة من دون تحميل JavaScript. تضمّ خريطة الموقع الأدلة والصفحة الرئيسية واستوديو تحديث الأسعار. تحمل مسارات واجهات العمل الأخرى توجيه `noindex,follow`. [إعدادات النشر والفهرسة](docs/subsystems/commercial-and-seo.md#static-routes-and-indexing)
 
 استخدم `npm run export:public -- <targetDir>` لتصدير الشيفرة من آخر التزام في Git مع الأدلة الثلاثة وسيرَي عمل CI وPages. يستبعد التصدير الأبحاث الداخلية وملفات المهام والمسودّات. وفّر التبعيات المحدّدة للإصدار ثم شغّل `npm run typecheck` و`npm run build` من المجلد الناتج. [سجل التغييرات](CHANGELOG.md) · [الترخيص](LICENSE) · [إشعارات الجهات الخارجية](THIRD_PARTY_NOTICES.md)

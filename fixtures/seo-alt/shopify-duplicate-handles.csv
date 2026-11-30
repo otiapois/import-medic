@@ -1,0 +1,4 @@
+Handle,Title,Variant SKU,Image Src,Image Position,Image Alt Text
+mug,First mug,00123,https://images.example.test/mug.jpg,1,
+bowl,First bowl,00007,https://images.example.test/bowl.jpg,1,
+mug,Different mug,00124,https://images.example.test/mug-other.jpg,1,

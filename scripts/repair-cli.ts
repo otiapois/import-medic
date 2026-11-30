@@ -7,6 +7,7 @@ import { amazonFileExtension } from '../src/core/amazon-price-diff';
 import { sha256, type RepairCustody } from '../src/core/audit/custody';
 import { cliModes, createCustodyManifest, dispatchCli, importPlatforms, storePlatforms, type CliArtifact, type CliInventorySupplier, type CliRequest, type DeltaSource, type PriceSupplier } from '../src/core/cli/dispatch';
 import { isSafeFileName, isSafeLocalPath } from '../src/core/cli/paths';
+import { maxSheetDiffSourceBytes } from '../src/core/diff/sheet-diff';
 import { PLATFORM_IDS, repairCsvWithBytes } from '../src/core/index';
 import { inlineRepairKinds } from '../src/core/inline-repair/engine';
 import { allocationMethods, dutyBases } from '../src/core/landed-cost/allocator';
@@ -14,6 +15,7 @@ import { maxMenaCatalogSourceBytes } from '../src/core/mena-catalog/engine';
 import { mergeAlignments, mergeDuplicatePolicies } from '../src/core/merge/multi-file-merger';
 import { orderPicklistChannels } from '../src/core/order-picklist/types';
 import { purchaseOrderPolicies } from '../src/core/purchase-order/engine';
+import { altTextLanguages, altTextPlatforms, maxAltTextSourceBytes } from '../src/core/seo-alt/alt-text-auditor';
 import { hasDuplicateKeys, profileText } from '../src/core/shopify-price-diff/settings-validation';
 import { conflictPolicies } from '../src/core/shopify-price-diff/types';
 import { parseWorkspaceProfile } from '../src/core/shopify-price-diff/workspace-profile';
@@ -98,6 +100,7 @@ const supplierFlags = ['supplier', 'sheet', 'sheet-b64', 'recipe', 'label', 'lab
 const inventorySupplierFlags = ['supplier', 'sheet', 'sheet-b64', 'sku-column', 'sku-column-b64', 'quantity-column', 'quantity-column-b64'];
 const orderSupplierFlags = ['supplier', 'sheet', 'sheet-b64', 'supplier-label', 'supplier-label-b64'];
 const mergeSourceFlags = ['source', 'sheet', 'sheet-b64'];
+const sheetDiffSelectionFlags = ['baseline-sheet', 'updated-sheet', 'key-column', 'baseline-key-column', 'updated-key-column'];
 const periodFlags = ['period', ...['period-label', 'period-sheet', 'period-sku-column', 'period-cost-column']
   .flatMap((name) => [name, name + '-b64'])];
 const checks = ['mapping', 'currency', 'fx'] as const;
@@ -108,6 +111,8 @@ const deltaFlags = deltaSides.flatMap(side => [side, `${side}-sheet`, `${side}-s
 const scopeFlags = ['sku-prefix', 'sku', 'handle', 'tag'];
 const transferLocations = ['donor-location', 'recipient-location', 'donor-priority'].flatMap(name => [name, name + '-b64']);
 const modeFlags = {
+  'sheet-diff': ['baseline', 'updated', ...sheetDiffSelectionFlags.flatMap(flag => [flag, `${flag}-b64`])],
+  'alt-text-audit': ['source', 'platform', 'language', 'alt-column', 'alt-column-b64'],
   repair: ['platform', 'generated-at', ...repairFlags],
   'price-diff': ['platform', 'baseline', ...supplierFlags, 'bom', 'bom-pricing-supplier', 'market', 'market-b64',
     'store-label', 'store-label-b64', ...checks.flatMap(check => [`confirm-${check}`, `confirm-${check}-supplier`]),
@@ -152,6 +157,8 @@ const allOptions = Object.fromEntries([...new Set([...sharedFlags, ...Object.val
   [name, { type: booleanFlags.has(name) ? 'boolean' as const : 'string' as const, ...(name === 'help' ? { short: 'h' } : {}) }]));
 
 const modeUsage = {
+  'sheet-diff': '--baseline <csv|xlsx> --updated <csv|xlsx> [--baseline-sheet <name>] [--updated-sheet <name>] [--key-column <header> | --baseline-key-column <header> --updated-key-column <header>]',
+  'alt-text-audit': '--source <csv> --platform <shopify|salla|zid|woocommerce> [--language <en|ar>] [--alt-column <exact image alt-text or description header>]',
   repair: '--platform <repair-platform> <input.csv>',
   'price-diff': '--platform <store|amazon> --baseline <csv> --supplier <csv|xlsx> [--sheet <name>] [--recipe <json>] … (Amazon takes one proposal; each file may be csv|tsv|txt)',
   verify: '--platform <store|amazon> --baseline <csv> --candidate <csv> [--matched-update <csv>] (Amazon also accepts tsv|txt)',
@@ -344,6 +351,20 @@ async function explicitMain(args: string[]) {
   const number = (value: string) => Number(rowNumber.parse(value));
   let request: CliRequest;
   switch (mode) {
+    case 'sheet-diff': {
+      const extension = /\.(?:csv|xlsx)$/i;
+      request = { mode, baseline: { ...read('baseline', option('baseline'), extension, maxSheetDiffSourceBytes), worksheet: named('baseline-sheet') },
+        updated: { ...read('updated', option('updated'), extension, maxSheetDiffSourceBytes), worksheet: named('updated-sheet') },
+        options: { keyColumn: named('key-column'), baselineKeyColumn: named('baseline-key-column'), updatedKeyColumn: named('updated-key-column') } };
+      break;
+    }
+    case 'alt-text-audit': {
+      request = { mode, source: read('source', option('source'), csv, maxAltTextSourceBytes), options: {
+        platform: z.enum(altTextPlatforms).parse(required('platform')), language: z.enum(altTextLanguages).optional().parse(option('language')),
+        altColumn: named('alt-column'),
+      } };
+      break;
+    }
     case 'merge-files': {
       const groups = groupedInputs('source', mergeSourceFlags);
       if (groups.length < 2 || groups.length > 10) throw new Error('Provide two to ten --source inputs.');

@@ -3,7 +3,9 @@ import { RECOGNIZED_RULE_IDS } from '../core/index';
 import { AccountingWorkbench } from './AccountingWorkbench';
 import { App } from './App';
 import { getInitialWorkbenchKind } from './initial-workbench';
+import { AltTextLandingShell } from './pages/AltTextLandingShell';
 import { CsvViewerLandingShell, SupplierMapperLandingShell } from './pages/CsvViewerLandingShell';
+import { DiffLandingShell } from './pages/DiffLandingShell';
 import { MergeLandingShell } from './pages/MergeLandingShell';
 import { QboLandingShell } from './pages/QboLandingShell';
 import { SeoLandingShell } from './pages/SeoLandingShell';
@@ -80,7 +82,9 @@ export function renderPage(page: Page, canonical: string, indexable: boolean, al
     app: landing ? renderToStaticMarkup(isStaticLandingPage(page)
       ? page.tool === 'viewer' ? <CsvViewerLandingShell page={page} />
         : page.tool === 'supplier-mapper' ? <SupplierMapperLandingShell page={page} />
-        : page.tool === 'merge-files' ? <MergeLandingShell page={page} /> : <QboLandingShell page={page} />
+        : page.tool === 'merge-files' ? <MergeLandingShell page={page} />
+        : page.tool === 'qbo-preflight' ? <QboLandingShell page={page} />
+        : page.tool === 'sheet-diff' ? <DiffLandingShell page={page} /> : <AltTextLandingShell page={page} />
       : <SeoLandingShell page={page} />)
       : renderToString(<App page={page} workbench={workbenches[kind!]} staticContent={{
         header: <SiteHeader page={page} />,

@@ -88,6 +88,8 @@ test('all 12 direct URLs serve independent, complete static pages and hydrate th
     '/ar/supplier-csv-to-salla-zid',
     '/merge-excel-csv-files',
     '/import-csv-to-qbo',
+    '/compare-excel-csv-files',
+    '/shopify-bulk-image-alt-text-csv',
   ].map((path) => new URL(path, canonicals[0]).href).sort());
   const robots = await page.request.get('/robots.txt');
   expect(robots.ok()).toBe(true);

@@ -1,5 +1,6 @@
 import type { MouseEvent } from 'react';
 import type { GuidedTask, StarterTaskId } from '../../core/ux/guided-catalog';
+import { useUiLocale } from '../i18n/useUiLocale';
 import { mountSitePath } from '../seo/base-path.mjs';
 import { downloadFile } from './downloadFile';
 
@@ -12,15 +13,18 @@ export default function GuidedTaskOptions({ tasks, onFollow }: {
   tasks: readonly GuidedTask[];
   onFollow: (event: MouseEvent<HTMLAnchorElement>, task: GuidedTask) => void;
 }) {
-  return tasks.map((task) => (
-    <li key={task.id}>
+  const { copy } = useUiLocale();
+  const auditTasks: Partial<Record<GuidedTask['id'], NonNullable<typeof copy>['auditTasks']['sheet-diff']>> | undefined = copy?.auditTasks;
+  return tasks.map((task) => {
+    const localized = auditTasks?.[task.id] ?? task;
+    return <li key={task.id}>
       <a href={mountSitePath(`${task.route}#task=${task.id}`, import.meta.env.BASE_URL)}
         aria-labelledby={`guided-title-${task.id}`} aria-describedby={`guided-format-${task.id} guided-outcome-${task.id}`}
         onClick={(event) => onFollow(event, task)}>
-        <strong id={`guided-title-${task.id}`}>{task.title}</strong>
-        <span className="guided-format" id={`guided-format-${task.id}`}>{task.formats}</span>
+        <strong id={`guided-title-${task.id}`}>{localized.title}</strong>
+        <span className="guided-format" id={`guided-format-${task.id}`}>{localized.formats}</span>
       </a>
-      <p id={`guided-outcome-${task.id}`}>{task.outcome} {task.formatNote}</p>
-    </li>
-  ));
+      <p id={`guided-outcome-${task.id}`}>{localized.outcome} {localized.formatNote}</p>
+    </li>;
+  });
 }

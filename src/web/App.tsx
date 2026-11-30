@@ -86,7 +86,7 @@ export function App({ page, workbench: Workbench, staticContent, staticHtml }: {
           aria-haspopup="dialog" aria-keyshortcuts={characterKeys ? '?' : undefined}
           onClick={(event) => setShortcutOrigin(event.currentTarget)}>{ui.t('Shortcuts (?)')}</button>
         {page.footerLinks?.map(({ path, label }) => (
-          <a href={mountSitePath(path, import.meta.env.BASE_URL)} key={path}>{label}</a>
+          <a href={mountSitePath(path, import.meta.env.BASE_URL)} key={path}>{ui.copy?.auditLinks[path] ?? label}</a>
         ))}
         <LocaleSwitcherSlot compact />
       </footer>

@@ -25,6 +25,7 @@ import { createCustodyManifest, dispatchCli, type CliResult } from '../../../src
 import { isSafeFileName, isSafeLocalPath } from '../../../src/core/cli/paths';
 import { buildCostCreep } from '../../../src/core/cost-creep/engine';
 import { decodeCsv, parseCsv, serializeCsv, serializeCsvRecords } from '../../../src/core/csv';
+import { compareSheets } from '../../../src/core/diff/sheet-diff';
 import { guardSpreadsheetCell } from '../../../src/core/formula-guard';
 import { createInlineRepairLedger } from '../../../src/core/inline-repair/engine';
 import { buildInventorySync } from '../../../src/core/inventory-sync/engine';
@@ -40,6 +41,7 @@ import { buildReorderForecast, reorderForecastFilenames } from '../../../src/cor
 import { reconcileRma } from '../../../src/core/rma-reconcile/engine';
 import { readOrders } from '../../../src/core/rma-reconcile/source';
 import type { RmaIssue } from '../../../src/core/rma-reconcile/types';
+import { auditAltText } from '../../../src/core/seo-alt/alt-text-auditor';
 import { createBookkeeperSignoffHtml } from '../../../src/core/repair/bookkeeper-signoff';
 import { escapeReportText, offlineReportCsp } from '../../../src/core/report-html';
 import { buildMultiSupplierDiff, buildPriceDiff, parseBaseline, parseSupplier } from '../../../src/core/shopify-price-diff';
@@ -3158,7 +3160,7 @@ describe('M31 deterministic guided intake and progress', () => {
   let prior: typeof fuzzExecutions;
   beforeAll(() => { prior = { ...fuzzExecutions }; });
 
-  type M31TaskId = Exclude<GuidedTaskId, 'merge-files' | 'qbo-preflight'>;
+  type M31TaskId = Exclude<GuidedTaskId, 'merge-files' | 'qbo-preflight' | 'sheet-diff' | 'alt-text-audit'>;
   const studio = '/shopify-price-update-diff';
   const destinations: Record<M31TaskId, readonly [string, string, string?]> = {
     repair: ['/', 'repair'], categorize: ['/', 'repair', 'categorize'],
@@ -3289,7 +3291,7 @@ describe('M31 deterministic guided intake and progress', () => {
   }
 
   const guidedM31 = GUIDED_TASK_GROUPS.flatMap(({ tasks }) => tasks).flatMap(task =>
-    task.id === 'merge-files' || task.id === 'qbo-preflight' ? [] : [{ task, id: task.id }]);
+    Object.hasOwn(destinations, task.id) ? [{ task, id: task.id as M31TaskId }] : []);
   it.each(guidedM31.map((entry, index) => ({ ...entry, index })))('replays 120 $id starters through the real intake', async ({ task, id, index }) => {
     await checkAsyncFuzz(fc.asyncProperty(
       fc.nat({ max: 1_000_000 }), fc.constantFrom('small shop', 'café, "mugs"', 'متجر', '箱 📦'), fc.boolean(), fc.boolean(),
@@ -3955,7 +3957,74 @@ describe('A8 exact merge, QuickBooks projection and supplier presets', () => {
   });
 });
 
-it('accounts for all 81,160 seeded executions without skips', () => {
-  expect(fuzzExecutions).toEqual({ accepted: 81_160, discarded: 0, properties: 134 });
+describe('A10 exact sheet diff and alt-text synthesis', () => {
+  it('conserves signed cents and source evidence across reversals and exact leading-zero keys', () => {
+    const amount = fc.bigInt({ min: -(10n ** 28n), max: 10n ** 28n });
+    checkFuzz(fc.property(fc.integer({ min: 1, max: 999_999 }), amount, amount, amount, amount, fc.boolean(),
+      (identity, first, next, second, last, reorder) => {
+        const key = String(identity);
+        const zeroKey = '00' + key;
+        const baseline = { filename: 'baseline.csv', bytes: csvBytes(['SKU', 'Price'], [[zeroKey, cents(first)],
+          [key, cents(second)], ['removed', '10.00']]) };
+        const rows = [[key, cents(last)], [zeroKey, cents(next)], ['added', '1.00']];
+        const updated = { filename: 'updated.csv', bytes: reorder ? csvBytes(['Price', 'SKU'], rows.map(row => [...row].reverse())) : csvBytes(['SKU', 'Price'], rows) };
+        const forward = compareSheets(baseline, updated);
+        const reverse = compareSheets(updated, baseline);
+        expect(forward.status).toBe('ready');
+        expect(reverse.status).toBe('ready');
+        expect(forward.summary).toEqual({ ...reverse.summary, added: reverse.summary.removed, removed: reverse.summary.added });
+        for (const [id, before, after, lines] of [[zeroKey, first, next, [2, 3]], [key, second, last, [3, 2]]] as const) {
+          const forwardRow = forward.rows.find(row => row.key === id)!;
+          const reverseRow = reverse.rows.find(row => row.key === id)!;
+          expect([forwardRow.baselineLine, forwardRow.updatedLine]).toEqual(lines);
+          expect([reverseRow.updatedLine, reverseRow.baselineLine]).toEqual(lines);
+          if (before === after) {
+            expect([forwardRow.status, reverseRow.status]).toEqual(['unchanged', 'unchanged']);
+          } else {
+            expect(forwardRow.changes[0]).toMatchObject({ before: cents(before), after: cents(after), deltaCents: (after - before).toString() });
+            expect(BigInt(forwardRow.changes[0].deltaCents!) + BigInt(reverseRow.changes[0].deltaCents!)).toBe(0n);
+            expect(forwardRow.changes[0].percent).toEqual(before === 0n ? null : {
+              numerator: ((after - before) * 100n).toString(), denominator: (before < 0n ? -before : before).toString(),
+            });
+          }
+        }
+        expect(forward.rows.find(row => row.key === 'removed')!.changes[0].deltaCents).toBeNull();
+        expect(reverse.rows.find(row => row.key === 'removed')!.status).toBe('added');
+      },
+    ), { seed: seed + 3901, numRuns: 1_600 });
+  });
+
+  it('emits deterministic bounded formula-safe EN/AR proposals and never silently changes source values', () => {
+    checkFuzz(fc.property(fc.constantFrom('=', '+', '-', '@', '＝', '\t', '\u202e=', ''),
+      fc.constantFrom('Stoneware', 'صحن', '杯子', '🛍️'), fc.nat({ max: 160 }), fc.boolean(),
+      (prefix, label, width, arabic) => {
+        const title = prefix + label.repeat(width + 1);
+        const original = ['a', title, 'Orange', 'Harbor', '00123', 'https://images.example.test/cup.jpg', '', '12.3400'];
+        const source = { filename: 'catalog.csv', bytes: csvBytes(['Handle', 'Title', 'Option1 Value', 'Vendor', 'Variant SKU',
+          'Image Src', 'Image Alt Text', 'Variant Price'], [original]) };
+        const options = { platform: 'shopify' as const, language: arabic ? 'ar' as const : 'en' as const };
+        const result = auditAltText(source, options);
+        expect(result.proposals).toEqual(auditAltText(source, options).proposals);
+        expect(result.proposals).toHaveLength(1);
+        const { en, ar, after } = result.proposals[0];
+        expect(after).toBe(arabic ? ar : en);
+        for (const text of [en, ar]) {
+          expect(guardSpreadsheetCell(text)).toBe(text);
+          expect(Array.from(text).length).toBeLessThanOrEqual(125);
+        }
+        if (prefix !== '') {
+          expect(result).toMatchObject({ status: 'blocked', importCsv: null, rollbackCsv: null });
+        } else {
+          expect(result.status).toBe('ready');
+          expect(parseCsv(decodeCsv(result.importCsv!).text).records[1].cells).toEqual(original.map((cell, i) => i === 6 ? after : cell));
+          expect(parseCsv(decodeCsv(result.rollbackCsv!).text).records[1].cells).toEqual(original);
+        }
+      },
+    ), { seed: seed + 3902, numRuns: 1_600 });
+  });
+});
+
+it('accounts for all 84,360 seeded executions without skips', () => {
+  expect(fuzzExecutions).toEqual({ accepted: 84_360, discarded: 0, properties: 136 });
   console.info(`Deterministic fuzz: ${fuzzExecutions.accepted} accepted, ${fuzzExecutions.discarded} discarded across ${fuzzExecutions.properties} properties.`);
 });

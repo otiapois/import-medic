@@ -5,6 +5,8 @@ const demoRoutes = {
   repair: '/',
   'merge-files': '/',
   'qbo-preflight': '/',
+  'sheet-diff': '/',
+  'alt-text-audit': '/',
   'salla-zid': SHOPIFY_PRICE_UPDATE_PATH,
 } as const satisfies Partial<Record<GuidedTask['id'], GuidedTask['route']>>;
 

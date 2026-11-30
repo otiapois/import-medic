@@ -60,8 +60,8 @@ function clientBundleBudget(): Plugin {
             measured.add(name);
             pending.push(...chunk.imports);
             const deferredModule = Object.keys(chunk.modules).find(id =>
-              /[/\\](?:node_modules[/\\](?:fast-xml-parser|zod)|src[/\\]core[/\\](?:xlsx|supplier-mapper|inline-repair|merge|qbo|supplier))[/\\]/.test(id) ||
-              /[/\\]src[/\\]web[/\\](?:workbench[/\\](?:SupplierMapperPanel|MultiFileMergerPanel|QboPreflightPanel|SupplierPresetSlot)\.tsx|seo[/\\]static-landings\.ts|i18n[/\\](?:ar|zh-CN)\.ts|workers[/\\]catalogSession\.ts)$/.test(id));
+              /[/\\](?:node_modules[/\\](?:fast-xml-parser|zod)|src[/\\]core[/\\](?:xlsx|supplier-mapper|inline-repair|merge|qbo|supplier|diff|seo-alt))[/\\]/.test(id) ||
+              /[/\\]src[/\\]web[/\\](?:workbench[/\\](?:SupplierMapperPanel|MultiFileMergerPanel|QboPreflightPanel|SupplierPresetSlot|SheetDiffPanel|AltTextAuditorPanel)\.tsx|seo[/\\]static-landings\.ts|i18n[/\\](?:ar|zh-CN)\.ts|workers[/\\]catalogSession\.ts)$/.test(id));
             if (deferredModule) this.error('Client entry ' + entry.fileName + ' eagerly imports ' + deferredModule);
             let cost = costs.get(name);
             if (!cost) {

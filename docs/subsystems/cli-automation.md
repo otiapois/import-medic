@@ -15,11 +15,11 @@ Every explicit mode needs `--mode <mode>` and `--out-dir <dir>`. Choose a new or
 
 | Exit | Meaning | Files |
 | --- | --- | --- |
-| `0` | The run completed and its output passed local checks. `verify` reports `PASS`. `mena-preflight` and `order-picklist` can return `partial` for a checked subset. A price diff, inventory sync, or stock transfer with no changes can pass without a native pair. | Available mode outputs and `custody-manifest.json` |
+| `0` | The run completed and its output passed local checks. `verify` reports `PASS`. `mena-preflight` and `order-picklist` can return `partial` for a checked subset. A price diff, inventory sync, stock transfer, or image alt-text audit with no changes can pass without a native pair. | Available mode outputs and `custody-manifest.json` |
 | `2` | The run completed with a hold, unsafe result, or reconciliation exceptions. `verify` reports `FAIL_UNSAFE`. | The manifest and mode-specific review files. Native import files are withheld on a hold. Payout reconciliation also leaves the individually proven pairs for review. |
 | `1` | Usage, filesystem, or execution error. | Read stderr and treat the run as failed. A completed batch receipt is unavailable. |
 
-A completed explicit batch with exit `0` or `2` writes one JSON line to stdout with `mode`, `status`, `exitCode`, and `outputs`, an array of the output filenames including the manifest. Use `npm run --silent repair-cli -- …` to suppress npm's script banner. `verify` uses `PASS` or `FAIL_UNSAFE`. The other modes use `ready` or `blocked`, with `partial` for scoped `mena-preflight` or `order-picklist` output and `no-changes` for a valid price diff, inventory sync, or stock transfer that would leave the relevant quantities or catalog cells unchanged. A help invocation prints usage text.
+A completed explicit batch with exit `0` or `2` writes one JSON line to stdout with `mode`, `status`, `exitCode`, and `outputs`, an array of the output filenames including the manifest. Use `npm run --silent repair-cli -- …` to suppress npm's script banner. `verify` uses `PASS` or `FAIL_UNSAFE`. The other modes use `ready` or `blocked`, with `partial` for scoped `mena-preflight` or `order-picklist` output and `no-changes` for a valid price diff, inventory sync, stock transfer, or image alt-text audit that leaves the applicable cells unchanged. A help invocation prints usage text.
 
 Options ending in `-b64` accept canonical unpadded base64url of UTF-8 text. They can carry values with shell metacharacters. For example, use `node -p "Buffer.from('Q4 Prices').toString('base64url')"` to encode a worksheet name. For a single value, choose one spelling of the option.
 
@@ -539,6 +539,34 @@ npm run --silent repair-cli -- --mode qbo-preflight --input fixtures/quickbooks/
 ```
 
 Exit `0` writes each available `qbo-preflight-001.csv`, `qbo-preflight-002.csv`, and subsequent part, plus `qbo-preflight-audit.json` and `custody-manifest.json`. Exit `2` keeps the audit and manifest. Use the audit to review physical source lines and duplicate transaction fingerprints. Each ready part follows the 1,000-transaction and 350,000-byte limits including the header in the byte count. [Input conventions and QuickBooks import setup](platform-rules.md#quickbooks-online-bank-csv-preflight)
+
+## sheet-diff
+
+Provide `--baseline <csv|xlsx>`, `--updated <csv|xlsx>`, and a fresh `--out-dir <dir>`. A single visible Excel worksheet is selected automatically.
+
+| Option | Meaning |
+| --- | --- |
+| `--baseline-sheet <name>`, `--updated-sheet <name>` | Exact visible worksheet on the named side. Choose a worksheet explicitly when an XLSX file contains multiple visible sheets. |
+| `--key-column <header>` | Exact key header used in both sources. |
+| `--baseline-key-column <header>`, `--updated-key-column <header>` | Set both exact key headers when they differ. Use this pair or the common-key flag. |
+
+The worksheet and key options each accept a `-b64` spelling. Without explicit key flags, the engine attempts to identify an unambiguous SKU, Variant SKU, Handle, or URL handle key.
+
+```sh
+npm run --silent repair-cli -- --mode sheet-diff --baseline fixtures/sheet-diff/baseline.csv --updated fixtures/sheet-diff/updated.csv --out-dir ./batches/sheet-diff-demo
+```
+
+Exit `0` writes `sheet-diff.csv`, `sheet-diff.html`, `sheet-diff-audit.json`, and `custody-manifest.json`. Exit `2` keeps the audit and manifest. For a duplicate-key replay, use `fixtures/sheet-diff/duplicate-keys.csv` as the updated file and choose a fresh output directory. [Key comparison, numeric deltas and offline report](csv-engine.md#two-file-spreadsheet-diff)
+
+## alt-text-audit
+
+Provide `--source <csv>`, `--platform <shopify|salla|zid|woocommerce>`, and a fresh `--out-dir <dir>`. Set `--language <en|ar>` for the proposal language. English is the default. Set `--alt-column <header>` or `--alt-column-b64 <value>` to identify an exact existing image-description heading.
+
+```sh
+npm run --silent repair-cli -- --mode alt-text-audit --source fixtures/seo-alt/shopify-catalog.csv --platform shopify --language ar --out-dir ./batches/alt-text-audit-demo
+```
+
+A ready run exits `0` and writes `alt-text-import.csv`, `alt-text-rollback.csv`, `alt-text-audit.json`, and `custody-manifest.json`. A `no-changes` run exits `0` and keeps the audit and manifest. A blocked run exits `2` and also keeps those two files. For a duplicate-identity replay, use `fixtures/seo-alt/shopify-duplicate-handles.csv` as the source and choose a fresh output directory. [Source schemas, proposals, and store import scope](platform-rules.md#bulk-image-alt-text-and-product-seo-audit)
 
 ## Legacy single-file repair
 

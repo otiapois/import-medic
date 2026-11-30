@@ -1,12 +1,21 @@
 import { createContext } from 'react';
 import type { GuidedStepStatus } from '../../core/ux/guided-step-state';
 import { en, type UiMessage } from './en';
+import type { ALT_TEXT_LANDING_PATH, MERGE_LANDING_PATH, QBO_LANDING_PATH, SHEET_DIFF_LANDING_PATH } from '../seo/navigation';
 
 export type UiLocale = 'en' | 'ar' | 'zh-CN';
+type AuditLink = typeof ALT_TEXT_LANDING_PATH | typeof MERGE_LANDING_PATH | typeof QBO_LANDING_PATH | typeof SHEET_DIFF_LANDING_PATH;
 export type LocalizedCopy = {
   groupNames: Readonly<Record<string, string>>;
   intro: Record<'repair' | 'studio', readonly [heading: string, description: string]>;
   nextAction: Record<GuidedStepStatus, string>;
+  auditTasks: Record<'merge-files' | 'qbo-preflight' | 'sheet-diff' | 'alt-text-audit', {
+    title: string;
+    outcome: string;
+    formats: string;
+    formatNote?: string;
+  }>;
+  auditLinks: Readonly<Partial<Record<string, string>> & Record<AuditLink, string>>;
 };
 type Translate = (message: UiMessage, values?: Record<string, string | number>) => string;
 

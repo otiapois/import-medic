@@ -27,9 +27,14 @@ Render a configured billing label with its price label so the billed total and c
 | Merge Excel or CSV files by SKU | `/merge-excel-csv-files` | `/#task=merge-files&demo=1` |
 | Prepare a bank CSV for QuickBooks Online | `/import-csv-to-qbo` | `/#task=qbo-preflight&demo=1` |
 
-The build emits 22 prerendered route documents. The sitemap contains `/`, `/shopify-price-update-diff`, and the nine landing URLs above. The other 11 route documents retain `noindex,follow` and remain crawlable so a crawler can read the directive. Mounted builds also emit a separate `noindex,follow` fallback for unknown paths.
+| A10 search intent | English (`lang="en"`, `dir="ltr"`) | Workbench demo |
+| --- | --- | --- |
+| Compare two Excel or CSV files for differences | `/compare-excel-csv-files` | `/#task=sheet-diff&demo=1` |
+| Check missing Shopify image alt text in bulk | `/shopify-bulk-image-alt-text-csv` | `/#task=alt-text-audit&demo=1` |
 
-Each landing document has one absolute self-canonical. Bilingual pairs have reciprocal `hreflang="en"` and `hreflang="ar"` alternates. Their `hreflang="x-default"` points to the English canonical for that pair. The CSV viewer and both A8 guides have English self-canonicals without language alternates. Locale sets `lang` and `dir` on the document root. The title, description, H1, visible FAQs, and `inLanguage` in both JSON-LD objects match the landing locale. `FAQPage` repeats the visible questions and answers. `SoftwareApplication.url` uses the canonical URL. Structured data omits ratings and review counts. The nine landing pages ship static HTML without a client entry or module preload. The workbench language selection affects the open tool and keeps the landing metadata and alternate URLs intact.
+The build prerenders every route in the inventory. The sitemap contains `/`, `/shopify-price-update-diff`, and the landing URLs above. Other workbench routes carry `noindex,follow` and remain crawlable so a crawler can read the directive. Mounted builds also emit a separate `noindex,follow` fallback for unknown paths.
+
+Each landing document has one absolute self-canonical. Bilingual pairs have reciprocal `hreflang="en"` and `hreflang="ar"` alternates. Their `hreflang="x-default"` points to the English canonical for that pair. The CSV viewer and the A8 and A10 guides use English self-canonicals. Locale sets `lang` and `dir` on the document root. The title, description, H1, visible FAQs, and `inLanguage` in both JSON-LD objects match the landing locale. `FAQPage` repeats the visible questions and answers. `SoftwareApplication.url` uses the canonical URL. Structured data omits ratings and review counts. The landing pages ship static HTML without a client entry or module preload. The workbench language selection affects the open tool and keeps the landing metadata and alternate URLs intact.
 
 [`base-path.mjs`](../../src/web/seo/base-path.mjs) resolves page URLs against the `SITE_URL` origin and normalized `VITE_BASE`. At `/`, the root canonical ends in `/` and a non-root canonical uses its route as written in the table. Mounted paths end in `/`, including alternate URLs and sitemap entries. For example, the Arabic Salla canonical is `https://otiapois.github.io/import-medic/ar/salla-zid-csv-import-fix/` with `VITE_BASE=/import-medic/`. With `VITE_BASE=/tools/import-medic/`, the same path becomes `/tools/import-medic/ar/salla-zid-csv-import-fix/` at the configured origin. Use the same base for preview. See the [workbench and static host contract](web-ui-seo.md#static-routes).
 
@@ -44,6 +49,14 @@ Stage A1-UI will use these inputs for the Gemini-designed landing pages, Studio 
 The A4 landing shells are prerendered semantic HTML. The viewer action opens `/#task=repair&demo=leading-zero` to run a Windows-1252 sample in the existing Repair workbench. The supplier action opens `/shopify-price-update-diff#task=supplier-mapper` in Price Update Studio. The mapper loads when selected and processes local files or the bundled synthetic 1688 sheet. [Supplier mapping and CLI contract](supplier-mapper.md)
 
 The A8 guide actions use ordinary same-origin anchors into the home workbench at the mounted paths shown in the table. The merge and bank CSV preflight panels load on selection. Their local sample files stay separate from the landing page's initial payload. [Workbench contract](web-ui-seo.md#a8-workbench-tools)
+
+The A10 landing shells are `DiffLandingShell` and `AltTextLandingShell`. Their ordinary anchors open the matching synthetic demo under the current base. The interactive comparison and image auditor load after navigation in the home workbench. The guide metadata uses the route's own canonical and describes the local tool and its supported inputs. [Workbench behavior](web-ui-seo.md#a10-workbench-tools)
+
+## A10 visual and release gates
+
+A10-Infra delivers the engines, semantic workbench panels and landing shells. The tracked CSS bytes stay unchanged in this stage. The next visual stage assigns **Claude Opus 5.5 High** as UI Lead with **Gemini Assist**. Its acceptance covers the diff preview, alt-text review, both guides, and Edge screenshots. Preserve the A10 routes, typed actions, localized workbench behavior, and the bundle and zero-client-JavaScript gates during visual work.
+
+A10-QA requires independent acceptance of the reviewed revision, a clean standalone public export with a passing typecheck and build, a bilingual v3.9.0 release, green Linux CI and GitHub Pages checks, and SmartBio staging. The hosted guides and tools follow an approved Pages deployment. [Build and deployment checks](web-ui-seo.md#verification-commands)
 
 ## Before and after diagnostic summary
 

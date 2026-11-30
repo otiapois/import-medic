@@ -8,7 +8,7 @@ On the Accounting Workbench or Price Update Studio, open **What do you need to d
 
 [Open ImportMedic on GitHub Pages](https://otiapois.github.io/import-medic/)
 
-Use the link above for the hosted demo. Build v3.8.0 locally to try the merger, bank CSV preflight, and supplier presets. In the default local preview, open the paths below without the `/import-medic` prefix. GitHub Pages serves these features and entry pages once the owner publishes a build that includes them.
+The link above opens the currently deployed build. Build v3.9.0 locally to compare two sheets and audit image alt text and product SEO. In the default local preview, open the guide paths below without the `/import-medic` prefix. The two A10 guides and their workbench tools become available on GitHub Pages when a build that includes them is published.
 
 - Salla / Zid CSV import preflight · [English](https://otiapois.github.io/import-medic/salla-zid-csv-import-fix/) · [العربية](https://otiapois.github.io/import-medic/ar/salla-zid-csv-import-fix/)
 - Shopify / WooCommerce CSV repair · [English](https://otiapois.github.io/import-medic/shopify-woocommerce-csv-repair/) · [العربية](https://otiapois.github.io/import-medic/ar/shopify-woocommerce-csv-repair/)
@@ -16,6 +16,8 @@ Use the link above for the hosted demo. Build v3.8.0 locally to try the merger, 
 - Supplier sheet to Salla, Zid, or Shopify · [English](https://otiapois.github.io/import-medic/supplier-csv-to-salla-zid/) · [العربية](https://otiapois.github.io/import-medic/ar/supplier-csv-to-salla-zid/)
 - Merge Excel and CSV files · [English](https://otiapois.github.io/import-medic/merge-excel-csv-files/)
 - Prepare a CSV for QuickBooks Online Bank Transactions · [English](https://otiapois.github.io/import-medic/import-csv-to-qbo/)
+- Compare two Excel or CSV files · [English](https://otiapois.github.io/import-medic/compare-excel-csv-files/)
+- Audit Shopify image alt text and product SEO in bulk · [English](https://otiapois.github.io/import-medic/shopify-bulk-image-alt-text-csv/)
 
 Select **English**, **العربية**, or **简体中文** in the workbench footer to change the interface language while keeping your open task and selected files. Arabic displays right-to-left. The CSV headers and values retain their original text.
 
@@ -94,6 +96,18 @@ Open **Shortcuts (?)** or press `?` outside text entry. Press `/` to focus workb
 1. Open **Multi-File Merger** from its guide or the home workbench. Add 2–10 CSV or XLSX files and pick a visible worksheet for each Excel file. Store all SKU cells as text, including `00123`. Check the recognized SKU column in every sheet.
 2. Use **Union** to keep all columns, filling gaps with empty cells, or **Intersection** to keep only shared columns. Review the omitted columns before using the result. The default duplicate policy keeps one identical row and holds export when rows for the same exact SKU disagree in a retained column. **Keep first** and **Keep last** use the displayed input order and original row order.
 3. Review input and output counts and duplicate source lines. Add `_source_file` to trace each kept row to its file. Save the checked UTF-8 BOM CSV, audit, and SHA-256 custody manifest with the originals. A held batch keeps the review evidence and withholds the merged CSV. [Merge contract](docs/subsystems/csv-engine.md#multi-file-merge)
+
+### Compare two Excel or CSV files
+
+1. In the home workbench, open **Check Catalogs, Costs & Migration** and choose **Compare Two Excel or CSV Files**. Select a baseline and an updated CSV or XLSX file. When a workbook has multiple visible sheets, choose the intended sheet.
+2. Check the key columns before comparing. Store identifiers as text in Excel. `00123` and `123` are different keys. A duplicate key holds the comparison and the audit identifies the affected source lines.
+3. Review added, removed, changed, and unchanged rows and the exact before and after text in changed cells. Eligible decimal changes include the signed difference in cents and the percentage shift when the baseline allows it. Save the diff CSV, offline HTML, and audit from a passing run. [Comparison rules and outputs](docs/subsystems/csv-engine.md#two-file-spreadsheet-diff)
+
+### Audit image alt text and product SEO
+
+1. In the same group, choose **Check Image Alt Text & Product SEO**. Select the Shopify, Salla, Zid, or WooCommerce profile and load your product CSV. The tool checks for missing image descriptions, long alt text and SEO descriptions, invalid image URLs, and duplicate product or image identities.
+2. Review the proposed English or Arabic text for eligible blanks. Confirm it describes what is visible in the image. The audit uses 125 characters for alt text and 160 for meta descriptions as local review thresholds.
+3. When the file passes the blocking checks and has eligible changes, save the UTF-8 BOM update and matched rollback CSVs with the JSON audit. A valid product group can keep multiple rows for one handle. Confirm that your store's current importer supports the source format and image description column before using the files. [Platform scope and export behavior](docs/subsystems/platform-rules.md#bulk-image-alt-text-and-product-seo-audit)
 
 ### Audit catalog SKUs and barcodes
 
@@ -361,6 +375,8 @@ Use a separate output directory for each run. Completed explicit modes write `cu
 | `supplier-map` | A checked Salla, Zid, or Shopify Products CSV from a local supplier sheet, with column decisions and source-line findings in the JSON audit |
 | `merge-files` | One merged CSV from 2–10 sources, an audit of the header and duplicate decisions, and file custody |
 | `qbo-preflight` | Checked QuickBooks Online bank CSV parts, a transaction review audit, and file custody |
+| `sheet-diff` | Keyed two-file comparison, diff CSV, standalone HTML, and JSON audit |
+| `alt-text-audit` | Product image and SEO audit, with a matched alt-text update and rollback when eligible |
 
 Exit `0` means the local run passed. Exit `2` means a hold, rejected candidate, or reconciliation with exceptions. The available files remain in the batch directory for review. Exit `1` means an argument, input/output, or execution error. The unsigned manifest lists the SHA-256 of the original input bytes and each emitted result. Keep it with the originals and outputs to check for byte changes.
 
@@ -371,6 +387,8 @@ Use `--mode apply-patches` to apply explicit cell edits and run strict preflight
 Use `--mode supplier-map` to map a local supplier file and price it using your rate and rule. Exit `2` retains the audit and custody manifest so you can correct the source or mapping and rerun. [Supplier mapping command and options](docs/subsystems/cli-automation.md#supplier-map)
 
 Use `--mode merge-files` with repeated `--source` flags, and `--mode qbo-preflight` with `--input` for one bank or payout CSV. Both modes keep the audit and manifest on exit `2`. [Merger command](docs/subsystems/cli-automation.md#merge-files) · [Bank preflight command](docs/subsystems/cli-automation.md#qbo-preflight)
+
+Use `--mode sheet-diff --baseline <csv|xlsx> --updated <csv|xlsx>` for a two-file comparison or `--mode alt-text-audit --source <csv> --platform <shopify|salla|zid|woocommerce>` to review product images. Both modes need a fresh `--out-dir <dir>` and keep the JSON audit and custody manifest on exit `2`. [Spreadsheet diff command](docs/subsystems/cli-automation.md#sheet-diff) · [Image audit command](docs/subsystems/cli-automation.md#alt-text-audit)
 
 Pass a saved Supplier Recipe JSON to `price-diff` with its supplier file. Review the current mapping, worksheet, and any currency or conflict settings before confirming them for this batch. For earlier single-file scripts, omitting `--mode` preserves `--platform`, the CSV stream on stdout or `--output`, and the optional `--audit` JSON. [CLI commands, options, and exit codes](docs/subsystems/cli-automation.md)
 
@@ -440,7 +458,7 @@ flowchart LR
   P --> Q[Target creation CSV, migration audit, and offline sign-off]
 ```
 
-Vite bundles and prerenders 22 route pages. Nine public landing pages render without a JavaScript entry. The browser reads file bytes and builds downloads in memory. React provides the workbench, Papa Parse handles CSV, and fflate with fast-xml-parser reads XLSX worksheet data. [Subsystem contracts](docs/subsystems/README.md)
+Vite bundles the workbenches and prerenders the public guide pages as static HTML. The guides have no client JavaScript entry. The browser reads file bytes and builds downloads in memory. React provides the workbench, Papa Parse handles CSV, and fflate with fast-xml-parser reads XLSX worksheet data. [Subsystem contracts](docs/subsystems/README.md)
 
 ## Build and checks
 
@@ -454,7 +472,7 @@ npm run test:e2e
 
 GitHub CI installs the locked dependencies and runs type checking, unit tests, seeded fuzz tests, and the build on pushes and pull requests. It also exports the committed public source and typechecks from that directory. The browser suite runs against the local production preview with installed Microsoft Edge. Use `npm run dev` for development.
 
-For Cloudflare Pages, build into `dist/` with `SITE_URL` set to the approved HTTPS origin. The build default `https://importmedic.example` is for local use. For GitHub Pages, the manually triggered workflow builds with `VITE_BASE=/import-medic/` and `SITE_URL=https://otiapois.github.io`. Both builds include 11 indexable route pages in the sitemap and mark the other 11 route pages `noindex,follow`. [Deployment and indexing contract](docs/subsystems/commercial-and-seo.md#static-routes-and-indexing)
+For Cloudflare Pages, build into `dist/` with `SITE_URL` set to the approved HTTPS origin. The build default `https://importmedic.example` is for local use. For GitHub Pages, the manually triggered workflow builds with `VITE_BASE=/import-medic/` and `SITE_URL=https://otiapois.github.io`. Both builds list the public guides, home, and Price Update Studio in the sitemap. Other workbench route pages carry `noindex,follow`. [Deployment and indexing contract](docs/subsystems/commercial-and-seo.md#static-routes-and-indexing)
 
 To prepare a source snapshot from a Git checkout, use `npm run export:public -- <targetDir>` with a new or empty destination. The exporter verifies committed `HEAD` files, including the three manuals, the CI and Pages workflows, and production source with names such as `local-settings.ts`. Its public path allowlist keeps research, internal tasks, logs, and scratch material out of the snapshot. Keep the exclusion tokens `local`, `draft`, `scratch`, `temp`, `tmp`, `backup`, `cache`, `research`, `internal`, `private`, `secret`, and `secrets` out of new public fixture filenames. Run `npm run typecheck` and `npm run build` from the exported directory with the locked release dependencies. Release changes are listed in the [changelog](CHANGELOG.md).
 
@@ -464,6 +482,7 @@ To prepare a source snapshot from a Git checkout, use `npm run export:public -- 
 
 ### 核心功能模块
 
+- **双表差异比对与商品图片审核（v3.9.0）**按原始键值比对两份 Excel 或 CSV，查看新增、删除和单元格变化。可另行检查商品图片替代文本、链接与 SEO 描述，对合格的空白图片描述生成英文或阿语建议。 [中文操作说明](README.zh-CN.md#比较两份-excel-或-csv-文件)
 - **供应商表列映射（v3.6.0）**识别中文、阿语和英文表头，根据手工输入的汇率和定价规则计算零售价。核对映射与重复项后，可下载供 Salla、Zid 或 Shopify 使用的 CSV。 [中文操作说明](README.zh-CN.md#供应商表列映射与换汇定价)
 - **多平台安全改价与逐字节回滚（Build Update & Rollback）**：将 Shopify / Shopify Markets / WooCommerce / BigCommerce / Amazon 商品导出表与 1–3 份供应商 CSV/XLSX 对比，支持成本倍率、毛利率、阶梯成本档、人工汇率换算、套装 BOM 成本汇总及毛利 What-If 模拟；每次导出均成对生成**更新 CSV** 与**逐字节可回滚 CSV**，以及可离线打开的签字 HTML 报告。
 - **导入前独立核验（Verify Before Import）**：上传原始导出表与待导入/回滚 CSV，在不重建批次的情况下独立校验 SKU 身份、允许改动的列、商品分组规则与 SHA-256 指纹。

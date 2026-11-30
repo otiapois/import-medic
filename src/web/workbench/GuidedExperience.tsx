@@ -145,7 +145,7 @@ export function GuidedExperience({ route, guide, children }: { route: GuidedTask
               return (
                 <li key={label} aria-current={progress.step === step ? 'step' : undefined} data-complete={step < progress.step}>
                   <span className="guided-step-number">{step}</span>
-                  <span>{label}{step < progress.step ? <span className="sr-only">, complete</span> : null}</span>
+                  <span>{label}{step < progress.step ? <span className="sr-only">{t(', complete')}</span> : null}</span>
                 </li>
               );
             })}
@@ -186,7 +186,7 @@ export function guidedProgress({ blocked, pending, ready, checkedWithoutDownload
   };
 }
 
-export function GuidedActions({ taskId, active = true, progress, steps, onDemo, demoDisabled, demoLabel, children }: {
+export function GuidedActions({ taskId, active = true, progress, steps, onDemo, demoDisabled, demoLabel, starterLabel, children }: {
   taskId: GuidedTask['id'];
   active?: boolean;
   progress?: GuidedStepInput;
@@ -194,6 +194,7 @@ export function GuidedActions({ taskId, active = true, progress, steps, onDemo, 
   onDemo: () => void;
   demoDisabled?: boolean;
   demoLabel?: string;
+  starterLabel?: string;
   children?: ReactNode;
 }) {
   const { t } = useUiLocale();
@@ -219,7 +220,7 @@ export function GuidedActions({ taskId, active = true, progress, steps, onDemo, 
           }}>
             {t('Download Sample CSV Template')}
           </button>
-          <span className="guided-starter-for">Template for {updates.findTask(taskId)!.starterFor}.</span>
+          <span className="guided-starter-for">{starterLabel ?? `Template for ${updates.findTask(taskId)!.starterFor}.`}</span>
         </>
       ) : null}
       {children}

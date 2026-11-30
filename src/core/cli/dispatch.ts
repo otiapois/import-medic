@@ -9,6 +9,7 @@ import { auditCatalogHygiene, type CatalogHygieneOptions, type CatalogHygieneSou
 import { buildCatalogMigration } from '../catalog-migrator/engine';
 import { buildCostCreep, costCreepFilenames, type CostCreepOptions, type CostCreepPeriod } from '../cost-creep/engine';
 import { serializeDiagnosticSummary, type DiagnosticCustodyEntry } from '../diagnostic-summary';
+import { compareSheets, createSheetDiffAudit, sheetDiffFilenames, type SheetDiffOptions, type SheetDiffSource } from '../diff/sheet-diff';
 import { createInlineRepairLedger, type InlineRepairPatch } from '../inline-repair/engine';
 import { allocateLandedCost, landedCostFilenames, type LandedCostOptions, type LandedCostSource } from '../landed-cost/allocator';
 import { createMenaDiagnosticSummary } from '../mena-catalog/diagnostic-summary';
@@ -22,6 +23,7 @@ import { reconcilePayouts, type ReconciliationInput } from '../reconciliation/pa
 import { buildReorderForecast, reorderForecastFilenames, type ReorderForecastAvailabilityBasis, type ReorderForecastInput } from '../reorder-forecast/engine';
 import { createBookkeeperSignoffHtml } from '../repair/bookkeeper-signoff';
 import { reconcileRma, rmaFilenames, type RmaInput } from '../rma-reconcile/engine';
+import { altTextFilenames, auditAltText, createAltTextAudit, type AltTextOptions, type AltTextSource } from '../seo-alt/alt-text-auditor';
 import { parseBaseline, parseSupplier, suggestColumns, type ColumnSelection, type RowResolution, type SupplierDiffInput } from '../shopify-price-diff';
 import { applySupplierRecipe, parseSupplierRecipe } from '../shopify-price-diff/recipe';
 import { createSignoffHtml } from '../shopify-price-diff/signoff-html';
@@ -38,7 +40,7 @@ import { runPriceComparison } from '../whatif/simulator';
 import type { SignoffBrand } from '../branding/signoff-brand';
 import { buildWholesalePriceList, type WholesaleOptions } from '../wholesale-pricelist/engine';
 
-export const cliModes = ['repair', 'price-diff', 'verify', 'promo', 'supplier-delta', 'migrate', 'inventory-sync', 'cost-creep', 'purchase-order', 'categorize', 'wholesale-sheet', 'catalog-hygiene', 'reconcile-payouts', 'landed-cost', 'stock-transfer', 'rma-reconcile', 'vat-audit', 'reorder-forecast', 'mena-preflight', 'order-picklist', 'supplier-map', 'apply-patches', 'merge-files', 'qbo-preflight'] as const;
+export const cliModes = ['repair', 'price-diff', 'verify', 'promo', 'supplier-delta', 'migrate', 'inventory-sync', 'cost-creep', 'purchase-order', 'categorize', 'wholesale-sheet', 'catalog-hygiene', 'reconcile-payouts', 'landed-cost', 'stock-transfer', 'rma-reconcile', 'vat-audit', 'reorder-forecast', 'mena-preflight', 'order-picklist', 'supplier-map', 'apply-patches', 'merge-files', 'qbo-preflight', 'sheet-diff', 'alt-text-audit'] as const;
 export const storePlatforms = ['shopify', 'woocommerce', 'bigcommerce'] as const satisfies readonly StorePlatform[];
 export const importPlatforms = [...storePlatforms, 'amazon'] as const satisfies readonly ImportPlatform[];
 export type CliMode = typeof cliModes[number];
@@ -100,6 +102,8 @@ export type CliRequest =
   | ({ mode: 'supplier-map' } & SupplierMapperInput)
   | { mode: 'merge-files'; sources: readonly MergeSource[]; options?: MergeOptions }
   | ({ mode: 'qbo-preflight' } & QboPreflightInput)
+  | { mode: 'sheet-diff'; baseline: SheetDiffSource; updated: SheetDiffSource; options?: SheetDiffOptions }
+  | { mode: 'alt-text-audit'; source: AltTextSource; options: AltTextOptions }
   | ({ mode: 'categorize' } & CategorizationInput)
   | { mode: 'migrate'; source: CliFile; sourcePlatform: StorePlatform; targetPlatform: StorePlatform };
 
@@ -256,6 +260,23 @@ async function supplierDelta(previous: DeltaSource, next: DeltaSource): Promise<
 
 export async function dispatchCli(request: CliRequest): Promise<CliResult> {
   switch (request.mode) {
+    case 'sheet-diff': {
+      const { baseline, updated, options } = request;
+      const checked = compareSheets(baseline, updated, options);
+      const audit = artifact('audit-json', sheetDiffFilenames.audit, await createSheetDiffAudit(baseline, updated, checked));
+      return checked.reportCsv && checked.reportHtml
+        ? result(checked.status, artifact('diff-csv', sheetDiffFilenames.csv, checked.reportCsv),
+          artifact('diff-html', sheetDiffFilenames.html, checked.reportHtml), audit)
+        : result(checked.status, audit);
+    }
+    case 'alt-text-audit': {
+      const checked = auditAltText(request.source, request.options);
+      const audit = artifact('audit-json', altTextFilenames.audit, await createAltTextAudit(request.source, checked));
+      return checked.importCsv && checked.rollbackCsv
+        ? result(checked.status, artifact('import-csv', altTextFilenames.import, checked.importCsv),
+          artifact('rollback-csv', altTextFilenames.rollback, checked.rollbackCsv), audit)
+        : result(checked.status, audit);
+    }
     case 'merge-files': {
       const checked = mergeMultiFiles(request.sources, request.options);
       const audit = artifact('audit-json', mergeFilenames.audit, await createMergeAudit(request.sources, checked));

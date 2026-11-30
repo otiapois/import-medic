@@ -1,0 +1,5 @@
+URL handle,Title,Vendor,SKU,Option1 value,Product image URL,Image position,Image alt text,SEO description,Price,Variant image URL
+stoneware,Stoneware mug,Harbor Studio,00123,Blue,https://images.example.test/mug-blue.jpg,1,,Handmade stoneware mug,15.50,
+stoneware,,,00124,Green,,,,,16.50,https://images.example.test/variant-green.jpg
+stoneware,,,,,https://images.example.test/mug-detail.jpg,2,Handle detail,,,
+espresso,Espresso cup,Harbor Studio,00125,,https://images.example.test/cup.jpg,1,,,12.00,

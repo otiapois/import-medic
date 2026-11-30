@@ -61,6 +61,15 @@ const output = pages.map((page) => {
   return { path: page.path, canonical, html, indexable };
 });
 
+const home = output.find(({ path }) => path === '/');
+for (const page of pages) {
+  if (page.tool !== 'sheet-diff' && page.tool !== 'alt-text-audit') continue;
+  assert(home?.html.includes(`href="${mountSitePath(page.path, siteBase)}"`), `${page.path} link from home`);
+  const landing = output.find(({ path }) => path === page.path);
+  const action = mountSitePath(`/#task=${page.tool}&demo=1`, siteBase).replace('&', '&amp;');
+  assert(landing?.html.includes(`href="${action}"`), `${page.path} action into the local tool`);
+}
+
 await Promise.all(output.map(async ({ path, html }) => {
   const directory = path === '/' ? dist : new URL(`.${path}/`, dist);
   await mkdir(directory, { recursive: true });
@@ -158,7 +167,7 @@ function verifyPage(html, page, canonical, indexable, alternates) {
   const pageData = head.match(/<script id="page-data" type="application\/json">([^<]*)<\/script>/)?.[1];
   if (isSeoLandingPage(page)) {
     assert.equal(pageData, undefined, `${page.path} needs no hydration data`);
-    assert(!/<script\b[^>]*(?:\bsrc=|type="module")|<link\b[^>]*rel="modulepreload"/.test(html),
+    assert(!/<script\b(?! type="application\/ld\+json">)|<link\b[^>]*rel="modulepreload"/.test(html),
       `${page.path} requires no client JS assets`);
     for (const [, href] of head.matchAll(/<link\b[^>]*rel="stylesheet"[^>]*href="([^"]+)"/g)) {
       assert(href.startsWith(`${siteBase}assets/`) && href.endsWith('.css'), `${page.path} non-local stylesheet: ${href}`);
@@ -205,6 +214,7 @@ function verifyPage(html, page, canonical, indexable, alternates) {
   const software = byType.get('SoftwareApplication');
   assert(software?.name === 'ImportMedic' && software.url === canonical && software.description === page.description,
     `${page.path} SoftwareApplication`);
+  assert(!software.aggregateRating && !software.review, `${page.path} software has no unverified ratings or reviews`);
   assert(schemas.every((schema) => schema['@context'] === 'https://schema.org'), `${page.path} JSON-LD context`);
 }
 
