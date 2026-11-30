@@ -49,7 +49,7 @@ const cases: ReviewCase[] = [
 ];
 
 test('unresolved financial and catalog values survive upload, fail-closed review and audit export', async ({ page, beginProcessing }) => {
-  await page.goto('/', { waitUntil: 'networkidle' });
+  await page.goto('/?mode=advanced', { waitUntil: 'networkidle' });
   beginProcessing();
   for (const { file, tab, blocked, split, issues } of cases) {
     await test.step(file, async () => {

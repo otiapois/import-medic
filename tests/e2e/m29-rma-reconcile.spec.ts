@@ -41,7 +41,7 @@ const button = (page: Page, name: string) => page.getByRole('button', { name, ex
 const downloadGroup = (page: Page) => panel(page).getByRole('region', { name: 'Reconciliation downloads', exact: true });
 
 async function openRma(page: Page, beginProcessing: () => void) {
-  await page.goto('/', { waitUntil: 'networkidle' });
+  await page.goto('/?mode=advanced', { waitUntil: 'networkidle' });
   const switches = page.getByRole('group', { name: 'Accounting workflow', exact: true });
   const repair = switches.getByRole('button', { name: 'Single-File Bank Repair', exact: true });
   const payouts = switches.getByRole('button', { name: 'Payout vs Bank Reconciler', exact: true });
@@ -56,7 +56,7 @@ async function openRma(page: Page, beginProcessing: () => void) {
   await expect(rma).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(panel(page)).toBeVisible();
-  await expect(page).toHaveURL('/');
+  await expect(page).toHaveURL('/?mode=advanced');
   await expect(rma).toHaveAttribute('aria-pressed', 'true');
   await expect(payouts).toHaveAttribute('aria-pressed', 'false');
   await expect(page.getByTestId('categorization-toggle')).toBeHidden();

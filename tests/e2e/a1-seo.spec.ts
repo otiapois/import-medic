@@ -169,7 +169,7 @@ for (const pair of pairs) {
 
 test('A1 home More Tools, in-page pricing modal preserves CSV state, and diagnostic sheet downloads offline', async ({ page, beginProcessing }, info) => {
   expect(info.project.use.channel).toBe('msedge');
-  await page.goto(base);
+  await page.goto(base + '?mode=advanced');
   const moreTools = page.getByTestId('more-tools-group');
   const pricing = page.getByTestId('pricing-comparison');
   await expect(moreTools).toBeVisible();

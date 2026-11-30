@@ -52,6 +52,27 @@ void (async () => {
     createRoot(root).render(<SeoLandingShell page={page} />);
     return;
   }
+  if (page.path === '/') {
+    const homePage = page;
+    const [{ SimpleHomeShell }, { UiLocaleContext }, { useUiLocaleSelection }, { default: AdvancedHomeApp }] = await Promise.all([
+      import('./workbench/SimpleHomeShell'),
+      import('./i18n/ui-locale'),
+      import('./i18n/useUiLocale'),
+      import('./AdvancedHomeApp'),
+    ]);
+    function DevHome() {
+      const ui = useUiLocaleSelection();
+      const advanced = window.location.hash.startsWith('#task=') || new URLSearchParams(window.location.search).get('mode') === 'advanced';
+      if (advanced) return <AdvancedHomeApp page={homePage} initialLocale={ui.locale} />;
+      return (
+        <UiLocaleContext.Provider value={ui}>
+          <SimpleHomeShell page={homePage} faqItems={homePage.faq} />
+        </UiLocaleContext.Provider>
+      );
+    }
+    createRoot(root).render(<DevHome />);
+    return;
+  }
   const kind = getInitialWorkbenchKind(page);
   const workbench = kind === 'studio' ? (await import('./workbench/PriceDiffWorkbench')).PriceDiffWorkbench
     : kind === 'repair' ? (await import('./RepairSettingsWorkbench')).RepairSettingsWorkbench : AccountingWorkbench;

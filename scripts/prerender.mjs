@@ -231,6 +231,12 @@ function verifyPage(html, page, canonical, indexable, alternates) {
 
 function verifyWorkbench(body, page) {
   const fileInputs = [...body.matchAll(/<input\b[^>]*\btype="file"/g)];
+  if (page.path === '/') {
+    assert.equal(fileInputs.length, 1, `${page.path} minimalist dropzone file input`);
+    assert(body.includes('data-simple-home="true"'), `${page.path} minimalist default home shell`);
+    assert(!/Export audit JSON|Download audit|\.txt\b/i.test(body), `${page.path} must not expose .json/.txt downloads on idle default view`);
+    return;
+  }
   if (page.path === SHOPIFY_PRICE_UPDATE_PATH) {
     assert.equal(fileInputs.length, 2, `${page.path} baseline and supplier file inputs`);
     assert(body.includes('aria-label="Shopify Safe Price Update workbench"'), `${page.path} selected workbench`);

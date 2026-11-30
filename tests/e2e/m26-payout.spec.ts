@@ -20,7 +20,7 @@ const receipt = (filename: string, bytes: Buffer) => ({
 });
 
 async function openWorkbench(page: Page, begin: () => void) {
-  await page.goto('/', { waitUntil: 'networkidle' });
+  await page.goto('/?mode=advanced', { waitUntil: 'networkidle' });
   const group = page.getByRole('region', { name: 'Accounting Workbench', exact: true })
     .getByRole('group', { name: 'Accounting workflow', exact: true });
   await expect(group.getByRole('button', { name: 'Single-File Bank Repair', exact: true })).toHaveAttribute('aria-pressed', 'true');

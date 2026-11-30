@@ -82,7 +82,7 @@ function parseCsv(bytes: Uint8Array) {
 test('M33 featured launcher and direct hash open the local check with six Studio tabs and browser history', async ({ page }, info) => {
   const requests: string[] = [];
   page.on('request', request => requests.push(new URL(request.url()).pathname));
-  await page.goto(path('/'));
+  await page.goto(path('/?mode=advanced'));
   const homeLauncher = await aboveFold(page, cta(page));
   const homeSteps = await aboveFold(page, strip(page));
   await expect(launcher(page).getByRole('button')).toHaveCount(4);
@@ -136,7 +136,7 @@ test('M33 featured launcher and direct hash open the local check with six Studio
   await mena.press('Enter');
   await expect(mena).toHaveAttribute('aria-pressed', 'true');
   await expect(control(page, SAMPLE)).toBeVisible();
-  await page.goto(path('/'));
+  await page.goto(path('/?mode=advanced'));
   await openDirect(page);
   expect(requests.filter(path => /mena-catalog\.worker/i.test(path))).toEqual([]);
   info.annotations.push({ type: 'm33 first fold', description: JSON.stringify({ viewport: page.viewportSize(),

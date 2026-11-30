@@ -24,7 +24,7 @@ async function checkAmounts(report: Page, expected: string[][]) {
 }
 
 test('Stripe mixed-currency repair preserves download Tab order and the offline report retains the raw manual entry', async ({ page, beginProcessing }, info) => {
-  await page.goto('/', { waitUntil: 'networkidle' });
+  await page.goto('/?mode=advanced', { waitUntil: 'networkidle' });
   await page.getByRole('tab', { name: 'Stripe / PayPal' }).click();
   beginProcessing();
   await field(page, 'Choose CSV file').setInputFiles(csv('stripe-ledger.csv', [
@@ -56,7 +56,7 @@ test('Stripe mixed-currency repair preserves download Tab order and the offline 
 });
 
 test('PayPal excludes the memo physical line and still reports a blocked mixed-currency bank projection offline', async ({ page, beginProcessing }, info) => {
-  await page.goto('/', { waitUntil: 'networkidle' });
+  await page.goto('/?mode=advanced', { waitUntil: 'networkidle' });
   await page.getByRole('tab', { name: 'Stripe / PayPal' }).click();
   await page.getByLabel('Export format').selectOption('quickbooks-3col');
   beginProcessing();
@@ -81,7 +81,7 @@ test('PayPal excludes the memo physical line and still reports a blocked mixed-c
 });
 
 test('QuickBooks bank and Intuit split conventions preserve signed per-currency totals after projection', async ({ page, beginProcessing }, info) => {
-  await page.goto('/', { waitUntil: 'networkidle' });
+  await page.goto('/?mode=advanced', { waitUntil: 'networkidle' });
   await page.getByRole('tab', { name: 'QuickBooks Bank' }).click();
   await page.getByLabel('QuickBooks output layout').selectOption('4col');
   await page.getByLabel('Credit / Debit convention').selectOption('bank');

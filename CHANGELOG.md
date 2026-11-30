@@ -1,5 +1,13 @@
 # Changelog
 
+## v4.1.0 (P1 Minimalist Default View)
+
+- Introduce a minimalist single-dropzone default home view (`/`), keeping the full multi-panel Accounting Workbench & Price Update Studio intact at `/?mode=advanced`.
+- Accept multi-format `.xlsx`, `.xls`, `.csv`, and `.tsv` files directly in the default view with two-tier triage (losslessly auto-fixed rows vs. blocked rows requiring original source verification).
+- Support in-place inline repair with Undo/Skip/Enter-to-apply, localized colleague review checklists, and red-marked `.xlsx` colleague review exports alongside clean UTF-8 BOM CSV downloads.
+- Add 3-way language isolation (`English`, `العربية` RTL, `简体中文`) via a collapsed header `🌐` switcher synced across `/tools/`, including localized below-the-fold FAQs and footer links while keeping English SSR `FAQPage` JSON-LD intact.
+- Preserve `2.78 kB` gzip cold initial entry JS (`6,068 B` raw) and `13/13` `0 B` client-JS static SEO landing pages across all three deployment mounts (`/`, `/import-medic/`, `/tools/import-medic/`).
+
 ## v4.0.0 (A12-Infra)
 
 - Inspect a delimited file's encoding and likely mojibake. Review ambiguous source bytes before converting to UTF-8 with a BOM. A passing result preserves decoded headers and cells, including leading-zero SKUs, and records SHA-256 custody. [Encoding inspector](docs/subsystems/csv-engine.md#utf-8-inspection-and-transcoding) · [CLI](docs/subsystems/cli-automation.md#transcode-utf8)

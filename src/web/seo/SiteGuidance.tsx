@@ -25,7 +25,7 @@ export function SiteHeader({ page }: { page: WorkbenchPage }) {
 export function SiteIntro({ page }: { page: WorkbenchPage }) {
   return (
     <>
-      <h1>{page.heading}</h1>
+      <h1>{page.path === '/' ? 'Fix CSV import errors' : page.heading}</h1>
       <p>{page.path === SHOPIFY_PRICE_UPDATE_PATH
         ? 'Check price changes before you import. Keep an undo file. Your files stay on this device.'
         : page.guide ? 'Fix and check store and accounting files. Everything runs on this device.' : page.description}</p>

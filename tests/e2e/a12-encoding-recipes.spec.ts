@@ -92,6 +92,7 @@ test('A12 existing guide group exposes localized encoding, templates and shell-s
   });
   await page.goto(path('/'));
   expect(scripts.filter(url => /home-client|hydrate-|GuidedTaskHost|ActiveRepairSession|ActiveAccountingSession|EncodingInspectorPanel|StarterTemplatesSlot|CliRecipeSlot|\/(?:ar|zh-CN)-/.test(url))).toEqual([]);
+  await page.goto(path('/?mode=advanced'));
   await page.getByRole('button', { name: 'Check Catalogs, Costs & Migration' }).click();
   await page.getByRole('link', { name: 'Inspect CSV Encoding' }).click();
   await expect(page.getByLabel('Source encoding')).toBeVisible();

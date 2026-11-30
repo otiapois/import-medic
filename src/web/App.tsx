@@ -7,7 +7,7 @@ import { mountSitePath } from './seo/base-path.mjs';
 import { SHOPIFY_PRICE_UPDATE_PATH } from './seo/navigation';
 import type { WorkbenchClientPage } from './seo/routes';
 import { LocaleSwitcherSlot } from './components/LocaleSwitcherSlot';
-import { UiLocaleContext } from './i18n/ui-locale';
+import { UiLocaleContext, type UiLocale } from './i18n/ui-locale';
 import { useUiLocaleSelection } from './i18n/useUiLocale';
 
 const ShortcutsDialog = lazy(() => import('./ShortcutsDialog'));
@@ -15,16 +15,17 @@ const ShortcutsDialog = lazy(() => import('./ShortcutsDialog'));
 export type WorkbenchView = ComponentType<{ initialPlatform: PlatformId; characterKeys: boolean }>;
 type StaticRegions<T> = { header: T; intro: T; guidance: T };
 
-export function App({ page, workbench: Workbench, guided: Guided, staticContent, staticHtml }: {
+export function App({ page, workbench: Workbench, guided: Guided, staticContent, staticHtml, initialLocale }: {
   page: WorkbenchClientPage;
   workbench: WorkbenchView;
   guided?: ComponentType<GuidedExperienceProps>;
   staticContent?: StaticRegions<ReactNode>;
   staticHtml?: StaticRegions<string>;
+  initialLocale?: UiLocale;
 }) {
   const priceStudio = page.path === SHOPIFY_PRICE_UPDATE_PATH;
   const { guide } = page;
-  const ui = useUiLocaleSelection();
+  const ui = useUiLocaleSelection(initialLocale);
   const intro = guide && ui.copy?.intro[priceStudio ? 'studio' : 'repair'];
   const shortcutsButton = useRef<HTMLButtonElement>(null);
   const [shortcutOrigin, setShortcutOrigin] = useState<HTMLElement>();

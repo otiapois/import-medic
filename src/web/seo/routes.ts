@@ -121,7 +121,7 @@ const homePage: WorkbenchPage = {
   path: '/',
   platform: 'shopify-products',
   title: 'Shopify, QuickBooks, Stripe and PayPal CSV Import Fixer | ImportMedic',
-  heading: 'Fix CSV import errors',
+  heading: 'Drop in a broken product sheet. We fix what’s safe to fix.',
   description: 'Repair Shopify product, QuickBooks bank, and Stripe or PayPal CSVs locally. Review changes before you download.',
   examples: homeExamples,
   faq: homeExamples.map((error) => error.faq[0]),

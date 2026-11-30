@@ -8,6 +8,7 @@ import { test } from './browser';
 import { auditPage } from './m10-accessibility';
 
 const home = '/';
+const homeAdvanced = '/?mode=advanced';
 const studio = '/shopify-price-update-diff';
 const base = normalizeSiteBase(process.env.VITE_BASE);
 const path = (route: string) => mountSitePath(route, base);
@@ -76,7 +77,7 @@ async function openTask(page: Page, group: string, title: string, keyboard = fal
 }
 
 for (const { route, name, chooser } of [
-  { route: home, name: 'home', chooser: 'Choose CSV file' },
+  { route: homeAdvanced, name: 'home', chooser: 'Choose CSV file' },
   { route: studio, name: 'studio', chooser: 'Choose Shopify baseline CSV' },
 ]) {
   test(`M31 ${name} puts all pillars, progress, the live demo and primary chooser in the cold first fold`, async ({ page }, info) => {
@@ -123,7 +124,7 @@ for (const { route, name, chooser } of [
 test('M31 opens all 17 actual intake panels, including cross-route and nested tasks', async ({ page }) => {
   test.slow();
   for (const [group, title, id, route, chooser] of tasks) {
-    await page.goto(path(route === home ? studio : home));
+    await page.goto(path(route === home ? studio : homeAdvanced));
     await openTask(page, group, title);
     const destination = new URL(page.url());
     expect(destination.pathname + destination.hash).toBe(path(`${route}#task=${id}`));
@@ -156,7 +157,7 @@ test('M31 keyboard handoff follows same-route history and leaves the original co
 
 test('M31 home first live demo exports checked bytes within ten seconds and held input stays in step 2', async ({ page, beginProcessing }, info) => {
   const begin = performance.now();
-  await page.goto(path(home));
+  await page.goto(path(homeAdvanced));
   await strip(page).evaluate((element) => {
     element.setAttribute('data-observed-steps', element.getAttribute('data-step')!);
     new MutationObserver(() => element.setAttribute('data-observed-steps',

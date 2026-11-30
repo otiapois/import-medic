@@ -87,7 +87,7 @@ test('Build Update copies the confirmed XLSX recipe command by keyboard and sele
 });
 
 test('Repair command tracks the active bank options and keeps source filenames and transactions private', async ({ page, beginProcessing }) => {
-  await page.goto('/', { waitUntil: 'networkidle' });
+  await page.goto('/?mode=advanced', { waitUntil: 'networkidle' });
   beginProcessing();
   await page.getByRole('tab', { name: 'QuickBooks Bank' }).click();
   await loadFile(page, 'quickbooks/ambiguous-dates.csv');

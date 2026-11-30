@@ -204,7 +204,7 @@ test('A6 explicitly switches EN, AR and ZH with lazy locale requests and retains
     if (pathname.endsWith('.js')) js.push(pathname);
   });
   const seen = (locale: 'ar' | 'zh-CN') => js.filter(name => new RegExp('/' + locale + '-[^/]+\\.js$').test(name));
-  await page.goto(path('/'));
+  await page.goto(path('/?mode=advanced'));
   await page.waitForLoadState('networkidle');
   expect(seen('ar')).toEqual([]);
   expect(seen('zh-CN')).toEqual([]);

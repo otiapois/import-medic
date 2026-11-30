@@ -4,7 +4,9 @@
 
 **فرز وفحص ملفات CSV وXLSX قبل الاستيراد لمتاجر سلة وزد وشوبيفاي وWooCommerce وQuickBooks Online محليًا — 100% داخل متصفحك (`connect-src 'none'`، صفر رفع ملفات، مفتوح المصدر بترخيص MIT).**
 
-[افتح ImportMedic على GitHub Pages](https://otiapois.github.io/import-medic/) · [مرآة SmartBio](https://www.smartbiocreator.top/tools/import-medic/)
+[افتح ImportMedic على GitHub Pages](https://otiapois.github.io/import-medic/) · [الوضع المتقدّم الكامل (`?mode=advanced`)](https://otiapois.github.io/import-medic/?mode=advanced) · [مرآة SmartBio](https://www.smartbiocreator.top/tools/import-medic/)
+
+> **الجديد في `v4.1.0`**: واجهة افتراضية مبسّطة بمنطقة إفلات واحدة تدعم `.xlsx` و`.xls` و`.csv` و`.tsv`، مع تعديل فوري داخل الصفحة (مع تراجع وتخطّي)، وتصدير ملف مراجعة `.xlsx` بتمييز أحمر للصفوف المعلّقة، وعزل كامل للغات الثلاث عبر مبدّل `🌐` في أعلى الصفحة، مع الإبقاء على كامل استوديو الـ 26+ وضعًا عبر `?mode=advanced`.
 
 ### ما المشكلة التي عطّلت الاستيراد؟ (دليل الوصول خلال 5 ثوانٍ)
 

@@ -18,6 +18,7 @@ import { getClientPage, isSeoLandingPage, isStaticLandingPage, validateRoutes } 
 import type { Page } from './seo/routes';
 import { SiteGuidance, SiteHeader, SiteIntro } from './seo/SiteGuidance';
 import { PriceDiffWorkbench } from './workbench/PriceDiffWorkbench';
+import { SimpleHomeShell } from './workbench/SimpleHomeShell';
 
 export { getClientPage, isSeoLandingPage, LAUNCH_ROUTES, pages, SHOPIFY_PRICE_UPDATE_PATH } from './seo/routes';
 export const siteBase = import.meta.env.BASE_URL;
@@ -91,10 +92,12 @@ export function renderPage(page: Page, canonical: string, indexable: boolean, al
         : page.tool === 'alt-text-audit' ? <AltTextLandingShell page={page} />
         : page.tool === 'encoding-inspector' ? <Utf8LandingShell page={page} /> : <TemplatesLandingShell page={page} />
       : <SeoLandingShell page={page} />)
-      : renderToString(<App guided={GuidedExperience} page={page} workbench={workbenches[kind!]} staticContent={{
-        header: <SiteHeader page={page} />,
-        intro: <SiteIntro page={page} />,
-        guidance: <SiteGuidance page={page} />,
-      }} />),
+      : page.path === '/'
+        ? renderToString(<SimpleHomeShell page={page} faqItems={page.faq} />)
+        : renderToString(<App guided={GuidedExperience} page={page} workbench={workbenches[kind!]} staticContent={{
+          header: <SiteHeader page={page} />,
+          intro: <SiteIntro page={page} />,
+          guidance: <SiteGuidance page={page} />,
+        }} />),
   };
 }

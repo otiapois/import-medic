@@ -162,7 +162,7 @@ test('QuickBooks holds a signed multiline duplicate pair and a one-cent tax erro
     ['11/21/2026', vendor, '-11.75', '-10.00', '-1.75', '-11.75', 'EUR'],
   ]);
   await archiveInputs(info, stage, [source]);
-  await page.goto('/', { waitUntil: 'networkidle' });
+  await page.goto('/?mode=advanced', { waitUntil: 'networkidle' });
   await page.getByRole('tab', { name: 'QuickBooks Bank', exact: true }).click();
   await field(page, 'Date format').selectOption('MDY');
   await page.waitForLoadState('networkidle');

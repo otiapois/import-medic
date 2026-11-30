@@ -2,7 +2,7 @@ import { expect } from '@playwright/test';
 import { assertFits, editIssue, loadFile, m2Screenshot, test } from './browser';
 
 test.beforeEach(async ({ page }) => {
-  await page.goto('/', { waitUntil: 'networkidle' });
+  await page.goto('/?mode=advanced', { waitUntil: 'networkidle' });
 });
 
 test('manual financial corrections leave automatic repair counts intact and source lines stay pinned during scroll', async ({ page, beginProcessing }, info) => {

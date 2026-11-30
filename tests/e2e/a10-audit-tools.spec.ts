@@ -307,7 +307,7 @@ for (const tool of [
   },
 ] as const) {
   test(`A10 keeps A8 ${tool.id} launcher, controls, results and diagnostics trilingual`, async ({ page, beginProcessing }) => {
-    await page.goto(path('/'));
+    await page.goto(path('/?mode=advanced'));
     await switchLocale(page, 'ar');
     const group = page.getByRole('button', { name: arCopy.groupNames[tool.group], exact: true });
     await group.press('Enter');

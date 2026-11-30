@@ -4,7 +4,9 @@
 
 **Pre-import CSV/XLSX triage for Salla, Zid, Shopify, WooCommerce, and QuickBooks Online — pinpoint risky rows locally before upload (`connect-src 'none'`, zero file uploads, MIT open source).**
 
-[Open Hosted Workbench (GitHub Pages)](https://otiapois.github.io/import-medic/) · [SmartBio Tools Mirror](https://www.smartbiocreator.top/tools/import-medic/)
+[Open Hosted Workbench (GitHub Pages)](https://otiapois.github.io/import-medic/) · [Full Advanced Mode (`?mode=advanced`)](https://otiapois.github.io/import-medic/?mode=advanced) · [SmartBio Tools Mirror](https://www.smartbiocreator.top/tools/import-medic/)
+
+> **New in `v4.1.0`**: Minimalist single-dropzone default view accepting `.xlsx`, `.xls`, `.csv`, and `.tsv` with in-place inline repair (Undo / Skip), red-marked `.xlsx` colleague review exports, 3-way language isolation (`🌐` header switcher), and the full 26+ workflow studio preserved at `?mode=advanced`.
 
 ### What broke your import? (5-Second Pain Router)
 

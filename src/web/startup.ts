@@ -196,7 +196,25 @@ export function startHydration(load: () => Promise<Client>) {
   });
 
   function followHash() {
-    if (window.location.hash.startsWith('#task=')) activate();
+    const params = new URLSearchParams(window.location.search);
+    let savedLocale: string | null = null;
+    try {
+      savedLocale =
+        window.localStorage.getItem('importmedic.locale') ??
+        window.localStorage.getItem('smart-tools-language');
+    } catch {
+      // Ignore restricted storage
+    }
+    const arabicBrowser = (window.navigator.language ?? '').toLowerCase().startsWith('ar');
+    if (
+      window.location.hash.startsWith('#task=') ||
+      params.has('mode') ||
+      params.has('lang') ||
+      (savedLocale && savedLocale !== 'en') ||
+      arabicBrowser
+    ) {
+      activate();
+    }
   }
   window.addEventListener('hashchange', followHash, { signal: listeners.signal });
   followHash();

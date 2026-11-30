@@ -33,7 +33,7 @@ async function original(dir: string, filename: string, bytes: Buffer) {
 }
 
 async function open(page: Page, begin: () => void) {
-  await page.goto('/', { waitUntil: 'networkidle' });
+  await page.goto('/?mode=advanced', { waitUntil: 'networkidle' });
   await page.getByRole('tab', { name: 'QuickBooks Bank', exact: true }).click();
   await page.getByTestId('categorization-toggle').click();
   await expect(panel(page).getByRole('heading', { name: 'Bookkeeper auto-categorization' })).toBeVisible();

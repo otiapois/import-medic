@@ -13,7 +13,7 @@ const digest = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex
 const fixtureDigest = async (fixture: string) => digest(await readFile(resolve('fixtures', fixture)));
 
 async function openProfile(page: Page, name: string, startMonitoring: () => void) {
-  await page.goto('/', { waitUntil: 'networkidle' });
+  await page.goto('/?mode=advanced', { waitUntil: 'networkidle' });
   await page.getByRole('tab', { name, exact: true }).click();
   startMonitoring();
 }

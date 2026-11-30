@@ -140,7 +140,7 @@ for (const payment of payments) {
       ['2026-11-25', 'Refund', '-15.00', payment.refundFee, '-14.70', 'USD', 'R-01'],
       ['2026-11-26', 'Invoice', '20.00', payment.brokenFee, '19.24', 'USD', 'P-02'],
     ]);
-    await page.goto('/', { waitUntil: 'networkidle' });
+    await page.goto('/?mode=advanced', { waitUntil: 'networkidle' });
     await page.getByRole('tab', { name: 'Stripe / PayPal' }).click();
     beginProcessing();
     await field(page, 'Choose CSV file').setInputFiles(source);
@@ -213,7 +213,7 @@ for (const layout of ['3col', '4col']) {
       ['Date', 'Description', ...(split ? ['Credit', 'Debit'] : ['Amount']), 'Currency'],
       ...rows.map(([description, amount, currency]) => ['11/26/2026', description, amount, ...(split ? [''] : []), currency]),
     ]);
-    await page.goto('/', { waitUntil: 'networkidle' });
+    await page.goto('/?mode=advanced', { waitUntil: 'networkidle' });
     await page.getByRole('tab', { name: 'QuickBooks Bank' }).click();
     await page.getByLabel('QuickBooks output layout').selectOption(layout);
     if (split) await page.getByLabel('Credit / Debit convention').selectOption('bank');

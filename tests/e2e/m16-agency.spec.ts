@@ -166,7 +166,7 @@ async function offline(page: Page, info: TestInfo, report: { path: string; text:
 test('Five branded offline sign-offs preserve the active agency, workspace profile and downloaded custody', async ({ page, beginProcessing }, info) => {
   test.setTimeout(90_000);
   const books = await page.context().newPage();
-  await books.goto('/', { waitUntil: 'networkidle' });
+  await books.goto('/?mode=advanced', { waitUntil: 'networkidle' });
   await tab(books, 'Xero Bank CSV').click();
   await openStudio(page, beginProcessing);
   const section = page.locator('.workspace-profile');

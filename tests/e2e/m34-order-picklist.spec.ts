@@ -158,13 +158,13 @@ test('M34 direct links open one warehouse workflow and preserve the original lau
   const requests: string[] = [];
   page.on('request', request => requests.push(new URL(request.url()).pathname));
   const firstFold = [];
-  for (const route of ['/', STUDIO]) {
+  for (const route of ['/?mode=advanced', STUDIO]) {
     await page.goto(path(route));
     await page.evaluate(() => document.fonts.ready.then(() => true));
     const old = launcher(page).getByRole('link', { name: 'Check Salla / Zid CSV', exact: true });
     await expect(launcher(page).getByRole('button')).toHaveCount(4);
     await expect(entry(page)).toHaveAttribute('href', path(DESTINATION));
-    const defaultChooser = route === '/' ? 'Choose CSV file' : 'Choose Shopify baseline CSV';
+    const defaultChooser = route === '/?mode=advanced' ? 'Choose CSV file' : 'Choose Shopify baseline CSV';
     const coldPicker = page.locator('.file-picker label:visible').and(page.getByText(defaultChooser, { exact: true }));
     const coldDemo = page.getByRole('button', { name: 'Try Live Demo (No File Needed)', exact: true });
     const coldTemplate = page.getByRole('button', { name: 'Download Sample CSV Template', exact: true });
@@ -211,7 +211,7 @@ test('M34 direct links open one warehouse workflow and preserve the original lau
 
 test('M34 synthetic demo shows live totals, exports exact bin rows, and prints a branded sheet entirely offline', async ({ page, beginProcessing }, info) => {
   const start = performance.now();
-  await page.goto(path('/'));
+  await page.goto(path('/?mode=advanced'));
   await entry(page).click();
   await expect(intake(page)).toBeFocused();
   beginProcessing();

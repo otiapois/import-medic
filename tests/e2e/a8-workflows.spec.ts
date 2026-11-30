@@ -136,7 +136,7 @@ for (const workflow of [
 }
 
 test('A8 merge selects a visible XLSX sheet, holds duplicate conflicts, then exports exact CSV and custody', async ({ page, beginProcessing }) => {
-  await page.goto(path('/'));
+  await page.goto(path('/?mode=advanced'));
   const guide = page.getByRole('region', { name: 'What do you need to do?' });
   await button(guide, 'Check Catalogs, Costs & Migration').press('Enter');
   await guide.locator('a[href$="#task=merge-files"]').press('Enter');
@@ -208,7 +208,7 @@ test('A8 merge selects a visible XLSX sheet, holds duplicate conflicts, then exp
 });
 
 test('A8 QuickBooks holds ambiguous dates and duplicate rows, then downloads both native bank layouts', async ({ page, beginProcessing }) => {
-  await page.goto(path('/'));
+  await page.goto(path('/?mode=advanced'));
   const guide = page.getByRole('region', { name: 'What do you need to do?' });
   await button(guide, 'Fix Accounting, Tax & Returns').press('Enter');
   await guide.locator('a[href$="#task=qbo-preflight"]').press('Enter');

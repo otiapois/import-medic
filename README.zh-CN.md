@@ -4,7 +4,9 @@
 
 **在浏览器本地完成 Salla、Zid、Shopify、WooCommerce 与 QuickBooks Online 导入前两级体检——上传前精准定位风险行，100% 本地运行（`connect-src 'none'`，零文件上传，MIT 开源）。**
 
-[打开 GitHub Pages 线上工作台](https://otiapois.github.io/import-medic/) · [SmartBio 国内镜像](https://www.smartbiocreator.top/tools/import-medic/)
+[打开 GitHub Pages 线上工作台](https://otiapois.github.io/import-medic/) · [完整高级工作台 (`?mode=advanced`)](https://otiapois.github.io/import-medic/?mode=advanced) · [SmartBio 国内镜像](https://www.smartbiocreator.top/tools/import-medic/)
+
+> **`v4.1.0` 更新**：全新极简默认首屏（单拖放区直传 `.xlsx` / `.xls` / `.csv` / `.tsv`），支持行内原位修复（撤销/跳过）、标红 `.xlsx` 同事核对单导出、页眉 `🌐` 三语全隔离切换；原有 26+ 专业工作流完整保留在 `?mode=advanced`。
 
 ### 5 秒按导入痛点直达
 

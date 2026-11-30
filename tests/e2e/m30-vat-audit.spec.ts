@@ -40,7 +40,7 @@ function fingerprint(filename: string, bytes: Buffer) {
 }
 
 async function openVat(page: Page, beginProcessing: () => void) {
-  await page.goto('/', { waitUntil: 'networkidle' });
+  await page.goto('/?mode=advanced', { waitUntil: 'networkidle' });
   const mode = page.getByRole('group', { name: 'Accounting workflow', exact: true }).getByRole('button', { name: WORKFLOW, exact: true });
   await mode.focus();
   await mode.press('Enter');

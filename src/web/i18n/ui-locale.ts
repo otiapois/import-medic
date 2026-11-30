@@ -17,6 +17,7 @@ export type LocalizedCopy = {
     formatNote?: string;
   }>;
   auditLinks: Readonly<Partial<Record<string, string>> & Record<AuditLink, string>>;
+  homeFaq?: readonly { question: string; answer: string }[];
 };
 type Translate = (message: UiMessage, values?: Record<string, string | number>) => string;
 

@@ -1,0 +1,877 @@
+import { decodeCsv, parseCsv, serializeCsv } from '../../core/csv';
+import { inspectMojibake } from '../../core/encoding/mojibake-inspector';
+import { repairCsvWithBytes } from '../../core/index';
+import { createMenaCatalogAudit, runMenaCatalogPreflight } from '../../core/mena-catalog/engine';
+import type { PlatformId } from '../../core/types';
+import { openWorkbook } from '../../core/xlsx/index';
+import { buildSimpleXlsx, type XlsxExportRow } from './simpleXlsxExport';
+
+export type SimplePlatformKind =
+  | 'shopify-products'
+  | 'salla-v1'
+  | 'zid-v1'
+  | 'quickbooks-bank'
+  | 'stripe-paypal'
+  | 'generic-csv';
+
+export interface SimpleInlineEdit {
+  row: number;
+  column: string;
+  value: string;
+}
+
+export interface SimpleAnalyzeOptions {
+  overridePlatform?: SimplePlatformKind;
+  worksheet?: string;
+  edits?: readonly SimpleInlineEdit[];
+  skippedRows?: readonly number[];
+}
+
+export interface SimpleFixedGroup {
+  code: string;
+  count: number;
+  labelKey:
+    | 'price-normalized'
+    | 'sku-leading-zero'
+    | 'handle-normalized'
+    | 'published-normalized'
+    | 'whitespace-trimmed'
+    | 'encoding-utf8-bom'
+    | 'image-separator'
+    | 'header-normalized'
+    | 'date-amount-normalized'
+    | 'inline-edited'
+    | 'generic-fix';
+  fallbackLabel: string;
+  before?: string;
+  after?: string;
+  token?: string;
+}
+
+export interface SimpleBlockingItem {
+  id: string;
+  row: number;
+  column: string;
+  code: string;
+  titleKey:
+    | 'price-invalid'
+    | 'title-garbled'
+    | 'duplicate-sku'
+    | 'sku-scientific'
+    | 'date-ambiguous'
+    | 'formula-cell'
+    | 'missing-required'
+    | 'invalid-file'
+    | 'legacy-xls'
+    | 'generic-blocker';
+  fallbackTitle: string;
+  detail: string;
+  rawToken?: string;
+  suggestedToken?: string;
+  suggestedFix?: string;
+  canEdit: boolean;
+  canSkip: boolean;
+}
+
+export type SimpleLocale = 'en' | 'ar' | 'zh-CN';
+
+export interface SimpleReviewXlsxCopy {
+  sheetName: string;
+  rowHeader: string;
+  actionHeader: string;
+  columnHeader: string;
+  detailsHeader: string;
+  formatTitle: (item: SimpleBlockingItem) => string;
+  formatDetail: (item: SimpleBlockingItem) => string;
+}
+
+export interface SimpleTriageResult {
+  status: 'pass' | 'blocked';
+  filename: string;
+  fixedFilename: string;
+  fixedXlsxFilename: string;
+  reviewXlsxFilename: string;
+  rollbackFilename: string;
+  auditFilename: string;
+  fileBytes: number;
+  rowCount: number;
+  platform: SimplePlatformKind;
+  detectedPlatform: SimplePlatformKind;
+  worksheets: readonly string[];
+  activeWorksheet?: string;
+  detectedEncoding: string;
+  fixedCount: number;
+  blockedRowCount: number;
+  fixedGroups: readonly SimpleFixedGroup[];
+  blockingItems: readonly SimpleBlockingItem[];
+  fixedCsvBytes: Uint8Array | null;
+  buildFixedXlsx: ((sheetName?: string) => Uint8Array) | null;
+  buildReviewXlsx: (copy: SimpleReviewXlsxCopy) => Uint8Array;
+  rollbackCsvBytes: Uint8Array;
+  buildAuditJson: () => Promise<string>;
+}
+
+const UTF8_BOM = new Uint8Array([0xef, 0xbb, 0xbf]);
+const encoder = new TextEncoder();
+
+function ensureUtf8Bom(bytes: Uint8Array): Uint8Array {
+  if (bytes.length >= 3 && bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) return bytes;
+  const out = new Uint8Array(UTF8_BOM.length + bytes.length);
+  out.set(UTF8_BOM, 0);
+  out.set(bytes, UTF8_BOM.length);
+  return out;
+}
+
+function baseFileStem(filename: string): string {
+  return filename.replace(/\.(csv|tsv|txt|xlsx|xls)$/i, '') || 'catalog';
+}
+
+function normalizeHeader(value: string): string {
+  return value.trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+function isLegacyBinaryXls(bytes: Uint8Array, filename: string): boolean {
+  const oleMagic = bytes.length >= 4 && bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0;
+  return oleMagic || (/\.xls$/i.test(filename) && !(bytes[0] === 0x50 && bytes[1] === 0x4b));
+}
+
+function detectPlatform(headers: readonly string[]): SimplePlatformKind {
+  const set = new Set(headers.map(normalizeHeader));
+  const has = (...names: string[]) => names.some(name => set.has(name));
+
+  if (has('handle', 'url handle', 'variant sku', 'variant price')) return 'shopify-products';
+  if (has('arabic name', 'اسم المنتج بالعربي', 'stock', 'المخزون') && has('sku', 'رمز المخزون (sku)')) return 'zid-v1';
+  if (has('product name', 'اسم المنتج') && has('price', 'السعر') && has('sku', 'رمز المنتج (sku)')) return 'salla-v1';
+  if (has('balance_transaction_id', 'created_utc') || (has('gross') && has('fee') && has('net'))) return 'stripe-paypal';
+  if (has('date', 'post date') && has('description', 'memo') && (has('amount') || (has('debit') && has('credit')))) {
+    return 'quickbooks-bank';
+  }
+  if (has('title') && has('price')) return 'shopify-products';
+  return 'generic-csv';
+}
+
+function classifyFixLabel(code: string): SimpleFixedGroup['labelKey'] {
+  if (code.includes('price') || code.includes('amount')) return 'price-normalized';
+  if (code.includes('handle')) return 'handle-normalized';
+  if (code.includes('published') || code.includes('boolean') || code.includes('status')) return 'published-normalized';
+  if (code.includes('trim') || code.includes('whitespace') || code.includes('space')) return 'whitespace-trimmed';
+  if (code.includes('encoding') || code.includes('bom') || code.includes('line-ending')) return 'encoding-utf8-bom';
+  if (code.includes('image')) return 'image-separator';
+  if (code.includes('header')) return 'header-normalized';
+  if (code.includes('date')) return 'date-amount-normalized';
+  return 'generic-fix';
+}
+
+function classifyBlockerTitle(code: string): SimpleBlockingItem['titleKey'] {
+  if (code.includes('price') || code.includes('currency')) return 'price-invalid';
+  if (code.includes('mojibake') || code.includes('damaged') || code.includes('encoding') || code.includes('garbled')) return 'title-garbled';
+  if (code.includes('duplicate')) return 'duplicate-sku';
+  if (code.includes('scientific') || code.includes('coerced') || code.includes('leading-zero')) return 'sku-scientific';
+  if (code.includes('date')) return 'date-ambiguous';
+  if (code.includes('formula')) return 'formula-cell';
+  if (code.includes('missing') || code.includes('required') || code.includes('empty')) return 'missing-required';
+  return 'generic-blocker';
+}
+
+function findLeadingZeroSku(rows: readonly (readonly string[])[], skuIndex: number): { count: number; token: string } | null {
+  if (skuIndex < 0) return null;
+  let count = 0;
+  let first = '';
+  for (const row of rows) {
+    const val = (row[skuIndex] ?? '').trim();
+    if (/^0\d+$/.test(val)) {
+      count += 1;
+      if (!first) first = val;
+    }
+  }
+  return count > 0 ? { count, token: first } : null;
+}
+
+function findColumnIndex(headers: readonly string[], columnName: string): number {
+  const exact = headers.indexOf(columnName);
+  if (exact >= 0) return exact;
+  const target = normalizeHeader(columnName);
+  const byNorm = headers.findIndex(header => normalizeHeader(header) === target);
+  if (byNorm >= 0) return byNorm;
+  if (target === 'variant price' || target === 'price') return headers.findIndex(h => /price|السعر/i.test(h));
+  if (target === 'variant sku' || target === 'sku') return headers.findIndex(h => /sku|رمز/i.test(h));
+  if (target === 'title' || target === 'name' || target === 'product name') return headers.findIndex(h => /title|name|اسم/i.test(h));
+  return -1;
+}
+
+function applyUserEditsToCsv(
+  rawCsvBytes: Uint8Array,
+  edits: readonly SimpleInlineEdit[],
+  skippedRows: readonly number[],
+): { bytes: Uint8Array; headers: string[]; rows: { line: number; cells: string[] }[]; appliedEdits: number; skippedCount: number } {
+  const decoded = decodeCsv(rawCsvBytes);
+  const parsed = parseCsv(decoded.text);
+  const headerRecord = parsed.records[0];
+  const headers = headerRecord ? [...headerRecord.cells] : [];
+  const skipSet = new Set(skippedRows);
+
+  const editMap = new Map<number, Map<number, string>>();
+  for (const edit of edits) {
+    const colIdx = findColumnIndex(headers, edit.column);
+    if (colIdx < 0) continue;
+    let rowEdits = editMap.get(edit.row);
+    if (!rowEdits) {
+      rowEdits = new Map<number, string>();
+      editMap.set(edit.row, rowEdits);
+    }
+    rowEdits.set(colIdx, edit.value);
+  }
+
+  let appliedEdits = 0;
+  let skippedCount = 0;
+  const rows: { line: number; cells: string[] }[] = [];
+  for (const record of parsed.records.slice(1)) {
+    if (skipSet.has(record.line)) {
+      skippedCount += 1;
+      continue;
+    }
+    const cells = [...record.cells];
+    const rowEdits = editMap.get(record.line);
+    if (rowEdits) {
+      for (const [colIdx, nextVal] of rowEdits) {
+        while (cells.length <= colIdx) cells.push('');
+        cells[colIdx] = nextVal;
+        appliedEdits += 1;
+      }
+    }
+    rows.push({ line: record.line, cells });
+  }
+
+  if (appliedEdits === 0 && skippedCount === 0) {
+    return { bytes: rawCsvBytes, headers, rows, appliedEdits: 0, skippedCount: 0 };
+  }
+
+  const reserialized = serializeCsv(headers, rows.map(r => r.cells), 'shopify-products');
+  return {
+    bytes: encoder.encode(reserialized),
+    headers,
+    rows,
+    appliedEdits,
+    skippedCount,
+  };
+}
+
+export function buildSimpleBlockedSample(locale: SimpleLocale = 'en'): { filename: string; bytes: Uint8Array } {
+  if (locale === 'ar') {
+    const lines = [
+      'اسم المنتج,رمز المنتج (SKU),السعر,العملة,صور المنتج',
+      'ثوب قطني فاخر,00123,289.50,SAR,"https://images.example/thobe-1.jpg , https://images.example/thobe-2.jpg"',
+      'عود كمبودي أصلي,00215,145.00,SAR,"https://images.example/oud-1.jpg , https://images.example/oud-2.jpg"',
+      'طقم بخور العنبر,00310,,SAR,https://images.example/incense.jpg',
+      'Ø§Ù„Ø¹Ø·Ø± Ø§Ù„Ù…Ù„ÙƒÙŠ,00412,220.00,SAR,https://images.example/musk.jpg',
+      'صينية سفر جلدية,00456,185.00,SAR,https://images.example/tray-1.jpg',
+      'صينية سفر صغيرة,00456,95.00,SAR,https://images.example/tray-2.jpg',
+      'مبخرة نحاسية فاخرة,00789,340.00,SAR,"https://images.example/mabkhara-1.jpg , https://images.example/mabkhara-2.jpg"',
+      'سجادة صلاة مطرزة,00881,89.00,SAR,https://images.example/rug.jpg',
+    ];
+    return {
+      filename: 'salla-zid-sample.csv',
+      bytes: encoder.encode(lines.join('\r\n') + '\r\n'),
+    };
+  }
+  if (locale === 'zh-CN') {
+    const lines = [
+      'Handle,Title,Variant SKU,Variant Price,Published',
+      'Silk Dress 01,  真丝法式连衣裙  ,00123,"¥1,299.00",yes',
+      'Ceramic Mug 02,  景德镇手工陶瓷杯  ,00215,"¥145.00",yes',
+      'Walnut Lamp 03,胡桃木充电台灯,00310,待确认价格,yes',
+      'Tea Set 04,æ‰‹å·¥èŒ¶å…· Â· ç¤¼ç›’ç‰ˆ,00412,"¥220.00",yes',
+      'Travel Tray 05,头层牛皮收纳盘,00456,"¥185.00",yes',
+      'Travel Tray Mini 06,头层牛皮迷你盘,00456,"¥95.00",yes',
+      'Brass Kettle 07,  手工黄铜手冲壶  ,00789,"¥1,450.00",yes',
+      'Linen Pillow 08,亚麻纯色抱枕套,00881,"¥89.00",yes',
+    ];
+    return {
+      filename: 'products-zh-sample.csv',
+      bytes: encoder.encode(lines.join('\r\n') + '\r\n'),
+    };
+  }
+  const lines = [
+    'Handle,Title,Variant SKU,Variant Price,Published',
+    'Classic Linen Shirt,  Classic Linen Shirt  ,00123,"$1,299.00",yes',
+    'Stoneware Coffee Mug,  Stoneware Coffee Mug  ,00215,"$48.50",yes',
+    'Walnut Desk Lamp,Walnut Desk Lamp,00310,call for price,yes',
+    'Cafe Espresso Set,CafÃ© Espresso Set,00412,"$125.00",yes',
+    'Leather Travel Tray,Leather Travel Tray,00456,"$85.00",yes',
+    'Leather Travel Tray Mini,Leather Travel Tray Mini,00456,"$55.00",yes',
+    'Brushed Brass Kettle,  Brushed Brass Kettle  ,00789,"$149.00",yes',
+    'Cotton Throw Pillow,Cotton Throw Pillow,00881,"$39.00",yes',
+  ];
+  return {
+    filename: 'shopify-products-sample.csv',
+    bytes: encoder.encode(lines.join('\r\n') + '\r\n'),
+  };
+}
+
+export function buildSimplePassSample(locale: SimpleLocale = 'en'): { filename: string; bytes: Uint8Array } {
+  if (locale === 'ar') {
+    const lines = [
+      'اسم المنتج,رمز المنتج (SKU),السعر,العملة,صور المنتج',
+      'ثوب قطني فاخر,00123,289.50,SAR,"https://images.example/thobe-1.jpg , https://images.example/thobe-2.jpg"',
+      'عود كمبودي أصلي,00215,145.00,SAR,"https://images.example/oud-1.jpg , https://images.example/oud-2.jpg"',
+      'طقم بخور العنبر,00310,340.00,SAR,https://images.example/incense.jpg',
+      'العطر الملكي,00412,220.00,SAR,https://images.example/musk.jpg',
+      'صينية سفر جلدية,00456,185.00,SAR,https://images.example/tray-1.jpg',
+      'صينية سفر صغيرة,00457,95.00,SAR,https://images.example/tray-2.jpg',
+      'مبخرة نحاسية فاخرة,00789,340.00,SAR,"https://images.example/mabkhara-1.jpg , https://images.example/mabkhara-2.jpg"',
+      'سجادة صلاة مطرزة,00881,89.00,SAR,https://images.example/rug.jpg',
+    ];
+    return {
+      filename: 'salla-zid-clean.csv',
+      bytes: encoder.encode(lines.join('\r\n') + '\r\n'),
+    };
+  }
+  if (locale === 'zh-CN') {
+    const lines = [
+      'Handle,Title,Variant SKU,Variant Price,Published',
+      'Silk Dress 01,  真丝法式连衣裙  ,00123,"¥1,299.00",yes',
+      'Ceramic Mug 02,  景德镇手工陶瓷杯  ,00215,"¥145.00",yes',
+      'Walnut Lamp 03,胡桃木充电台灯,00310,"¥340.00",yes',
+      'Tea Set 04,手工茶具 · 礼盒版,00412,"¥220.00",yes',
+      'Travel Tray 05,头层牛皮收纳盘,00456,"¥185.00",yes',
+      'Travel Tray Mini 06,头层牛皮迷你盘,00457,"¥95.00",yes',
+      'Brass Kettle 07,  手工黄铜手冲壶  ,00789,"¥1,450.00",yes',
+      'Linen Pillow 08,亚麻纯色抱枕套,00881,"¥89.00",yes',
+    ];
+    return {
+      filename: 'products-zh-clean.csv',
+      bytes: encoder.encode(lines.join('\r\n') + '\r\n'),
+    };
+  }
+  const lines = [
+    'Handle,Title,Variant SKU,Variant Price,Published',
+    'Classic Linen Shirt,  Classic Linen Shirt  ,00123,"$1,299.00",yes',
+    'Stoneware Coffee Mug,  Stoneware Coffee Mug  ,00215,"$48.50",yes',
+    'Walnut Desk Lamp,Walnut Desk Lamp,00310,"$180.00",yes',
+    'Cafe Espresso Set,Café Espresso Set,00412,"$125.00",yes',
+    'Leather Travel Tray,Leather Travel Tray,00456,"$85.00",yes',
+    'Leather Travel Tray Mini,Leather Travel Tray Mini,00457,"$55.00",yes',
+    'Brushed Brass Kettle,  Brushed Brass Kettle  ,00789,"$149.00",yes',
+    'Cotton Throw Pillow,Cotton Throw Pillow,00881,"$39.00",yes',
+  ];
+  return {
+    filename: 'shopify-products-clean.csv',
+    bytes: encoder.encode(lines.join('\r\n') + '\r\n'),
+  };
+}
+
+export async function analyzeSimpleFile(
+  input: { filename: string; bytes: Uint8Array },
+  options: SimpleAnalyzeOptions = {},
+  onStep?: (stepIndex: number) => void,
+): Promise<SimpleTriageResult> {
+  const { filename, bytes } = input;
+  const stem = baseFileStem(filename);
+  const fixedFilename = `${stem}.fixed.csv`;
+  const fixedXlsxFilename = `${stem}.fixed.xlsx`;
+  const reviewXlsxFilename = `${stem}-review-needed.xlsx`;
+  const rollbackFilename = `${stem}.original-backup.csv`;
+  const auditFilename = `${stem}-audit.json`;
+
+  onStep?.(0);
+
+  if (isLegacyBinaryXls(bytes, filename)) {
+    return makeFileBlockedResult(
+      filename,
+      bytes,
+      'legacy-xls',
+      'Legacy binary .xls format cannot be parsed directly in the browser. Open in Excel and save as .xlsx or .csv, then drop it back in.',
+    );
+  }
+
+  let baseCsvBytes = bytes;
+  let worksheets: string[] = [];
+  let activeWorksheet: string | undefined;
+  const xlsxBlockers: SimpleBlockingItem[] = [];
+
+  if (/\.xlsx$/i.test(filename) || (bytes[0] === 0x50 && bytes[1] === 0x4b)) {
+    try {
+      const workbook = openWorkbook(bytes);
+      worksheets = workbook.sheetNames;
+      const chosen = options.worksheet && worksheets.includes(options.worksheet) ? options.worksheet : worksheets[0];
+      activeWorksheet = chosen;
+      if (!chosen) {
+        return makeFileBlockedResult(filename, bytes, 'invalid-file', 'No visible worksheet found in this Excel workbook.');
+      }
+      const [sheet] = workbook.readSheets(chosen);
+      if (!sheet || sheet.rows.length === 0) {
+        return makeFileBlockedResult(filename, bytes, 'invalid-file', 'The selected worksheet contains no data rows.');
+      }
+      const width = Math.max(...sheet.rows.map(row => row.cells.length), 1);
+      const headerLabels = sheet.rows[0]?.cells.map((c, idx) => (c?.value || `Column ${idx + 1}`)) ?? [];
+      const matrix: string[][] = [];
+      for (const row of sheet.rows) {
+        const outRow: string[] = [];
+        for (let col = 0; col < width; col++) {
+          const cell = row.cells[col];
+          if (!cell || cell.kind === 'missing') {
+            outRow.push('');
+          } else if (cell.kind === 'formula') {
+            const colName = headerLabels[col] ?? `Column ${col + 1}`;
+            xlsxBlockers.push({
+              id: `xlsx-formula-${row.line}-${col}`,
+              row: row.line,
+              column: colName,
+              code: 'xlsx-formula-cell',
+              titleKey: 'formula-cell',
+              fallbackTitle: 'Formula cell cannot be guessed',
+              detail: 'Enter the verified plain value here or replace the formula in Excel.',
+              rawToken: cell.formula ?? '=...',
+              canEdit: row.line >= 2,
+              canSkip: row.line >= 2,
+            });
+            outRow.push('');
+          } else if (cell.kind === 'unsupported') {
+            const colName = headerLabels[col] ?? `Column ${col + 1}`;
+            xlsxBlockers.push({
+              id: `xlsx-unsupported-${row.line}-${col}`,
+              row: row.line,
+              column: colName,
+              code: 'xlsx-unsupported-cell',
+              titleKey: 'generic-blocker',
+              fallbackTitle: 'Unsupported Excel cell type',
+              detail: 'Enter plain text or a number to replace this unsupported cell.',
+              canEdit: row.line >= 2,
+              canSkip: row.line >= 2,
+            });
+            outRow.push('');
+          } else {
+            outRow.push(cell.value ?? '');
+          }
+        }
+        matrix.push(outRow);
+      }
+      const [headerRow, ...dataRows] = matrix;
+      baseCsvBytes = encoder.encode(serializeCsv(headerRow ?? [], dataRows, 'shopify-products'));
+    } catch {
+      return makeFileBlockedResult(
+        filename,
+        bytes,
+        'invalid-file',
+        'This Excel file could not be read locally (it may be password-protected, macro-enabled, or malformed).',
+      );
+    }
+  } else if (/\.tsv$/i.test(filename)) {
+    const inspected = await inspectMojibake(bytes, { delimiter: '\t' });
+    if (inspected.output) {
+      baseCsvBytes = inspected.output;
+    }
+  }
+
+  // Apply any in-place user edits & skipped rows cleanly before running the real core engine!
+  const edits = options.edits ?? [];
+  const skippedRows = options.skippedRows ?? [];
+  const edited = applyUserEditsToCsv(baseCsvBytes, edits, skippedRows);
+  const workingCsvBytes = edited.bytes;
+
+  // Map working row index (2-based in reserialized CSV) back to original physical row number when rows were skipped
+  const workingLineToOriginal = new Map<number, number>();
+  edited.rows.forEach((entry, idx) => {
+    workingLineToOriginal.set(idx + 2, entry.line);
+  });
+  const toOriginalRow = (workingRow: number) => workingLineToOriginal.get(workingRow) ?? workingRow;
+
+  onStep?.(1);
+  const mojibakeResult = await inspectMojibake(workingCsvBytes);
+  const detectedEncoding = mojibakeResult.encoding ?? 'utf-8';
+
+  const decoded = decodeCsv(workingCsvBytes);
+  const parsed = parseCsv(decoded.text);
+  const headerCells = parsed.records[0]?.cells ?? [];
+  const detectedPlatform = detectPlatform(headerCells);
+  const platform: SimplePlatformKind = options.overridePlatform ?? detectedPlatform;
+
+  onStep?.(2);
+
+  const fixedGroups: SimpleFixedGroup[] = [];
+  const blockingItems: SimpleBlockingItem[] = [];
+
+  // Keep XLSX blockers only if their row wasn't edited or skipped
+  const editedRowCols = new Set(edits.map(e => `${e.row}:${normalizeHeader(e.column)}`));
+  const skippedSet = new Set(skippedRows);
+  for (const xb of xlsxBlockers) {
+    if (!skippedSet.has(xb.row) && !editedRowCols.has(`${xb.row}:${normalizeHeader(xb.column)}`)) {
+      blockingItems.push(xb);
+    }
+  }
+
+  if (edited.appliedEdits > 0 || edited.skippedCount > 0) {
+    fixedGroups.push({
+      code: 'inline-user-edits',
+      count: edited.appliedEdits + edited.skippedCount,
+      labelKey: 'inline-edited',
+      fallbackLabel: 'Inline edits applied locally',
+    });
+  }
+
+  if (mojibakeResult.mojibake.length > 0) {
+    for (const hit of mojibakeResult.mojibake) {
+      const origRow = toOriginalRow(hit.line);
+      const colName = headerCells[hit.column - 1] ?? `Column ${hit.column}`;
+      blockingItems.push({
+        id: `mojibake-${origRow}-${hit.column}`,
+        row: origRow,
+        column: colName,
+        code: 'suspected-mojibake',
+        titleKey: 'title-garbled',
+        fallbackTitle: 'Text is garbled (mojibake)',
+        detail: `Suggested reading: ${hit.after}`,
+        rawToken: hit.before,
+        suggestedToken: hit.after,
+        suggestedFix: hit.after,
+        canEdit: origRow >= 2 && colName !== '',
+        canSkip: origRow >= 2,
+      });
+    }
+  }
+
+  let rowCount = Math.max(parsed.records.length - 1, 0);
+  let fixedCsvBytes: Uint8Array | null = null;
+  let fixedHeaders: readonly string[] = headerCells;
+  let fixedRowsData: readonly (readonly string[])[] = [];
+  let rollbackCsvBytes = baseCsvBytes;
+  let buildAuditJson: () => Promise<string> = async () =>
+    JSON.stringify({ filename, platform, detectedEncoding, rowCount, status: 'blocked' }, null, 2) + '\n';
+
+  if (platform === 'generic-csv') {
+    rowCount = mojibakeResult.rowCount;
+    for (const diag of mojibakeResult.diagnostics) {
+      const origRow = diag.line !== null ? toOriginalRow(diag.line) : 1;
+      const colName = diag.column !== null ? (headerCells[diag.column - 1] ?? `Column ${diag.column}`) : '';
+      blockingItems.push({
+        id: `enc-${diag.code}-${origRow}-${diag.column ?? 0}`,
+        row: origRow,
+        column: colName,
+        code: diag.code,
+        titleKey: classifyBlockerTitle(diag.code),
+        fallbackTitle: colName || diag.code,
+        detail: diag.message,
+        canEdit: origRow >= 2 && colName !== '',
+        canSkip: origRow >= 2,
+      });
+    }
+    if (mojibakeResult.output) {
+      fixedGroups.push({
+        code: 'encoding-utf8-bom',
+        count: 1,
+        labelKey: 'encoding-utf8-bom',
+        fallbackLabel: 'UTF-8 BOM (EF BB BF) & clean line endings',
+        token: 'EF BB BF',
+      });
+      if (blockingItems.length === 0) {
+        fixedCsvBytes = ensureUtf8Bom(mojibakeResult.output);
+        fixedHeaders = headerCells;
+        fixedRowsData = parsed.records.slice(1).map(r => r.cells);
+      }
+    }
+    buildAuditJson = async () => {
+      const { output: _output, ...audit } = mojibakeResult;
+      return JSON.stringify(audit, null, 2) + '\n';
+    };
+  } else if (platform === 'salla-v1' || platform === 'zid-v1') {
+    const { result } = runMenaCatalogPreflight({
+      preset: platform,
+      source: { filename, bytes: workingCsvBytes },
+      strict: true,
+    });
+    rowCount = result.summary.rows;
+
+    const groupMap = new Map<string, SimpleFixedGroup>();
+    for (const diag of result.diagnostics) {
+      if (diag.severity === 'SAFE_AUTO_FIX') {
+        const key = diag.code;
+        const existing = groupMap.get(key);
+        if (existing) {
+          existing.count += 1;
+        } else {
+          groupMap.set(key, {
+            code: diag.code,
+            count: 1,
+            labelKey: classifyFixLabel(diag.code),
+            fallbackLabel: diag.message,
+            before: diag.before,
+            after: diag.after,
+          });
+        }
+      } else {
+        const origRow = toOriginalRow(diag.rowNumber);
+        const colName = diag.column && !diag.column.startsWith('(') ? diag.column : '';
+        const isDup = diag.code.includes('duplicate');
+        blockingItems.push({
+          id: `mena-${diag.code}-${origRow}-${colName}`,
+          row: origRow,
+          column: colName,
+          code: diag.code,
+          titleKey: classifyBlockerTitle(diag.code),
+          fallbackTitle: colName || diag.code,
+          detail: diag.message,
+          rawToken: diag.before || (isDup ? diag.sku : undefined),
+          suggestedFix: isDup && diag.sku ? `${diag.sku}-2` : undefined,
+          canEdit: origRow >= 2 && colName !== '',
+          canSkip: origRow >= 2,
+        });
+      }
+    }
+    fixedGroups.push(...groupMap.values());
+
+    const skuCol = headerCells.findIndex(h => /sku|رمز/i.test(h));
+    const leadZero = findLeadingZeroSku(parsed.records.slice(1).map(r => r.cells), skuCol);
+    if (leadZero) {
+      fixedGroups.push({
+        code: 'leading-zero-preserved',
+        count: leadZero.count,
+        labelKey: 'sku-leading-zero',
+        fallbackLabel: 'Leading zeros in SKUs kept as text',
+        token: leadZero.token,
+      });
+    }
+
+    if (blockingItems.length === 0 && result.parts.length > 0) {
+      fixedCsvBytes = ensureUtf8Bom(result.parts[0].bytes);
+      const outParsed = parseCsv(decodeCsv(fixedCsvBytes).text);
+      fixedHeaders = outParsed.records[0]?.cells ?? headerCells;
+      fixedRowsData = outParsed.records.slice(1).map(r => r.cells);
+    }
+    if (result.rollback) {
+      rollbackCsvBytes = result.rollback.bytes;
+    }
+    buildAuditJson = () => createMenaCatalogAudit({
+      preset: platform,
+      source: { filename, bytes: workingCsvBytes },
+      strict: true,
+    }, result);
+  } else {
+    const corePlatform: PlatformId = platform;
+    const repairOptions =
+      corePlatform === 'quickbooks-bank'
+        ? { qboLayout: '3col' as const, dateOrder: 'auto' as const, qboCreditDebit: 'auto' as const }
+        : corePlatform === 'stripe-paypal'
+          ? { dateOrder: 'auto' as const, stripePayPalOutput: 'accounting' as const, excludePayPalMemo: false, stripePayPalFeeConvention: 'auto' as const }
+          : {};
+    const { result, verifiedBytes } = repairCsvWithBytes(workingCsvBytes, filename, corePlatform, repairOptions, []);
+    rowCount = result.rows.length;
+
+    const groupMap = new Map<string, SimpleFixedGroup>();
+    for (const change of result.changes) {
+      const labelKey = classifyFixLabel(change.code);
+      const groupKey = `${labelKey}:${change.code}`;
+      const existing = groupMap.get(groupKey);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        groupMap.set(groupKey, {
+          code: change.code,
+          count: 1,
+          labelKey,
+          fallbackLabel: change.reason,
+          before: change.before,
+          after: change.after,
+        });
+      }
+    }
+    for (const issue of result.issues) {
+      if (issue.autoFixed) {
+        if (issue.code === 'encoding-repaired' || issue.code === 'line-ending-repaired') {
+          if (![...groupMap.values()].some(g => g.labelKey === 'encoding-utf8-bom')) {
+            groupMap.set('encoding-utf8-bom', {
+              code: 'encoding-utf8-bom',
+              count: 1,
+              labelKey: 'encoding-utf8-bom',
+              fallbackLabel: 'UTF-8 BOM (EF BB BF) & clean line endings',
+              token: 'EF BB BF',
+            });
+          }
+        }
+      } else {
+        const origRow = toOriginalRow(issue.row);
+        const colIdx = findColumnIndex(headerCells, issue.column);
+        const canEdit = origRow >= 2 && colIdx >= 0;
+        const isDup = issue.code.includes('duplicate');
+        blockingItems.push({
+          id: `core-${issue.code}-${origRow}-${issue.column}`,
+          row: origRow,
+          column: issue.column,
+          code: issue.code,
+          titleKey: classifyBlockerTitle(issue.code),
+          fallbackTitle: issue.column || issue.code,
+          detail: issue.message,
+          rawToken: issue.rawValue || undefined,
+          suggestedFix: isDup && issue.rawValue ? `${issue.rawValue}-2` : undefined,
+          canEdit,
+          canSkip: origRow >= 2,
+        });
+      }
+    }
+
+    const skuCol = result.headers.findIndex(h => /sku/i.test(h));
+    const leadZero = findLeadingZeroSku(result.rows.map(r => r.after), skuCol);
+    if (leadZero) {
+      groupMap.set('leading-zero-preserved', {
+        code: 'leading-zero-preserved',
+        count: leadZero.count,
+        labelKey: 'sku-leading-zero',
+        fallbackLabel: 'Leading zeros in SKUs kept as text',
+        token: leadZero.token,
+      });
+    }
+    if (![...groupMap.values()].some(g => g.labelKey === 'encoding-utf8-bom') && verifiedBytes) {
+      groupMap.set('encoding-utf8-bom', {
+        code: 'encoding-utf8-bom',
+        count: 1,
+        labelKey: 'encoding-utf8-bom',
+        fallbackLabel: 'UTF-8 BOM (EF BB BF) ready for Excel & store import',
+        token: 'EF BB BF',
+      });
+    }
+
+    fixedGroups.push(...groupMap.values());
+
+    if (blockingItems.length === 0 && verifiedBytes) {
+      fixedCsvBytes = ensureUtf8Bom(verifiedBytes);
+      fixedHeaders = result.headers;
+      fixedRowsData = result.rows.map(r => r.after);
+    }
+
+    buildAuditJson = async () => JSON.stringify({
+      filename,
+      platform: result.platform,
+      detectedEncoding: result.detectedEncoding,
+      rowCount: result.rows.length,
+      canDownload: result.canDownload,
+      fixedCount: result.changes.length,
+      manualReviewCount: blockingItems.length,
+      changes: result.changes.slice(0, 200),
+      issues: result.issues.slice(0, 200),
+    }, null, 2) + '\n';
+  }
+
+  onStep?.(3);
+
+  const dedupedBlockers: SimpleBlockingItem[] = [];
+  const seenBlockers = new Set<string>();
+  for (const item of blockingItems.sort((a, b) => a.row - b.row)) {
+    const key = `${item.row}:${item.code}:${item.rawToken ?? ''}`;
+    if (seenBlockers.has(key)) continue;
+    seenBlockers.add(key);
+    dedupedBlockers.push(item);
+  }
+
+  const fixedCount = fixedGroups.reduce((sum, group) => sum + group.count, 0);
+  const blockedRows = new Set(dedupedBlockers.map(item => item.row));
+  const status: 'pass' | 'blocked' = dedupedBlockers.length === 0 && fixedCsvBytes !== null ? 'pass' : 'blocked';
+
+  const buildReviewXlsx = (copy: SimpleReviewXlsxCopy): Uint8Array => {
+    const issuesByRow = new Map<number, SimpleBlockingItem[]>();
+    for (const item of dedupedBlockers) {
+      const list = issuesByRow.get(item.row) ?? [];
+      list.push(item);
+      issuesByRow.set(item.row, list);
+    }
+    const flaggedRows: XlsxExportRow[] = [];
+    const cleanRows: XlsxExportRow[] = [];
+    for (const entry of edited.rows) {
+      const rowIssues = issuesByRow.get(entry.line);
+      if (rowIssues?.length) {
+        const actions = rowIssues.map(i => copy.formatTitle(i)).join(' | ');
+        const cols = [...new Set(rowIssues.map(i => i.column).filter(Boolean))].join(', ');
+        const details = rowIssues
+          .map(i => `${copy.formatDetail(i)}${i.rawToken ? ` [${i.rawToken}]` : ''}`)
+          .join(' | ');
+        flaggedRows.push({ cells: [String(entry.line), actions, cols, details, ...entry.cells], highlight: 'red' });
+      } else {
+        cleanRows.push({ cells: [String(entry.line), '', '', '', ...entry.cells], highlight: 'none' });
+      }
+    }
+    return buildSimpleXlsx(
+      copy.sheetName,
+      [copy.rowHeader, copy.actionHeader, copy.columnHeader, copy.detailsHeader, ...edited.headers],
+      [...flaggedRows, ...cleanRows],
+    );
+  };
+
+  const buildFixedXlsx =
+    status === 'pass' && fixedCsvBytes !== null
+      ? (sheetName = 'Fixed Catalog') =>
+          buildSimpleXlsx(sheetName, fixedHeaders, fixedRowsData.map(cells => ({ cells, highlight: 'none' })))
+      : null;
+
+  return {
+    status,
+    filename,
+    fixedFilename,
+    fixedXlsxFilename,
+    reviewXlsxFilename,
+    rollbackFilename,
+    auditFilename,
+    fileBytes: bytes.byteLength,
+    rowCount,
+    platform,
+    detectedPlatform,
+    worksheets,
+    activeWorksheet,
+    detectedEncoding,
+    fixedCount,
+    blockedRowCount: blockedRows.size || dedupedBlockers.length,
+    fixedGroups,
+    blockingItems: dedupedBlockers,
+    fixedCsvBytes: status === 'pass' ? fixedCsvBytes : null,
+    buildFixedXlsx,
+    buildReviewXlsx,
+    rollbackCsvBytes,
+    buildAuditJson,
+  };
+}
+
+function makeFileBlockedResult(
+  filename: string,
+  bytes: Uint8Array,
+  titleKey: 'invalid-file' | 'legacy-xls',
+  detail: string,
+): SimpleTriageResult {
+  const stem = baseFileStem(filename);
+  const blocker: SimpleBlockingItem = {
+    id: `${titleKey}-1`,
+    row: 1,
+    column: '',
+    code: titleKey,
+    titleKey,
+    fallbackTitle: 'File could not be parsed',
+    detail,
+    canEdit: false,
+    canSkip: false,
+  };
+  return {
+    status: 'blocked',
+    filename,
+    fixedFilename: `${stem}.fixed.csv`,
+    fixedXlsxFilename: `${stem}.fixed.xlsx`,
+    reviewXlsxFilename: `${stem}-review-needed.xlsx`,
+    rollbackFilename: `${stem}.original-backup.csv`,
+    auditFilename: `${stem}-audit.json`,
+    fileBytes: bytes.byteLength,
+    rowCount: 0,
+    platform: 'generic-csv',
+    detectedPlatform: 'generic-csv',
+    worksheets: [],
+    detectedEncoding: 'unknown',
+    fixedCount: 0,
+    blockedRowCount: 1,
+    fixedGroups: [],
+    blockingItems: [blocker],
+    fixedCsvBytes: null,
+    buildFixedXlsx: null,
+    buildReviewXlsx: (copy: SimpleReviewXlsxCopy) =>
+      buildSimpleXlsx(
+        copy.sheetName,
+        [copy.rowHeader, copy.actionHeader, copy.columnHeader, copy.detailsHeader, 'File'],
+        [{ cells: ['1', copy.formatTitle(blocker), '', copy.formatDetail(blocker), filename], highlight: 'red' }],
+      ),
+    rollbackCsvBytes: bytes,
+    buildAuditJson: async () => JSON.stringify({ filename, status: 'blocked', issues: [blocker] }, null, 2) + '\n',
+  };
+}

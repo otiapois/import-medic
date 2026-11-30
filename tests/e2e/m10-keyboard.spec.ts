@@ -14,7 +14,7 @@ for (const path of paths) {
     expect((await page.goto(path, { waitUntil: 'networkidle' }))?.status()).toBe(200);
     beginProcessing();
     const idle = await auditPage(page, 'idle');
-    const brand = page.getByRole('link', { name: 'ImportMedic', exact: true });
+    const brand = path === '/' ? page.locator('.p1-brand') : page.getByRole('link', { name: 'ImportMedic', exact: true });
     await brand.focus();
     await page.keyboard.press('?');
     const dialog = page.getByTestId('shortcuts-dialog');

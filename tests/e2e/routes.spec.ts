@@ -40,25 +40,34 @@ test('all 12 direct URLs serve independent, complete static pages and hydrate th
         canonical: doc.querySelector<HTMLLinkElement>('link[rel=canonical]')?.href ?? '',
         robots: doc.querySelector<HTMLMetaElement>('meta[name=robots]')?.content ?? null,
         selected: doc.querySelector('[role=tab][aria-selected=true]')?.textContent,
+        simpleHome: doc.querySelector('[data-simple-home="true"]') !== null,
         examples: doc.querySelectorAll('table tbody code').length,
         faqCount: doc.querySelectorAll('.site-faq summary').length,
         schemas: [...doc.querySelectorAll('script[type="application/ld+json"]')].map((node) => JSON.parse(node.textContent!)),
       };
     }, html);
     expect(ssr.route, path).toBe(path);
-    expect(ssr.selected).toBe(tab);
+    if (path === '/') {
+      expect(ssr.simpleHome, path).toBe(true);
+    } else {
+      expect(ssr.selected).toBe(tab);
+      expect(ssr.examples).toBeGreaterThanOrEqual(2);
+    }
     expect(ssr.title).toMatch(/ImportMedic/);
     expect(ssr.description.length).toBeGreaterThan(0);
     expect(new URL(ssr.canonical).pathname).toBe(path);
     expect(ssr.robots, path).toBe(launch.includes(path) ? null : 'noindex,follow');
-    expect(ssr.examples).toBeGreaterThanOrEqual(2);
     expect(ssr.faqCount).toBeGreaterThan(0);
     expect(ssr.schemas).toHaveLength(2);
     expect(ssr.schemas).toContainEqual(expect.objectContaining({ '@type': 'SoftwareApplication' }));
     const faq = ssr.schemas.find((schema) => schema['@type'] === 'FAQPage');
     expect(faq.mainEntity).toHaveLength(ssr.faqCount);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(ssr.heading!);
-    await expect(page.getByRole('tab', { name: tab, selected: true })).toBeVisible();
+    if (path === '/') {
+      await expect(page.locator('[data-simple-home="true"]')).toBeVisible();
+    } else {
+      await expect(page.getByRole('tab', { name: tab, selected: true })).toBeVisible();
+    }
     await assertFits(page);
     titles.add(ssr.title);
     descriptions.add(ssr.description);

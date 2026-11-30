@@ -5,7 +5,7 @@ const csvButton = 'Download Repaired CSV';
 const bankHeader = ['Date', 'Description', 'Amount'];
 
 test.beforeEach(async ({ page }) => {
-  await page.goto('/', { waitUntil: 'networkidle' });
+  await page.goto('/?mode=advanced', { waitUntil: 'networkidle' });
 });
 
 test('home, local samples, and platform switching', async ({ page, beginProcessing }, info) => {
