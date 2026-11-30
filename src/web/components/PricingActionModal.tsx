@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef } from 'react';
 import { getCommercialTierCopy, getCommercialTiers, type CommercialTier } from '../commercial-config';
+import { useUiLocale } from '../i18n/useUiLocale';
 import { downloadFile } from '../workbench/downloadFile';
 
 export default function PricingActionModal({
@@ -11,11 +12,13 @@ export default function PricingActionModal({
   tierId?: CommercialTier['id'];
   onClose: () => void;
 }) {
+  const { copy: localeCopy } = useUiLocale();
+  const commercial = localeCopy?.commercial;
   const titleId = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const resolvedTier = tier ?? getCommercialTiers().find((entry) => entry.id === tierId) ?? getCommercialTiers()[0];
-  const copy = getCommercialTierCopy(resolvedTier);
+  const copy = commercial?.tiers[resolvedTier.id] ?? getCommercialTierCopy(resolvedTier);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -89,7 +92,7 @@ export default function PricingActionModal({
           data-testid="pricing-modal-close"
           onClick={handleClose}
         >
-          Close
+          {commercial?.modalClose ?? 'Close'}
         </button>
       </header>
 
@@ -98,11 +101,11 @@ export default function PricingActionModal({
 
         <dl className="pricing-dialog-meta">
           <div>
-            <dt>Offer</dt>
-            <dd>{copy.anchorPrice}</dd>
+            <dt>{commercial?.modalOffer ?? 'Offer'}</dt>
+            <dd>{resolvedTier.id === 'pro' && resolvedTier.priceLabel !== 'Price pending' ? resolvedTier.priceLabel : copy.anchorPrice}</dd>
           </div>
           <div>
-            <dt>Terms</dt>
+            <dt>{commercial?.modalTerms ?? 'Terms'}</dt>
             <dd>{resolvedTier.id === 'pro' && resolvedTier.priceLabel !== 'Price pending' ? resolvedTier.billingLabel : copy.anchorMeta}</dd>
           </div>
         </dl>
@@ -119,7 +122,7 @@ export default function PricingActionModal({
 
         {copy.deliverables ? (
           <div className="pricing-deliverables">
-            <span className="pricing-deliverables-label">Guaranteed rescue package files:</span>
+            <span className="pricing-deliverables-label">{commercial?.modalDeliverablesLabel ?? 'Guaranteed rescue package files:'}</span>
             <ul className="pricing-deliverables-list" role="list">
               {copy.deliverables.map((file) => (
                 <li key={file}><code>{file}</code></li>
@@ -130,7 +133,7 @@ export default function PricingActionModal({
 
         {resolvedTier.action ? (
           <div className="pricing-dialog-configured">
-            <p>Opening the owner-configured link opens a new tab so your loaded files in this tab stay intact.</p>
+            <p>{commercial?.modalConfiguredNote ?? 'Opening the owner-configured link opens a new tab so your loaded files in this tab stay intact.'}</p>
             <a
               className="button button-primary"
               href={resolvedTier.action.href}
@@ -149,7 +152,9 @@ export default function PricingActionModal({
                 className="button button-secondary button-small"
                 onClick={downloadBrief}
               >
-                {resolvedTier.id === 'done-for-you' ? 'Download Rescue Scope Brief (.txt)' : 'Download Batch Pack Brief (.txt)'}
+                {resolvedTier.id === 'done-for-you'
+                  ? (commercial?.downloadRescueBrief ?? 'Download Rescue Scope Brief (.txt)')
+                  : (commercial?.downloadBatchBrief ?? 'Download Batch Pack Brief (.txt)')}
               </button>
             ) : null}
           </div>

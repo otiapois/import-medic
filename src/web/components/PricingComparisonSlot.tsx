@@ -1,6 +1,7 @@
 import { lazy, Suspense, useId, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { getCommercialTierCopy, type CommercialTier } from '../commercial-config';
+import { useUiLocale } from '../i18n/useUiLocale';
 
 const PricingActionModal = lazy(() => import('./PricingActionModal'));
 
@@ -11,6 +12,8 @@ export function PricingComparisonSlot({
   tiers: readonly CommercialTier[];
   externalModal?: boolean;
 }) {
+  const { copy: localeCopy } = useUiLocale();
+  const commercial = localeCopy?.commercial;
   const headingId = useId();
   const [selected, setSelected] = useState<{ tier: CommercialTier; origin: HTMLElement } | null>(null);
 
@@ -18,17 +21,17 @@ export function PricingComparisonSlot({
     <section className="pricing-section" aria-labelledby={headingId} data-testid="pricing-comparison">
       <div className="pricing-header">
         <div>
-          <span className="pricing-eyebrow">Local-First Options · No Forced Subscriptions</span>
-          <h2 id={headingId}>Free browser pre-flight, one-time batch packs, or single-file rescue</h2>
+          <span className="pricing-eyebrow">{commercial?.eyebrow ?? 'Local-First Options · No Forced Subscriptions'}</span>
+          <h2 id={headingId}>{commercial?.heading ?? 'Free browser pre-flight, one-time batch packs, or single-file rescue'}</h2>
         </div>
         <p className="pricing-subtitle">
-          Clicking any option opens an in-page summary — your loaded CSV is never lost.
+          {commercial?.subtitle ?? 'Clicking any option opens an in-page summary — your loaded CSV is never lost.'}
         </p>
       </div>
 
       <ul className="pricing-grid" role="list">
         {tiers.map((tier) => {
-          const copy = getCommercialTierCopy(tier);
+          const copy = commercial?.tiers[tier.id] ?? getCommercialTierCopy(tier);
           const showConfiguredBilling = tier.id === 'pro' && tier.priceLabel !== 'Price pending';
           return (
             <li
@@ -41,7 +44,7 @@ export function PricingComparisonSlot({
                   {copy.badge}
                 </span>
                 <h3>{copy.headline}</h3>
-                <p className="pricing-price">{copy.anchorPrice}</p>
+                <p className="pricing-price">{showConfiguredBilling ? tier.priceLabel : copy.anchorPrice}</p>
                 <p className="pricing-billing">
                   {showConfiguredBilling ? tier.billingLabel : copy.anchorMeta}
                 </p>
@@ -57,8 +60,8 @@ export function PricingComparisonSlot({
               </ul>
 
               {copy.deliverables ? (
-                <div className="pricing-deliverables" aria-label="Rescue deliverables">
-                  <span className="pricing-deliverables-label">Deliverables included:</span>
+                <div className="pricing-deliverables" aria-label={commercial?.deliverablesAria ?? 'Rescue deliverables'}>
+                  <span className="pricing-deliverables-label">{commercial?.deliverablesLabel ?? 'Deliverables included:'}</span>
                   <ul className="pricing-deliverables-list" role="list">
                     {copy.deliverables.map((file) => (
                       <li key={file}><code>{file}</code></li>

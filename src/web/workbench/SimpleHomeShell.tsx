@@ -96,27 +96,6 @@ function fileBadge(filename: string): string {
   return 'CSV';
 }
 
-function parseRequestedLocale(): UiLocale | null {
-  if (typeof window === 'undefined') return null;
-  const raw = new URLSearchParams(window.location.search).get('lang')?.toLowerCase();
-  if (raw === 'ar') return 'ar';
-  if (raw === 'en') return 'en';
-  if (raw === 'zh' || raw === 'zh-cn') return 'zh-CN';
-  try {
-    const saved = window.localStorage.getItem('importmedic.locale');
-    if (saved === 'ar' || saved === 'en' || saved === 'zh-CN') return saved;
-    const shared = window.localStorage.getItem('smart-tools-language')?.toLowerCase();
-    if (shared === 'ar') return 'ar';
-    if (shared === 'en') return 'en';
-    if (shared === 'zh' || shared === 'zh-cn') return 'zh-CN';
-  } catch {
-    // Ignore storage restriction
-  }
-  const nav = (window.navigator.language ?? '').toLowerCase();
-  if (nav.startsWith('ar')) return 'ar';
-  return null;
-}
-
 export function SimpleHomeShell({
   page,
   faqItems,
@@ -158,32 +137,12 @@ export function SimpleHomeShell({
   const menuRef = useRef<HTMLDivElement>(null);
   const langRef = useRef<HTMLDivElement>(null);
   const shortcutsButton = useRef<HTMLButtonElement>(null);
-  const localeInitialized = useRef(false);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
     if (toastTimer.current !== undefined) window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(''), 2800);
   }, []);
-
-  // Client-only locale auto-selection (?lang=, localStorage, or Arabic browser language)
-  useEffect(() => {
-    if (localeInitialized.current) return;
-    localeInitialized.current = true;
-    const preferred = parseRequestedLocale();
-    const urlLang = new URLSearchParams(window.location.search).get('lang')?.toLowerCase();
-    if (urlLang && preferred) {
-      try {
-        window.localStorage.setItem('importmedic.locale', preferred);
-        window.localStorage.setItem('smart-tools-language', preferred === 'zh-CN' ? 'zh' : preferred);
-      } catch {
-        // Ignore storage restriction
-      }
-    }
-    if (preferred && preferred !== 'en') {
-      select(preferred);
-    }
-  }, [select]);
 
   // Global '?' shortcut to keep existing keyboard-shortcut contract green
   useEffect(() => {
@@ -695,7 +654,17 @@ export function SimpleHomeShell({
                 </button>
                 <hr />
                 <div className="p1-mh">{t('For technical staff')}</div>
-                <button type="button" role="menuitem" className="p1-menu-item" onClick={() => window.location.assign(mountSitePath('/shopify-price-update-diff#task=supplier-mapper', base))}>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="p1-menu-item"
+                  onClick={() => window.location.assign(mountSitePath(
+                    locale === 'en'
+                      ? '/shopify-price-update-diff#task=supplier-mapper'
+                      : `/shopify-price-update-diff?lang=${locale}#task=supplier-mapper`,
+                    base,
+                  ))}
+                >
                   <span className="p1-mi" aria-hidden="true">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
                       <path d="M4 7h6M14 7h6M4 17h6M14 17h6M10 7l4 10M10 17l4-10" />

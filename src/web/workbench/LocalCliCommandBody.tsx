@@ -1,11 +1,13 @@
 import { useId, useRef, useState } from 'react';
+import { useUiLocale } from '../i18n/useUiLocale';
 import type { LocalCliCommandProps } from './LocalCliCommand';
 
 const SHELL_TOKEN = /^[A-Za-z0-9_.=-]+$/;
 const WINDOWS_SHELL_LIMIT = 8191;
 
 export default function LocalCliCommandBody({ mode, getArguments, unavailable, children }: LocalCliCommandProps) {
-  const [feedback, setFeedback] = useState<{ command: string; message: string }>();
+  const { t } = useUiLocale();
+  const [feedback, setFeedback] = useState<{ command: string; kind: 'copied' | 'selected' }>();
   const field = useRef<HTMLTextAreaElement>(null);
   const description = useId();
   const args = getArguments();
@@ -17,7 +19,7 @@ export default function LocalCliCommandBody({ mode, getArguments, unavailable, c
     try {
       if (navigator.clipboard) {
         await navigator.clipboard.writeText(command);
-        if (field.current?.value === command) setFeedback({ command, message: 'CLI command copied.' });
+        if (field.current?.value === command) setFeedback({ command, kind: 'copied' });
         return;
       }
     } catch {
@@ -26,7 +28,7 @@ export default function LocalCliCommandBody({ mode, getArguments, unavailable, c
     if (field.current?.value !== command) return;
     field.current.focus({ preventScroll: true });
     field.current.select();
-    setFeedback({ command, message: 'Command selected. Use your device’s copy command.' });
+    setFeedback({ command, kind: 'selected' });
   }
 
   return (
@@ -35,19 +37,19 @@ export default function LocalCliCommandBody({ mode, getArguments, unavailable, c
       {command ? (
         <>
           <p className="field-help" id={description}>
-            Run from your ImportMedic checkout with its dependencies installed. Use the npm bundled with a supported Node.js release. Replace the example input filenames with your local files and choose a fresh output directory.
+            {t('Run from your ImportMedic checkout with its dependencies installed. Use the npm bundled with a supported Node.js release. Replace the example input filenames with your local files and choose a fresh output directory.')}
           </p>
           {command.length > WINDOWS_SHELL_LIMIT ? (
-            <p className="field-help">This command exceeds the Windows npm launcher’s length limit. Run it in an environment that accepts longer commands.</p>
+            <p className="field-help">{t('This command exceeds the Windows npm launcher’s length limit. Run it in an environment that accepts longer commands.')}</p>
           ) : null}
-          <textarea ref={field} aria-label="CLI command" aria-describedby={description}
+          <textarea ref={field} aria-label={t('CLI command')} aria-describedby={description}
             dir="ltr" readOnly value={command} rows={4} spellCheck={false} />
           <div className="local-cli-actions">
-            <button className="button button-secondary button-small" type="button" onClick={() => void copy()}>Copy CLI Command</button>
-            <span role="status">{feedback?.command === command ? feedback.message : ''}</span>
+            <button className="button button-secondary button-small" type="button" onClick={() => void copy()}>{t('Copy CLI Command')}</button>
+            <span role="status">{feedback?.command === command ? t(feedback.kind === 'copied' ? 'CLI command copied.' : 'Command selected. Use your device’s copy command.') : ''}</span>
           </div>
         </>
-      ) : <p className="field-help">{unavailable ?? 'Complete the current settings to prepare a command.'}</p>}
+      ) : <p className="field-help">{unavailable ?? t('Complete the current settings to prepare a command.')}</p>}
     </div>
   );
 }

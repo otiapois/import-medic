@@ -31,11 +31,12 @@ export function GuidedTaskLink({ task, className, selected, compactTitle, childr
   task: GuidedTask; className: string; selected?: boolean; compactTitle?: string; children?: ReactNode;
 }) {
   const followTask = useContext(TaskNavigation);
-  const { t } = useUiLocale();
+  const { locale, t } = useUiLocale();
   const title = task.id === 'salla-zid' ? t('Check Salla / Zid CSV')
     : task.id === 'order-picklist' ? t('Build Warehouse Pick List') : task.title;
+  const langQuery = locale === 'en' ? '' : `?lang=${locale}`;
   return (
-    <a className={className} href={mountSitePath(`${task.route}#task=${task.id}`, import.meta.env.BASE_URL)}
+    <a className={className} href={mountSitePath(`${task.route}${langQuery}#task=${task.id}`, import.meta.env.BASE_URL)}
       aria-current={selected || undefined} aria-label={compactTitle ? title : undefined}
       onClick={(event) => followTask?.(event, task)}>
       {compactTitle ? <><span className="guided-featured-full">{title}</span><span className="guided-featured-compact">{compactTitle}</span></>
@@ -96,11 +97,12 @@ export function GuidedActions({ taskId, active = true, progress, steps, onDemo, 
   starterLabel?: string;
   children?: ReactNode;
 }) {
-  const { t } = useUiLocale();
+  const { copy, t } = useUiLocale();
   const intake = useRef<HTMLDivElement>(null);
   useGuidedProgress(active, progress, steps);
   const updates = useGuidedTaskDemo(taskId, intake, onDemo, active, demoDisabled);
   if (!updates || !active) return null;
+  const target = copy?.auditTasks[taskId]?.starterFor ?? updates.findTask(taskId)!.starterFor;
   return (
     <div className="guided-actions" role="group" aria-label={t('Files and examples for this task')} tabIndex={-1} ref={intake}>
       <button className="button button-secondary button-small" type="button" onClick={onDemo} disabled={demoDisabled}>{demoLabel ?? t('Try Live Demo (No File Needed)')}</button>
@@ -112,7 +114,7 @@ export function GuidedActions({ taskId, active = true, progress, steps, onDemo, 
           }}>
             {t('Download Sample CSV Template')}
           </button>
-          <span className="guided-starter-for">{starterLabel ?? `Template for ${updates.findTask(taskId)!.starterFor}.`}</span>
+          <span className="guided-starter-for">{starterLabel ?? t('Template for {target}.', { target })}</span>
         </>
       ) : null}
       {children}

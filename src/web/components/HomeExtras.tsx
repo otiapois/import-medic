@@ -1,4 +1,5 @@
 import { getCommercialTiers } from '../commercial-config';
+import { useUiLocale } from '../i18n/useUiLocale';
 import { mountSitePath } from '../seo/base-path.mjs';
 import { landingNavLinks, SHOPIFY_PRICE_UPDATE_PATH } from '../seo/navigation';
 import { MoreToolsGroup } from './MoreToolsGroup';
@@ -22,58 +23,65 @@ const INVENTORY_LINKS = [
 ] as const;
 
 export function HomeExtras({ externalModal = false }: { externalModal?: boolean }) {
+  const { copy, locale } = useUiLocale();
+  const moreTools = copy?.moreTools;
   const base = import.meta.env.BASE_URL;
   const studio = SHOPIFY_PRICE_UPDATE_PATH;
+  const langQuery = locale === 'en' ? '' : `?lang=${locale}`;
+  const sallaPath = landingNavLinks.sallaZid.path;
+  const arSallaPath = `/ar${sallaPath}`;
+  const shopifyPath = landingNavLinks.shopifyWooCommerce.path;
+  const arShopifyPath = `/ar${shopifyPath}`;
 
   return (
     <div className="home-extras">
       <MoreToolsGroup
-        label="More Tools"
-        summaryHint="Advanced catalog, inventory, promo workflows & EN/AR guides"
+        label={moreTools?.label ?? 'More Tools'}
+        summaryHint={moreTools?.summaryHint ?? 'Advanced catalog, inventory, promo workflows & EN/AR guides'}
         testId="more-tools-group"
       >
         <div className="more-tools-grid">
           <div className="more-tools-column">
-            <h3>Catalog, Campaigns &amp; Costs</h3>
+            <h3>{moreTools?.catalogHeading ?? 'Catalog, Campaigns & Costs'}</h3>
             <ul>
               {ADVANCED_CATALOG_LINKS.map(({ label, hash }) => (
                 <li key={hash}>
-                  <a href={mountSitePath(`${studio}${hash}`, base)}>{label}</a>
+                  <a href={mountSitePath(`${studio}${langQuery}${hash}`, base)}>{moreTools?.links[hash] ?? label}</a>
                 </li>
               ))}
             </ul>
           </div>
           <div className="more-tools-column">
-            <h3>Inventory &amp; Warehouse</h3>
+            <h3>{moreTools?.inventoryHeading ?? 'Inventory & Warehouse'}</h3>
             <ul>
               {INVENTORY_LINKS.map(({ label, hash }) => (
                 <li key={hash}>
-                  <a href={mountSitePath(`${studio}${hash}`, base)}>{label}</a>
+                  <a href={mountSitePath(`${studio}${langQuery}${hash}`, base)}>{moreTools?.links[hash] ?? label}</a>
                 </li>
               ))}
             </ul>
           </div>
           <div className="more-tools-column">
-            <h3>Store Pre-Flight Guides (EN &amp; العربية)</h3>
+            <h3>{moreTools?.guidesHeading ?? 'Store Pre-Flight Guides (EN & العربية)'}</h3>
             <ul>
               <li>
-                <a href={mountSitePath(landingNavLinks.sallaZid.path, base)}>
-                  Salla &amp; Zid CSV Import Fix (EN)
+                <a href={mountSitePath(sallaPath, base)}>
+                  {moreTools?.links[sallaPath] ?? 'Salla & Zid CSV Import Fix (EN)'}
                 </a>
               </li>
               <li>
-                <a href={mountSitePath(`/ar${landingNavLinks.sallaZid.path}`, base)} lang="ar" hrefLang="ar">
-                  إصلاح ملفات CSV لسلة وزد (العربية)
+                <a href={mountSitePath(arSallaPath, base)} lang={moreTools ? undefined : 'ar'} hrefLang="ar">
+                  {moreTools?.links[arSallaPath] ?? 'إصلاح ملفات CSV لسلة وزد (العربية)'}
                 </a>
               </li>
               <li>
-                <a href={mountSitePath(landingNavLinks.shopifyWooCommerce.path, base)}>
-                  Shopify &amp; WooCommerce CSV Repair (EN)
+                <a href={mountSitePath(shopifyPath, base)}>
+                  {moreTools?.links[shopifyPath] ?? 'Shopify & WooCommerce CSV Repair (EN)'}
                 </a>
               </li>
               <li>
-                <a href={mountSitePath(`/ar${landingNavLinks.shopifyWooCommerce.path}`, base)} lang="ar" hrefLang="ar">
-                  إصلاح ملفات CSV لشوبيفاي وووكومرس (العربية)
+                <a href={mountSitePath(arShopifyPath, base)} lang={moreTools ? undefined : 'ar'} hrefLang="ar">
+                  {moreTools?.links[arShopifyPath] ?? 'إصلاح ملفات CSV لشوبيفاي وووكومرس (العربية)'}
                 </a>
               </li>
             </ul>

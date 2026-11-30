@@ -79,7 +79,49 @@ export function App({ page, workbench: Workbench, guided: Guided, staticContent,
           )
             : <Workbench characterKeys={characterKeys} initialPlatform={page.platform} />}
         </SignoffBrandingProvider>
-        <div className="site-guidance" {...region('guidance')} />
+        {priceStudio && ui.copy?.studioGuidance && ui.copy?.guidance ? (
+          <div className="site-guidance">
+            <section aria-labelledby="examples-heading">
+              <h2 id="examples-heading">{ui.copy.guidance.examplesHeading}</h2>
+              <table className="site-example-table" aria-labelledby="examples-heading">
+                <thead>
+                  <tr>
+                    <th scope="col">{ui.copy.guidance.beforeCol}</th>
+                    <th scope="col">{ui.copy.guidance.afterCol}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <th scope="rowgroup" colSpan={2}>
+                      {ui.copy.studioGuidance.example.title}
+                      <p>{ui.copy.studioGuidance.example.trigger}</p>
+                      <p>{ui.copy.guidance.reviewLabels[ui.copy.studioGuidance.example.fixMode]}</p>
+                    </th>
+                  </tr>
+                  <tr>
+                    <td><code>{ui.copy.studioGuidance.example.before}</code></td>
+                    <td><code>{ui.copy.studioGuidance.example.after}</code></td>
+                  </tr>
+                </tbody>
+              </table>
+            </section>
+            <section className="site-faq" aria-labelledby="faq-heading">
+              <h2 id="faq-heading">{ui.copy.guidance.faqHeading}</h2>
+              {ui.copy.studioGuidance.faq.map(({ question, answer }) => (
+                <details key={question}>
+                  <summary>{question}</summary>
+                  <p>{answer}</p>
+                </details>
+              ))}
+            </section>
+            <section aria-labelledby="references-heading">
+              <h2 id="references-heading">{ui.copy.guidance.referencesHeading}</h2>
+              <ul>
+                <li><a href={ui.copy.studioGuidance.sourceUrl}>{ui.copy.studioGuidance.sourceTitle}</a></li>
+              </ul>
+            </section>
+          </div>
+        ) : <div className="site-guidance" {...region('guidance')} />}
       </main>
       <footer className="site-footer">
         <span>{ui.t('ImportMedic · Local CSV repair')}</span>

@@ -1,5 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import type { SupplierMapperColumn, SupplierMapperInput, SupplierMapperResult } from '../../core/supplier-mapper/engine';
+import type { UiMessage } from '../i18n/en';
+import { useUiLocale } from '../i18n/useUiLocale';
 import { mountSitePath } from '../seo/base-path.mjs';
 import { SHOPIFY_PRICE_UPDATE_PATH } from '../seo/navigation';
 import { downloadFile } from './downloadFile';
@@ -16,13 +18,22 @@ const initialPricing: Pricing = {
   rule: { mode: 'multiplier', multiplier: '' }, rounding: 'none',
 };
 
+const DIAGNOSTIC_MESSAGES: Readonly<Record<string, UiMessage>> = {
+  'This column will be excluded as explicitly confirmed.': 'This column will be excluded as explicitly confirmed.',
+  'This column contains data. Confirm a mapping or explicitly ignore the column.': 'This column contains data. Confirm a mapping or explicitly ignore the column.',
+  'Confirm which destination field this header represents, or explicitly ignore it.': 'Confirm which destination field this header represents, or explicitly ignore it.',
+  'More than one source column maps to this field. Explicitly remap or ignore the competing columns.': 'More than one source column maps to this field. Explicitly remap or ignore the competing columns.',
+  'Provide a recognized header or confirm a source column for this required field.': 'Provide a recognized header or confirm a source column for this required field.',
+  'Provide at least one supplier record after the header.': 'Provide at least one supplier record after the header.',
+};
+
 function columnTone(column: SupplierMapperColumn): 'exact' | 'alias' | 'review' | 'excluded' {
   if (column.disposition === 'ignored') return 'excluded';
   if (column.disposition === 'mapped') return column.confidence === 'exact' ? 'exact' : 'alias';
   return 'review';
 }
 
-function columnHint(column: SupplierMapperColumn, hasOverride: boolean): string {
+function columnHintKey(column: SupplierMapperColumn, hasOverride: boolean): UiMessage {
   if (column.disposition === 'ignored') return 'Excluded from export';
   if (column.disposition === 'mapped') {
     if (hasOverride) return 'Confirmed manually';
@@ -76,6 +87,8 @@ function parsePreviewRows(bytes: Uint8Array, limit = 6): { headers: string[]; ro
 }
 
 export default function SupplierMapperPanel() {
+  const { locale, t } = useUiLocale();
+  const langQuery = locale === 'en' ? '' : `?lang=${locale}`;
   const heading = useRef<HTMLHeadingElement>(null);
   const attempt = useRef(0);
   const [loaded, setLoaded] = useState<{ engine: Engine; worksheets: readonly string[]; demo?: true }>();
@@ -123,7 +136,7 @@ export default function SupplierMapperPanel() {
       if (revision !== attempt.current) return;
       if (file) {
         if (file.size > engine.maxSupplierMapperSourceBytes) {
-          setError(`Use a supplier file of at most ${engine.maxSupplierMapperSourceBytes.toLocaleString('en-US')} bytes.`);
+          setError(t('Use a supplier file of at most {bytes} bytes.', { bytes: engine.maxSupplierMapperSourceBytes.toLocaleString('en-US') }));
           return;
         }
         const bytes = new Uint8Array(await file.arrayBuffer());
@@ -142,7 +155,7 @@ export default function SupplierMapperPanel() {
         setChecked(true);
       }
     } catch (cause) {
-      if (revision === attempt.current) setError(cause instanceof Error ? cause.message : 'The supplier file could not be opened.');
+      if (revision === attempt.current) setError(cause instanceof Error ? cause.message : t('The supplier file could not be opened.'));
     } finally {
       if (revision === attempt.current) setLoading(false);
     }
@@ -172,7 +185,7 @@ export default function SupplierMapperPanel() {
   const step1State = source ? 'done' : 'active';
   const step2State = output ? 'done' : source ? 'active' : 'idle';
   const step3State = output ? 'active' : 'idle';
-  const targetLabel = target === 'salla-v1' ? 'Salla v1' : target === 'zid-v1' ? 'Zid v1' : 'Shopify Products';
+  const targetLabel = target === 'salla-v1' ? t('Salla v1') : target === 'zid-v1' ? t('Zid v1') : t('Shopify Products');
   const pricingSummary = pricing.fxRate
     ? `${pricing.sourceCurrency} × ${pricing.fxRate} → ${pricing.targetCurrency}`
     : `${pricing.sourceCurrency} → ${pricing.targetCurrency}`;
@@ -181,59 +194,56 @@ export default function SupplierMapperPanel() {
     <section className="sm-shell" aria-labelledby="supplier-mapper-heading">
       <header className="sm-header">
         <div className="sm-header-copy">
-          <span className="sm-eyebrow">Cross-Border Supplier Auto-Mapper · 100% Browser-Local</span>
-          <h2 ref={heading} tabIndex={-1} id="supplier-mapper-heading">Supplier CSV mapper</h2>
+          <span className="sm-eyebrow">{t('Cross-Border Supplier Auto-Mapper · 100% Browser-Local')}</span>
+          <h2 ref={heading} tabIndex={-1} id="supplier-mapper-heading">{t('Supplier CSV mapper')}</h2>
           <p className="sm-subtitle">
-            Map Chinese (<bdi dir="ltr">货号 / 品名 / 单价</bdi>), Arabic (<bdi dir="rtl">رمز المنتج / السعر</bdi>),
-            and English supplier sheets to Salla v1, Zid v1, or Shopify Products with deterministic offline FX math.
+            {t('Map Chinese (货号 / 品名 / 单价), Arabic (رمز المنتج / السعر), and English supplier sheets to Salla v1, Zid v1, or Shopify Products with deterministic offline FX math.')}
           </p>
         </div>
-        <a className="sm-back-link" href={mountSitePath(SHOPIFY_PRICE_UPDATE_PATH, import.meta.env.BASE_URL)}>
-          Back to Price Update Studio
+        <a className="sm-back-link" href={mountSitePath(`${SHOPIFY_PRICE_UPDATE_PATH}${langQuery}`, import.meta.env.BASE_URL)}>
+          {t('Back to Price Update Studio')}
         </a>
       </header>
 
-      <ol className="sm-stepper" aria-label="Supplier mapping workflow steps">
+      <ol className="sm-stepper" aria-label={t('Supplier mapping workflow steps')}>
         <li className="sm-step-pill" data-state={step1State}>
           <span className="sm-step-num" aria-hidden="true">{step1State === 'done' ? '✓' : '1'}</span>
-          <span>Upload supplier sheet or try demo</span>
+          <span>{t('Upload supplier sheet or try demo')}</span>
         </li>
         <li className="sm-step-pill" data-state={step2State}>
           <span className="sm-step-num" aria-hidden="true">{step2State === 'done' ? '✓' : '2'}</span>
-          <span>Review column pills &amp; offline FX</span>
+          <span>{t('Review column pills & offline FX')}</span>
         </li>
         <li className="sm-step-pill" data-state={step3State}>
           <span className="sm-step-num" aria-hidden="true">3</span>
-          <span>Preview &amp; download UTF-8 BOM CSV</span>
+          <span>{t('Preview & download UTF-8 BOM CSV')}</span>
         </li>
       </ol>
 
       <div className="sm-card">
         <div className="sm-card-head">
           <h3 className="sm-card-title">
-            <span className="sm-step-tag">Step 1</span>
-            <span>Choose a supplier sheet or load the 10-row 1688 demo</span>
+            <span className="sm-step-tag">{t('Step 1')}</span>
+            <span>{t('Choose a supplier sheet or load the 10-row 1688 demo')}</span>
           </h3>
         </div>
 
         <div className="sm-intake-grid">
           <div className="sm-demo-box">
             <p>
-              Test Chinese headers (<code dir="ltr">货号</code>, <code dir="ltr">品名</code>, <code dir="ltr">单价</code>),
-              leading-zero SKU <code dir="ltr">00881</code>, bilingual Arabic titles, duplicate variant deduplication, and{' '}
-              <code dir="ltr">CNY → SAR</code> conversion in one click.
+              {t('Test Chinese headers (货号, 品名, 单价), leading-zero SKU 00881, bilingual Arabic titles, duplicate variant deduplication, and CNY → SAR conversion in one click.')}
             </p>
             <button type="button" className="button button-primary sm-demo-btn" onClick={() => void loadSource()}>
-              Try the 1688-to-Salla demo
+              {t('Try the 1688-to-Salla demo')}
             </button>
           </div>
 
           <div className="sm-upload-box">
             <p className="a12-local-cue">
-              Processed 100% in this browser tab — your file is never uploaded to any server.
+              {t('Processed 100% in this browser tab — your file is never uploaded to any server.')}
             </p>
             <label className="sm-upload-label">
-              <span>Supplier CSV or XLSX</span>
+              <span>{t('Supplier CSV or XLSX')}</span>
               <input type="file" accept=".csv,.xlsx" onChange={event => {
                 const input = event.currentTarget;
                 if (input.files?.[0]) void loadSource(input.files[0]);
@@ -246,17 +256,17 @@ export default function SupplierMapperPanel() {
         {source && (
           <div className="sm-source-bar">
             <p className="sm-source-file">
-              Source file: <strong><SourceLabel text={source.filename} /></strong>
+              {t('Source file:')} <strong><SourceLabel text={source.filename} /></strong>
             </p>
             {loaded && loaded.worksheets.length > 0 && (
               <p className="sm-worksheet-picker">
                 <label>
-                  Supplier worksheet{' '}
+                  {t('Supplier worksheet')}{' '}
                   <select value={source.worksheet ?? ''} onChange={event => {
                     setSource({ ...source, worksheet: event.currentTarget.value || undefined });
                     clearMapping();
                   }}>
-                    <option value="">Choose a worksheet</option>
+                    <option value="">{t('Choose a worksheet')}</option>
                     {loaded.worksheets.map(name => <option key={name}>{name}</option>)}
                   </select>
                 </label>
@@ -269,33 +279,33 @@ export default function SupplierMapperPanel() {
       <div className="sm-card">
         <div className="sm-card-head">
           <h3 className="sm-card-title">
-            <span className="sm-step-tag">Step 2</span>
-            <span>Target store, offline currency math &amp; column mappings</span>
+            <span className="sm-step-tag">{t('Step 2')}</span>
+            <span>{t('Target store, offline currency math & column mappings')}</span>
           </h3>
         </div>
 
         <fieldset className="sm-fieldset" disabled={loading}>
-          <legend>Target and retail pricing</legend>
+          <legend>{t('Target and retail pricing')}</legend>
           <p className="sm-offline-caption">
-            100% offline integer-cent math — zero live FX calls · runs strictly inside your browser
+            {t('100% offline integer-cent math — zero live FX calls · runs strictly inside your browser')}
           </p>
           <div className="sm-pricing-grid">
             <p className="sm-field">
               <label>
-                Target platform
+                {t('Target platform')}
                 <select value={target} onChange={event => {
                   setTarget(event.currentTarget.value as SupplierMapperInput['target']);
                   clearMapping();
                 }}>
-                  <option value="salla-v1">Salla v1</option>
-                  <option value="zid-v1">Zid v1</option>
-                  <option value="shopify-products">Shopify Products</option>
+                  <option value="salla-v1">{t('Salla v1')}</option>
+                  <option value="zid-v1">{t('Zid v1')}</option>
+                  <option value="shopify-products">{t('Shopify Products')}</option>
                 </select>
               </label>
             </p>
             <p className="sm-field">
               <label>
-                Cost currency
+                {t('Cost currency')}
                 <select value={pricing.sourceCurrency} onChange={event => {
                   updatePricing({ sourceCurrency: event.currentTarget.value as Pricing['sourceCurrency'], fxRate: '' });
                 }}>
@@ -307,7 +317,7 @@ export default function SupplierMapperPanel() {
             </p>
             <p className="sm-field">
               <label>
-                Retail currency
+                {t('Retail currency')}
                 <select value={pricing.targetCurrency} onChange={event => {
                   const targetCurrency = event.currentTarget.value as Pricing['targetCurrency'];
                   updatePricing({ targetCurrency, fxRate: '', rounding: pricing.rounding === 'nearest-whole' ? 'none' : pricing.rounding });
@@ -320,30 +330,30 @@ export default function SupplierMapperPanel() {
             </p>
             <p className="sm-field">
               <label>
-                Exchange rate (retail per cost unit)
-                <input inputMode="decimal" placeholder="e.g. 0.52" value={pricing.fxRate} onChange={event => {
+                {t('Exchange rate (retail per cost unit)')}
+                <input inputMode="decimal" placeholder={t('e.g. {example}', { example: '0.52' })} value={pricing.fxRate} onChange={event => {
                   updatePricing({ fxRate: event.currentTarget.value });
                 }} />
               </label>
             </p>
             <p className="sm-field">
               <label>
-                Pricing rule
+                {t('Pricing rule')}
                 <select value={rule.mode} onChange={event => {
                   updatePricing({ rule: event.currentTarget.value === 'multiplier'
                     ? { mode: 'multiplier', multiplier: '' }
                     : { mode: 'target-margin', marginPercent: '' } });
                 }}>
-                  <option value="multiplier">Multiplier</option>
-                  <option value="target-margin">Target margin</option>
+                  <option value="multiplier">{t('Multiplier')}</option>
+                  <option value="target-margin">{t('Target margin')}</option>
                 </select>
               </label>
             </p>
             {rule.mode === 'multiplier' ? (
               <p className="sm-field">
                 <label>
-                  Price multiplier
-                  <input inputMode="decimal" placeholder="e.g. 2" value={rule.multiplier} onChange={event => {
+                  {t('Price multiplier')}
+                  <input inputMode="decimal" placeholder={t('e.g. {example}', { example: '2' })} value={rule.multiplier} onChange={event => {
                     updatePricing({ rule: { mode: 'multiplier', multiplier: event.currentTarget.value } });
                   }} />
                 </label>
@@ -351,8 +361,8 @@ export default function SupplierMapperPanel() {
             ) : (
               <p className="sm-field">
                 <label>
-                  Target margin (percent)
-                  <input inputMode="decimal" placeholder="e.g. 45" value={rule.marginPercent} onChange={event => {
+                  {t('Target margin (percent)')}
+                  <input inputMode="decimal" placeholder={t('e.g. {example}', { example: '45' })} value={rule.marginPercent} onChange={event => {
                     updatePricing({ rule: { mode: 'target-margin', marginPercent: event.currentTarget.value } });
                   }} />
                 </label>
@@ -360,14 +370,14 @@ export default function SupplierMapperPanel() {
             )}
             <p className="sm-field">
               <label>
-                Retail rounding
+                {t('Retail rounding')}
                 <select value={pricing.rounding ?? 'none'} onChange={event => {
                   updatePricing({ rounding: event.currentTarget.value as Pricing['rounding'] });
                 }}>
-                  <option value="none">None</option>
-                  <option value="ending-95">End in .95</option>
-                  <option value="ending-99">End in .99</option>
-                  {pricing.targetCurrency === 'SAR' && <option value="nearest-whole">Nearest whole SAR</option>}
+                  <option value="none">{t('None')}</option>
+                  <option value="ending-95">{t('End in .95')}</option>
+                  <option value="ending-99">{t('End in .99')}</option>
+                  {pricing.targetCurrency === 'SAR' && <option value="nearest-whole">{t('Nearest whole SAR')}</option>}
                 </select>
               </label>
             </p>
@@ -376,12 +386,12 @@ export default function SupplierMapperPanel() {
 
         {result && result.columns.length > 0 && (
           <fieldset className="sm-fieldset">
-            <legend>Supplier column mappings</legend>
-            <div className="sm-legend-bar" aria-label="Column mapping confidence summary">
-              <span className="sm-summary-chip sm-chip-exact">Exact: {counts.exact}</span>
-              <span className="sm-summary-chip sm-chip-alias">Auto-Alias / Confirmed: {counts.alias}</span>
-              <span className="sm-summary-chip sm-chip-review">Pick Manually: {counts.review}</span>
-              <span className="sm-summary-chip sm-chip-excluded">Excluded: {counts.excluded}</span>
+            <legend>{t('Supplier column mappings')}</legend>
+            <div className="sm-legend-bar" aria-label={t('Column mapping confidence summary')}>
+              <span className="sm-summary-chip sm-chip-exact">{t('Exact: {count}', { count: counts.exact })}</span>
+              <span className="sm-summary-chip sm-chip-alias">{t('Auto-Alias / Confirmed: {count}', { count: counts.alias })}</span>
+              <span className="sm-summary-chip sm-chip-review">{t('Pick Manually: {count}', { count: counts.review })}</span>
+              <span className="sm-summary-chip sm-chip-excluded">{t('Excluded: {count}', { count: counts.excluded })}</span>
             </div>
             <ul className="sm-column-grid">
               {result.columns.map(column => {
@@ -389,7 +399,7 @@ export default function SupplierMapperPanel() {
                 return (
                   <li key={column.sourceIndex} className="sm-column-card" data-tone={tone}>
                     <label className="sm-column-label">
-                      <span>Column {column.sourceIndex}: <SourceLabel text={column.sourceHeader || '(blank)'} /></span>
+                      <span>{t('Column {count}:', { count: column.sourceIndex })} <SourceLabel text={column.sourceHeader || t('(blank)')} /></span>
                       <select value={overrides[column.sourceIndex] ?? ''} onChange={event => {
                         const value = choices?.find(choice => choice.field === event.currentTarget.value)?.field;
                         const next = { ...overrides };
@@ -398,24 +408,27 @@ export default function SupplierMapperPanel() {
                         setOverrides(next);
                         setChecked(false);
                       }}>
-                        <option value="">Automatic</option>
-                        {choices?.map(choice => (
-                          <option key={choice.field} value={choice.field}>
-                            {choice.targetHeader ?? 'Source currency verification'}{choice.required ? ' (required)' : ''}
-                          </option>
-                        ))}
-                        <option value="ignore">Exclude this column</option>
+                        <option value="">{t('Automatic')}</option>
+                        {choices?.map(choice => {
+                          const choiceLabel = choice.targetHeader ?? t('Source currency verification');
+                          return (
+                            <option key={choice.field} value={choice.field}>
+                              {choice.required ? t('{label} (required)', { label: choiceLabel }) : choiceLabel}
+                            </option>
+                          );
+                        })}
+                        <option value="ignore">{t('Exclude this column')}</option>
                       </select>
                     </label>
                     <div className="sm-column-meta">
                       <span className="sm-confidence-pill">
-                        {column.disposition} · {column.confidence}{column.targetHeader ? ` → ${column.targetHeader}` : ''}
+                        {t(column.disposition)} · {t(column.confidence)}{column.targetHeader ? <> → <code dir="ltr">{column.targetHeader}</code></> : ''}
                       </span>
-                      <span className="sm-column-hint">{columnHint(column, Boolean(overrides[column.sourceIndex]))}</span>
+                      <span className="sm-column-hint">{t(columnHintKey(column, Boolean(overrides[column.sourceIndex])))}</span>
                     </div>
                     {column.suggestions.length > 0 && column.disposition !== 'mapped' && (
                       <span className="sm-column-hint">
-                        Candidates: {column.suggestions.map(choice => choice.targetHeader ?? 'Source currency verification').join(', ')}
+                        {t('Candidates: {list}', { list: column.suggestions.map(choice => choice.targetHeader ?? t('Source currency verification')).join(', ') })}
                       </span>
                     )}
                   </li>
@@ -426,9 +439,9 @@ export default function SupplierMapperPanel() {
         )}
 
         <details className="sm-preset-drawer" onToggle={(event) => { if (event.currentTarget.open) setPresetsVisited(true); }}>
-          <summary>Supplier mapping presets</summary>
+          <summary>{t('Supplier mapping presets')}</summary>
           {presetsVisited && (
-            <Suspense fallback={<p role="status">Opening supplier presets…</p>}>
+            <Suspense fallback={<p role="status">{t('Opening supplier presets…')}</p>}>
               <SupplierPresetSlot
                 source={source && (!/\.xlsx$/i.test(source.filename) || source.worksheet) ? source : undefined}
                 target={target}
@@ -450,9 +463,9 @@ export default function SupplierMapperPanel() {
 
         <div className="sm-build-bar">
           <button type="button" className="button button-primary sm-build-btn" disabled={!source || loading} onClick={runMapper}>
-            Build supplier CSV
+            {t('Build supplier CSV')}
           </button>
-          {loading && <p role="status">Reading the supplier sheet…</p>}
+          {loading && <p role="status">{t('Reading the supplier sheet…')}</p>}
         </div>
       </div>
 
@@ -461,13 +474,13 @@ export default function SupplierMapperPanel() {
       {result && (
         <section
           className="sm-results"
-          aria-label="Supplier mapping results"
+          aria-label={t('Supplier mapping results')}
           data-status={!checked ? 'stale' : result.status}
         >
           <div className="sm-card-head">
             <h3 className="sm-card-title">
-              <span className="sm-step-tag">Step 3</span>
-              <span>Live preview &amp; ready-to-import downloads</span>
+              <span className="sm-step-tag">{t('Step 3')}</span>
+              <span>{t('Live preview & ready-to-import downloads')}</span>
             </h3>
           </div>
 
@@ -475,26 +488,26 @@ export default function SupplierMapperPanel() {
             role="status"
             className={`sm-status-banner ${!checked ? 'sm-status-stale' : result.status === 'ready' ? 'sm-status-ready' : 'sm-status-blocked'}`}
           >
-            {!checked ? 'Build again to check your changes.'
-              : `${result.rowCount} supplier rows checked. ${result.status === 'ready' ? 'CSV ready.' : 'CSV held for review.'}`}
+            {!checked ? t('Build again to check your changes.')
+              : t(result.status === 'ready' ? '{count} supplier rows checked. CSV ready.' : '{count} supplier rows checked. CSV held for review.', { count: result.rowCount })}
           </p>
 
           {checked && (
             <div className="sm-kpi-strip">
               <div className="sm-kpi">
-                <span>Target Store</span>
+                <span>{t('Target Store')}</span>
                 <strong>{targetLabel}</strong>
               </div>
               <div className="sm-kpi">
-                <span>Rows Checked</span>
+                <span>{t('Rows Checked')}</span>
                 <strong>{result.rowCount}</strong>
               </div>
               <div className="sm-kpi">
-                <span>Mapped Columns</span>
+                <span>{t('Mapped Columns')}</span>
                 <strong>{counts.exact + counts.alias} / {result.columns.length}</strong>
               </div>
               <div className="sm-kpi">
-                <span>Offline FX</span>
+                <span>{t('Offline FX')}</span>
                 <strong><bdi dir="ltr">{pricingSummary}</bdi></strong>
               </div>
             </div>
@@ -502,22 +515,24 @@ export default function SupplierMapperPanel() {
 
           {output && (
             <p className="sm-dedup-note">
-              <strong>Normalization &amp; Safety Check:</strong> Output encoded as <code dir="ltr">UTF-8 BOM</code>{' '}
-              ({output.bytes.byteLength.toLocaleString('en-US')} bytes) with leading-zero SKUs preserved, bilingual Arabic
-              text intact, and duplicate variant/tag tokens idempotently deduplicated.
+              <strong>{t('Normalization & Safety Check:')}</strong>{' '}
+              {t('Output encoded as UTF-8 BOM ({bytes} bytes) with leading-zero SKUs preserved, bilingual Arabic text intact, and duplicate variant/tag tokens idempotently deduplicated.', { bytes: output.bytes.byteLength.toLocaleString('en-US') })}
             </p>
           )}
 
           {checked && result.diagnosticCount > 0 && (
             <div className="sm-diagnostics">
-              <p className="sm-diagnostics-count">{result.diagnosticCount} diagnostics.</p>
+              <p className="sm-diagnostics-count">{t('{count} diagnostics.', { count: result.diagnosticCount })}</p>
               <ul>
-                {result.diagnostics.map((diagnostic, index) => (
-                  <li key={index}>
-                    <strong>{diagnostic.severity}</strong> · Line {diagnostic.line} · <SourceLabel text={diagnostic.column} /> · {diagnostic.message}
-                    {diagnostic.relatedLines?.length ? ` Related lines: ${diagnostic.relatedLines.join(', ')}.` : ''}
-                  </li>
-                ))}
+                {result.diagnostics.map((diagnostic, index) => {
+                  const messageKey = DIAGNOSTIC_MESSAGES[diagnostic.message];
+                  return (
+                    <li key={index}>
+                      <strong>{diagnostic.severity}</strong> · {t('Line {count}', { count: diagnostic.line })} · <SourceLabel text={diagnostic.column} /> · {messageKey ? t(messageKey) : diagnostic.message}
+                      {diagnostic.relatedLines?.length ? ` ${t('Related lines: {lines}.', { lines: diagnostic.relatedLines.join(', ') })}` : ''}
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           )}
@@ -525,11 +540,11 @@ export default function SupplierMapperPanel() {
           {preview && (
             <div className="sm-preview-wrap">
               <div className="sm-preview-head">
-                <h3>Mapped CSV Preview</h3>
-                <span>Showing first {preview.rows.length} of {result.rowCount} rows</span>
+                <h3>{t('Mapped CSV Preview')}</h3>
+                <span>{t('Showing first {shown} of {total} rows', { shown: preview.rows.length, total: result.rowCount })}</span>
               </div>
               <div className="sm-table-scroll">
-                <table className="sm-preview-table" aria-label="Mapped supplier catalog preview">
+                <table className="sm-preview-table" aria-label={t('Mapped supplier catalog preview')}>
                   <thead>
                     <tr>
                       {preview.headers.map((col, idx) => <th key={idx} scope="col">{col}</th>)}
@@ -565,14 +580,14 @@ export default function SupplierMapperPanel() {
                   downloadFile(output.filename, new Uint8Array(output.bytes).buffer, 'text/csv;charset=utf-8');
                 }}
               >
-                Download mapped CSV
+                {t('Download mapped CSV')}
               </button>
               <button
                 type="button"
                 className="button button-secondary"
                 onClick={() => void downloadAuditJson()}
               >
-                Download audit JSON
+                {t('Download audit JSON')}
               </button>
             </div>
           )}

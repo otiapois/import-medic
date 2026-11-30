@@ -48,8 +48,10 @@ export function Workbench({ initialPlatform, accountingHome = false, active = tr
   guided?: typeof GuidedActions;
   request?: Request | null;
 }) {
-  const { t } = useUiLocale();
+  const { locale, t } = useUiLocale();
   const id = useId();
+  const platformTabs = PLATFORMS.map((item) => ({ id: item.id, label: t(item.label) }));
+  const langQuery = locale === 'en' ? '' : `?lang=${locale}`;
   const [platform, setPlatform] = useState(initialPlatform);
   const [source, setSource] = useState<SourceFile | null>(null);
   const [platformOptions, setPlatformOptions] = useState(DEFAULT_OPTIONS);
@@ -134,7 +136,7 @@ export function Workbench({ initialPlatform, accountingHome = false, active = tr
           <TabBar
             id={id}
             label={t('Import platform')}
-            items={PLATFORMS}
+            items={platformTabs}
             active={platform}
             onChange={selectPlatform}
             className="platform-tabs"
@@ -193,8 +195,8 @@ export function Workbench({ initialPlatform, accountingHome = false, active = tr
                 type="button"
                 onClick={() => void openSample(false)}
               >
-                {isXero ? 'Load Synthetic Xero Balance Break Demo'
-                  : isFreshBooks ? 'Load Synthetic FreshBooks Sample'
+                {isXero ? t('Load Synthetic Xero Balance Break Demo')
+                  : isFreshBooks ? t('Load Synthetic FreshBooks Sample')
                     : t('Try a Broken Sample CSV')}
               </button>
               {source ? (
@@ -222,9 +224,9 @@ export function Workbench({ initialPlatform, accountingHome = false, active = tr
                 : <Suspense><LateRepairSettings platform={platform} options={options} id={id} updateOption={updateOption} /></Suspense>
             ) : (
               <div className="platform-note">
-                <h3>Shopify Products CSV</h3>
-                <p>Check product headers, variant prices, duplicate SKUs, and image URLs before importing.</p>
-                <a className="text-button" href={mountSitePath(SHOPIFY_PRICE_UPDATE_PATH, import.meta.env.BASE_URL)}>{t('Compare a supplier price sheet')}</a>
+                <h3>{t('Shopify Products CSV')}</h3>
+                <p>{t('Check product headers, variant prices, duplicate SKUs, and image URLs before importing.')}</p>
+                <a className="text-button" href={mountSitePath(`${SHOPIFY_PRICE_UPDATE_PATH}${langQuery}`, import.meta.env.BASE_URL)}>{t('Compare a supplier price sheet')}</a>
               </div>
             )}
           </aside>
@@ -248,7 +250,7 @@ export function Workbench({ initialPlatform, accountingHome = false, active = tr
             ...(options.excludePayPalMemo ? ['--exclude-paypal-memo'] : []),
             ...(options.formulaGuard ? ['--formula-guard'] : []),
           ]}>
-            {view?.hasEdits ? <p className="field-help">Browser cell corrections stay in this session. Apply those corrections to a local copy of the source before replaying it.</p> : null}
+            {view?.hasEdits ? <p className="field-help">{t('Browser cell corrections stay in this session. Apply those corrections to a local copy of the source before replaying it.')}</p> : null}
           </LocalCliCommand>
         </div>
         {accountingHome ? (
@@ -257,9 +259,9 @@ export function Workbench({ initialPlatform, accountingHome = false, active = tr
             setCategorizationOpen(event.currentTarget.open);
             if (event.currentTarget.open) setCategorizationOpened(true);
           }}>
-            <summary data-testid="categorization-toggle">Auto-Categorize Rules</summary>
+            <summary data-testid="categorization-toggle">{t('Auto-Categorize Rules')}</summary>
             {categorizationOpened ? (
-              <Suspense fallback={<p className="field-help" role="status">Opening auto-categorization…</p>}>
+              <Suspense fallback={<p className="field-help" role="status">{t('Opening auto-categorization…')}</p>}>
                 <CategorizationPanel active={active && categorizationOpen}
                   currentSource={view?.categorizationSource ?? null} />
               </Suspense>

@@ -1,5 +1,12 @@
 # Changelog
 
+## v4.1.1 (Deep ZH/AR i18n Sweep)
+
+- Complete deep **Simplified Chinese (`zh-CN`)** and **Arabic (`ar` RTL)** localization across all advanced pillar drawers, sub-tools (`#task=*`), and all 5 Accounting Workbench platform tabs (`Shopify`, `QuickBooks`, `Stripe / PayPal`, `Xero`, `FreshBooks`) including `Import settings` labels, options, and help notes (`BUG-P1-I18N-01`).
+- Localize the full lower `SiteGuidance` section (examples, 3 FAQ Q&As, and reference links) on `/shopify-price-update-diff` when `?lang=zh` or `?lang=ar` (`BUG-P1-I18N-02`), and localize the QuickBooks date-order example prose (`BUG-P1-I18N-03`).
+- Keep cold initial entry JS unchanged (`+0 B`, `6,068 B` raw / `2.77 kB` gzip) by housing all translations inside lazy `zh-CN.ts` and `ar.ts` dictionaries, with `13/13` static SEO landings remaining at `0 B` client JS.
+- Add permanent Playwright deep i18n regression gate (`tests/e2e/i18n-deep-sweep.spec.ts`) verified at `0` untranslated English leaks across 20 crawled views, 8 pillar expansions, and 10 platform tab switches.
+
 ## v4.1.0 (P1 Minimalist Default View)
 
 - Introduce a minimalist single-dropzone default home view (`/`), keeping the full multi-panel Accounting Workbench & Price Update Studio intact at `/?mode=advanced`.

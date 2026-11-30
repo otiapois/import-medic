@@ -27,8 +27,11 @@ export function useUiLocaleSelection(initialLocale?: UiLocale) {
   }, []);
 
   useEffect(() => {
-    if (initialLocale && initialLocale !== 'en') {
-      void select(initialLocale);
+    const raw = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('lang')?.toLowerCase() : null;
+    const fromUrl: UiLocale | undefined = raw === 'ar' ? 'ar' : raw === 'zh' || raw === 'zh-cn' ? 'zh-CN' : undefined;
+    const target = initialLocale && initialLocale !== 'en' ? initialLocale : fromUrl;
+    if (target) {
+      void select(target);
     }
   }, [initialLocale, select]);
 

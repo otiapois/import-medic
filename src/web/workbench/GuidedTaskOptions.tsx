@@ -14,12 +14,12 @@ export default function GuidedTaskOptions({ tasks, onFollow }: {
   tasks: readonly LaunchTask[];
   onFollow: (event: MouseEvent<HTMLAnchorElement>, task: LaunchTask) => void;
 }) {
-  const { copy } = useUiLocale();
-  const auditTasks: Partial<Record<LaunchTask['id'], NonNullable<typeof copy>['auditTasks']['sheet-diff']>> | undefined = copy?.auditTasks;
+  const { copy, locale } = useUiLocale();
+  const langQuery = locale === 'en' ? '' : `?lang=${locale}`;
   return tasks.map((task) => {
-    const localized = auditTasks?.[task.id] ?? task;
+    const localized = copy?.auditTasks[task.id] ?? task;
     return <li key={task.id}>
-      <a href={mountSitePath(`${task.route}#task=${task.id}`, import.meta.env.BASE_URL)}
+      <a href={mountSitePath(`${task.route}${langQuery}#task=${task.id}`, import.meta.env.BASE_URL)}
         aria-labelledby={`guided-title-${task.id}`} aria-describedby={`guided-format-${task.id} guided-outcome-${task.id}`}
         onClick={(event) => onFollow(event, task)}>
         <strong id={`guided-title-${task.id}`}>{localized.title}</strong>

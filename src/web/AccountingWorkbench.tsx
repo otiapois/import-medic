@@ -68,21 +68,21 @@ export function AccountingWorkbench({ initialPlatform }: { initialPlatform: Plat
         </div>
         <div id={`${id}-payouts`} hidden={workflow !== 'payouts'}>
           {reconcilerVisited ? (
-            <Suspense fallback={<p className="price-section" role="status">Opening the payout reconciler…</p>}>
+            <Suspense fallback={<p className="price-section" role="status">{t('Opening the payout reconciler…')}</p>}>
               <ActiveAccountingSession mode="payouts" active={workflow === 'payouts'} />
             </Suspense>
           ) : null}
         </div>
         <div id={`${id}-rma`} hidden={workflow !== 'rma'}>
           {rmaVisited ? (
-            <Suspense fallback={<p className="price-section" role="status">Opening the RMA reconciler…</p>}>
+            <Suspense fallback={<p className="price-section" role="status">{t('Opening the RMA reconciler…')}</p>}>
               <ActiveAccountingSession mode="rma" active={workflow === 'rma'} />
             </Suspense>
           ) : null}
         </div>
         <div id={`${id}-vat`} hidden={workflow !== 'vat'}>
           {vatVisited ? (
-            <Suspense fallback={<p className="price-section" role="status">Opening the VAT auditor…</p>}>
+            <Suspense fallback={<p className="price-section" role="status">{t('Opening the VAT auditor…')}</p>}>
               <ActiveAccountingSession mode="vat" active={workflow === 'vat'} />
             </Suspense>
           ) : null}
