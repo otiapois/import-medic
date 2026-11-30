@@ -1,5 +1,6 @@
 import type { PlatformId } from '../../core/types';
 import { FEATURED_GUIDED_TASK, GUIDED_TASK_GROUPS, ORDER_PICKLIST_GUIDED_TASK } from '../../core/ux/guided-catalog';
+import type { A12Task, LaunchTask } from './launch-task';
 import { catalogErrors } from './catalog';
 import type { CatalogError, Faq } from './catalog';
 import { seoLandingPages } from './landing-pages';
@@ -14,7 +15,7 @@ export { SHOPIFY_PRICE_UPDATE_PATH } from './navigation';
 export interface GuidedPageData {
   featured: typeof FEATURED_GUIDED_TASK;
   orderPicklist: typeof ORDER_PICKLIST_GUIDED_TASK;
-  groups: typeof GUIDED_TASK_GROUPS;
+  groups: readonly { id: string; title: string; tasks: readonly LaunchTask[] }[];
 }
 
 export interface WorkbenchPage {
@@ -101,10 +102,19 @@ const homeExamples = platformPages.map(({ platform }) => (
   fixPages.find((page) => page.platform === platform)!.examples[0]
 ));
 
+const a12Tasks = [
+  { id: 'encoding-inspector', mode: 'encoding-inspector', route: '/', title: 'Inspect CSV Encoding',
+    formats: 'CSV / TSV', outcome: 'Detect encoding and review garbled text before exporting UTF-8 BOM.', starterFor: 'encoding inspection' },
+  { id: 'starter-templates', mode: 'starter-templates', route: '/', title: 'Get Store CSV Templates',
+    formats: 'CSV', outcome: 'Download a starter CSV for Shopify, Salla, Zid or WooCommerce.', starterFor: 'store products' },
+  { id: 'cli-recipe', mode: 'cli-recipe', route: '/', title: 'Build a Local CLI Recipe',
+    formats: 'POSIX / PowerShell', outcome: 'Build a command for a supported offline batch workflow.', starterFor: 'local batch processing' },
+] as const satisfies readonly A12Task[];
+
 const guide: GuidedPageData = {
   featured: FEATURED_GUIDED_TASK,
   orderPicklist: ORDER_PICKLIST_GUIDED_TASK,
-  groups: GUIDED_TASK_GROUPS,
+  groups: GUIDED_TASK_GROUPS.map(group => group.id === 'catalog' ? { ...group, tasks: [...group.tasks, ...a12Tasks] } : group),
 };
 
 const homePage: WorkbenchPage = {
@@ -194,13 +204,13 @@ export const pages: readonly Page[] = [...workbenchPages, ...landingPages];
 export function validateRoutes() {
   const paths = new Set(pages.map(({ path }) => path));
   if (sluggedErrors.length !== fixPages.length || workbenchPages.length !== 13 ||
-      seoLandingPages.length !== 4 || staticLandingPages.length !== 7 || paths.size !== pages.length) {
-    throw new Error('Expected 13 workbench routes and 11 landing routes');
+      seoLandingPages.length !== 4 || staticLandingPages.length !== 9 || paths.size !== pages.length) {
+    throw new Error('Expected 13 workbench routes and 13 landing routes');
   }
   const launch = new Set(LAUNCH_ROUTES);
-  if (LAUNCH_ROUTES.length !== 13 || launch.size !== 13 || !launch.has('/') || !launch.has(SHOPIFY_PRICE_UPDATE_PATH) ||
+  if (LAUNCH_ROUTES.length !== 15 || launch.size !== 15 || !launch.has('/') || !launch.has(SHOPIFY_PRICE_UPDATE_PATH) ||
       landingPages.some(({ path }) => !launch.has(path))) {
-    throw new Error('Expected the two workbench launch routes and 11 landing routes in the sitemap');
+    throw new Error('Expected the two workbench launch routes and 13 landing routes in the sitemap');
   }
   for (const field of ['title', 'description', 'heading'] as const) {
     if (new Set(pages.map((page) => page[field])).size !== pages.length) {

@@ -2,7 +2,8 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { maxMenaCatalogSourceBytes } from '../../core/mena-catalog/source';
 import { createQboAudit, preflightQbo, qboAuditFilename } from '../../core/qbo/qbo-preflight';
 import { downloadFile } from './downloadFile';
-import { GuidedActions, guidedProgress } from './GuidedExperience';
+import { copyPlainTextChecklist, formatPlainTextFixChecklist } from './fixChecklist';
+import { GuidedActions, guidedProgress } from './GuidedBindings';
 import { SourceLabel } from './SourceLabel';
 import { issueLocation, qboIssueMessage } from './audit-issue-copy';
 import type { UiMessage } from '../i18n/en';
@@ -27,6 +28,7 @@ export default function QboPreflightPanel() {
   const auditRequest = useRef<{ review: NonNullable<typeof review>; pending: Promise<string> }>(undefined);
   const [error, setError] = useState<UiMessage | ''>('');
   const [reading, setReading] = useState(false);
+  const [checklistCopied, setChecklistCopied] = useState(false);
   const result = review?.result;
   const firstIssue = result?.diagnostics[0];
 
@@ -37,7 +39,23 @@ export default function QboPreflightPanel() {
 
   function showReview(next?: typeof review) {
     auditRequest.current = undefined;
+    setChecklistCopied(false);
     setReview(next);
+  }
+
+  async function copyChecklist() {
+    if (!result || !result.diagnostics.length) return;
+    const items = result.diagnostics.map(finding => {
+      const location = issueLocation(finding.column);
+      const col = locale !== 'en' && location ? t(location) : finding.column;
+      const msg = locale === 'en' ? finding.message : t(qboIssueMessage(finding.code));
+      const rel = finding.relatedLines?.length
+        ? ` ${t('Related lines: {lines}.', { lines: finding.relatedLines.slice(0, 10).join(', ') })}`
+        : '';
+      return `${t('Line {count}', { count: finding.line })} · ${col} · ${msg}${rel}`;
+    });
+    const ok = await copyPlainTextChecklist(formatPlainTextFixChecklist(t('Bank preflight review'), items));
+    if (ok) setChecklistCopied(true);
   }
 
   function run(input: Input) {
@@ -133,6 +151,9 @@ export default function QboPreflightPanel() {
           </div>
 
           <div className="a8-drop-card">
+            <p className="a12-local-cue">
+              {t('Processed 100% in this browser tab — your file is never uploaded to any server.')}
+            </p>
             <label className="a8-file-label">
               <span>{t("Choose bank or payout CSV")}</span>
               <input type="file" accept=".csv" onChange={event => {
@@ -238,6 +259,16 @@ export default function QboPreflightPanel() {
                 </li>;
               })}</ul>
               {result.diagnostics.length > 50 && <p className="a8-file-hint">{t('Download the audit to see all {count} reported issues.', { count: result.diagnostics.length })}</p>}
+              {result.status === 'blocked' && (
+                <p className="a12-checklist-bar">
+                  <button type="button" className="button button-secondary a12-copy-checklist"
+                    data-testid="copy-fix-checklist"
+                    data-copied={checklistCopied ? 'true' : undefined}
+                    onClick={() => void copyChecklist()}>
+                    {t('Copy Plain-Text Fix Checklist')}
+                  </button>
+                </p>
+              )}
             </div>
           )}
 

@@ -6,7 +6,7 @@ import type { ShopifyMarket } from '../../core/shopify-price-diff/markets';
 import type { StorePlatform } from '../../core/shopify-price-diff/workspace-profile';
 import type { WorkbenchWorker } from '../worker/client';
 import type { BomMeta, DiffFilter, DiffSummary, DownloadFormat, PricePreviewRow } from '../../core/worker/protocol';
-import { guidedProgress, useGuidedProgress } from './GuidedExperience';
+import { guidedProgress, useGuidedProgress } from './GuidedBindings';
 import type { WhatIfResult, WhatIfScenario } from '../../core/whatif/simulator';
 import { BatchImpact } from './BatchImpact';
 import { BundleCostRollup } from './BundleCostRollup';

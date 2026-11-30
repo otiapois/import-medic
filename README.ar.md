@@ -2,30 +2,27 @@
 
 [English](README.md) · **العربية** · [简体中文](README.zh-CN.md)
 
-## ابدأ بمهمة
+**فرز وفحص ملفات CSV وXLSX قبل الاستيراد لمتاجر سلة وزد وشوبيفاي وWooCommerce وQuickBooks Online محليًا — 100% داخل متصفحك (`connect-src 'none'`، صفر رفع ملفات، مفتوح المصدر بترخيص MIT).**
 
-في واجهة المحاسبة أو استوديو تحديث الأسعار، افتح **What do you need to do?** واختر المهمة التي تريدها. أضف ملفاتك، أو جرّب المثال الجاهز عبر **Try Live Demo (No File Needed)**، أو نزّل قالب CSV لمعرفة الأعمدة المطلوبة عبر **Download Sample CSV Template**. اتّبع الخطوات الثلاث لمراجعة النتيجة وتنزيل الملفات المتاحة. إذا توقّف التنزيل، توضّح لك الخطوة الحالية ما يحتاج إلى مراجعة.
+[افتح ImportMedic على GitHub Pages](https://otiapois.github.io/import-medic/) · [مرآة SmartBio](https://www.smartbiocreator.top/tools/import-medic/)
 
-[افتح ImportMedic على GitHub Pages](https://otiapois.github.io/import-medic/)
+### ما المشكلة التي عطّلت الاستيراد؟ (دليل الوصول خلال 5 ثوانٍ)
 
-يفتح الرابط أعلاه النسخة المنشورة حاليًا. ابنِ الإصدار v3.9.0 محليًا لمقارنة جدولين وتدقيق النصوص البديلة للصور وبيانات SEO للمنتجات. في المعاينة المحلية بالإعدادات الافتراضية، افتح مسارات الأدلة أدناه بعد حذف البادئة `/import-medic`. يتوفّر الدليلان الجديدان وأداتاهما على GitHub Pages بعد نشر نسخة تتضمّنهما.
+| المشكلة العاجلة في ملفك | افتح الأداة محليًا بنقرة واحدة | الفرز ثنائي المستوى وإثبات الأمان |
+| --- | --- | --- |
+| **سلة أو زد أو شوبيفاي رفضت CSV، أو تكسّر النص العربي، أو تحتاج فرز الصفوف الخطرة قبل الرفع** | [فحص سلة وزد (عربي)](https://otiapois.github.io/import-medic/ar/salla-zid-csv-import-fix/) · [Salla / Zid (EN)](https://otiapois.github.io/import-medic/salla-zid-csv-import-fix/) · [محوّل UTF-8 BOM](https://otiapois.github.io/import-medic/csv-utf8-bom-converter/) | **المستوى 1 (إصلاح بلا فقدان)**: `Windows-1256` و`UTF-16LE` وغياب BOM، أسعار العملة المؤكدة، وحماية الصيغ، وخيار تقسيم دفعات آمنة `< 5 MB` مع Rollback. **المستوى 2 (إيقاف لمراجعة المصدر)**: علامات `????`، أصفار بادئة ضائعة (`00881 → 881`)، تواريخ `10-Oct` وSKU مكررة (دون تخمين). |
+| **تحويل جدول مورد صيني (1688) إلى سلة أو زد أو شوبيفاي** | [مطابقة المورّد (عربي)](https://otiapois.github.io/import-medic/ar/supplier-csv-to-salla-zid/) · [Supplier Mapper (EN)](https://otiapois.github.io/import-medic/supplier-csv-to-salla-zid/) · [قوالب المتاجر CSV](https://otiapois.github.io/import-medic/shopify-salla-csv-templates/) | يتعرف على العناوين الصينية والعربية والإنجليزية، يحسب التحويل والتسعير دون اتصال، يحفظ إعدادات الربط محليًا، ويوفر قوالب CSV جاهزة ومفحوصة. |
+| **QuickBooks Online رفض `($125.50)` أو تاريخ `03/04/2026` أو عملات مختلطة** | [فحص بنك QBO](https://otiapois.github.io/import-medic/import-csv-to-qbo/) · [إصلاح Shopify/Woo](https://otiapois.github.io/import-medic/ar/shopify-woocommerce-csv-repair/) · [عارض CSV](https://otiapois.github.io/import-medic/csv-viewer-and-validator/) | يحوّل `(125.50) → -125.50`، يوقف التواريخ الملتبسة والعملات المختلطة مع أرقام الأسطر، يدقّق الرصيد الجاري، ويقسّم الملفات (`≤ 1,000` صف و`≤ 350 KB`). |
+| **مقارنة جدولين (`00123 ≠ 123`) أو دمج 2–10 ملفات أو تدقيق النص البديل للصور** | [مقارنة جدولين](https://otiapois.github.io/import-medic/compare-excel-csv-files/) · [تدقيق صور SEO](https://otiapois.github.io/import-medic/shopify-bulk-image-alt-text-csv/) · [دمج 2–10 ملفات](https://otiapois.github.io/import-medic/merge-excel-csv-files/) | مطابقة حرفية للمفاتيح، فروق أسعار بالسنت، اقتراحات نص بديل عربي/إنجليزي (حدود 125/160 محرفًا)، ملف تراجع مطابق للبايت وبصمات SHA-256. |
 
-- فحص ملفات CSV قبل استيرادها إلى سلة وزد · [English](https://otiapois.github.io/import-medic/salla-zid-csv-import-fix/) · [العربية](https://otiapois.github.io/import-medic/ar/salla-zid-csv-import-fix/)
-- إصلاح ملفات CSV لمتاجر Shopify وWooCommerce · [English](https://otiapois.github.io/import-medic/shopify-woocommerce-csv-repair/) · [العربية](https://otiapois.github.io/import-medic/ar/shopify-woocommerce-csv-repair/)
-- عرض ملفات CSV والتحقّق منها · [English](https://otiapois.github.io/import-medic/csv-viewer-and-validator/)
-- مطابقة أعمدة المورّد مع سلة أو زد أو Shopify · [English](https://otiapois.github.io/import-medic/supplier-csv-to-salla-zid/) · [العربية](https://otiapois.github.io/import-medic/ar/supplier-csv-to-salla-zid/)
-- دمج ملفات Excel وCSV · [English](https://otiapois.github.io/import-medic/merge-excel-csv-files/)
-- فحص ملف CSV قبل استيراد المعاملات البنكية إلى QuickBooks Online · [English](https://otiapois.github.io/import-medic/import-csv-to-qbo/)
-- مقارنة ملفين من نوع Excel أو CSV · [English](https://otiapois.github.io/import-medic/compare-excel-csv-files/)
-- تدقيق النصوص البديلة للصور وبيانات SEO لمنتجات Shopify دفعة واحدة · [English](https://otiapois.github.io/import-medic/shopify-bulk-image-alt-text-csv/)
+اختر **English** أو **العربية** (RTL) أو **简体中文** من **أعلى واجهة العمل** (أو من أسفلها) في أي لحظة دون فقدان المهمة أو الملفات المحمّلة. يتضمّن كل مسار مثالًا اصطناعيًا فوريًا (**Try Live Demo**) ولا يتصل بواجهات المتاجر أو البنوك.
 
-اختر **English** أو **العربية** أو **简体中文** من أسفل واجهة العمل لتبديل اللغة مع إبقاء المهمة والملفات المحدّدة. تظهر الواجهة العربية من اليمين إلى اليسار. تبقى عناوين أعمدة CSV وقيمها بلغتها الأصلية.
+<details>
+<summary>فهرس قدرات المنصّة الكاملة (أكثر من 26 وضعًا للمتصفح وسطر الأوامر CLI)</summary>
 
-تتيح لك الأمثلة المضمّنة تجربة فحص كتالوج سلة وإصلاح ملف منتجات Shopify. تُعالَج ملفات CSV وXLSX التي تختارها محليًا. يلخّص تقرير التشخيص في v3.5.0 نتائج الفحص والصفوف السليمة التي بقيت دون تغيير في التشغيل الحالي. نتائج المثال تخص ملفه، وأي رصد لحركة الشبكة يبيّن الفترة التي شملها، متى توفّر. [مواصفات ملخّص التشخيص](docs/subsystems/commercial-and-seo.md#before-and-after-diagnostic-summary)
+يدعم ImportMedic فحص ترميز CSV والتحويل إلى UTF-8 مع BOM ([قواعد الترميز](docs/subsystems/csv-engine.md#utf-8-inspection-and-transcoding))، وقوالب CSV المبدئية المفحوصة لمتاجر Shopify وسلة وزد وWooCommerce ([قواعد القوالب](docs/subsystems/platform-rules.md#store-csv-starters))، ومولّد أوامر CLI دون اتصال بصيغتَي POSIX وPowerShell ([أوامر التشغيل المحلي](docs/subsystems/cli-automation.md#offline-cli-recipe-builder))، وتحديث الأسعار الآمن مع التراجع بالبايت لمنصات **Shopify** و**Shopify Markets** و**WooCommerce** و**BigCommerce** و**Amazon Seller Central**، والتحقّق قبل الاستيراد، وتدقيق باركود **GS1 Mod-10**، وحزم العروض الترويجية، وقوائم أسعار الجملة B2B، ومراقبة ارتفاع تكاليف المورّدين، والترحيل بين المنصات، ومزامنة المخزون، والنقل بين المستودعات، وقائمة تجهيز الطلبات، وأوامر الشراء، والتكلفة الواصلة، ومنصة المحاسبة (`Auto-Categorize`، مطابقة الدفعات، مرتجعات RMA، وتدقيق VAT/GST). ([مواصفات ملخّص التشخيص](docs/subsystems/commercial-and-seo.md#before-and-after-diagnostic-summary))
 
-تفتح صفحة عرض CSV مثالًا في أداة الإصلاح المحلية، بملف يستخدم ترميز Windows-1252 ويحتوي على رمز SKU يبدأ بصفرين (`00123`).
-
-**ImportMedic** مجموعة أدوات مفتوحة المصدر تعمل محليًا بالكامل داخل المتصفح دون رفع أي ملفات. تتضمّن أداة سطر الأوامر أوضاعًا للمعالجة دون اتصال. تتيح الأدوات إصلاح وتحديث ومراجعة جداول CSV وXLSX لمتاجر **Shopify** و**Shopify Markets** و**WooCommerce** و**BigCommerce** (النسخة التقليدية) و**Amazon Seller Central**، إضافة إلى جداول المحاسبة في **QuickBooks Online** و**Stripe** و**PayPal** و**Xero** و**FreshBooks**. تُنفّذ عمليات التحليل والحساب والتحقّق من التراجع على جهازك وفق سياسة أمان تمنع اتصالات الشبكة من الواجهة (`Content-Security-Policy: connect-src 'none'`).
+</details>
 
 ---
 
@@ -184,7 +181,7 @@ npm run preview -- --port 4173 --strictPort
 
 ## التشغيل من سطر الأوامر (CLI)
 
-يمكنك تشغيل `repair-cli` دون اتصال بالإنترنت في الأوضاع التالية (`repair` و`price-diff` و`verify` و`promo` و`supplier-delta` و`migrate` و`inventory-sync` و`stock-transfer` و`order-picklist` و`cost-creep` و`purchase-order` و`reorder-forecast` و`categorize` و`wholesale-sheet` و`catalog-hygiene` و`reconcile-payouts` و`landed-cost` و`rma-reconcile` و`vat-audit` و`mena-preflight` و`apply-patches` و`supplier-map` و`merge-files` و`qbo-preflight` و`sheet-diff` و`alt-text-audit`).
+يمكنك تشغيل `repair-cli` دون اتصال بالإنترنت في الأوضاع التالية (`repair` و`price-diff` و`verify` و`promo` و`supplier-delta` و`migrate` و`inventory-sync` و`stock-transfer` و`order-picklist` و`cost-creep` و`purchase-order` و`reorder-forecast` و`categorize` و`wholesale-sheet` و`catalog-hygiene` و`reconcile-payouts` و`landed-cost` و`rma-reconcile` و`vat-audit` و`mena-preflight` و`apply-patches` و`supplier-map` و`merge-files` و`qbo-preflight` و`sheet-diff` و`alt-text-audit` و`transcode-utf8` و`starter-template`).
 
 ```sh
 npm run --silent repair-cli -- --mode stock-transfer \

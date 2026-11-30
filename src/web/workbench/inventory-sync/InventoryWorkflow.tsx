@@ -1,6 +1,6 @@
 import { lazy, Suspense, useId, useLayoutEffect, useState } from 'react';
 import { ORDER_PICKLIST_GUIDED_TASK } from '../../../core/ux/guided-tasks';
-import { GuidedTaskLink, useGuidedRequest } from '../GuidedExperience';
+import { GuidedTaskLink, useGuidedRequest } from '../GuidedBindings';
 import InventorySyncPanel from './InventorySyncPanel';
 
 const PurchaseOrderPanel = lazy(() => import('../purchase-order/PurchaseOrderPanel'));

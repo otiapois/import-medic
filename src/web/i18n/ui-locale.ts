@@ -1,6 +1,7 @@
 import { createContext } from 'react';
 import type { GuidedStepStatus } from '../../core/ux/guided-step-state';
-import { en, type UiMessage } from './en';
+import type { A12TaskId } from '../seo/launch-task';
+import type { UiMessage } from './en';
 import type { ALT_TEXT_LANDING_PATH, MERGE_LANDING_PATH, QBO_LANDING_PATH, SHEET_DIFF_LANDING_PATH } from '../seo/navigation';
 
 export type UiLocale = 'en' | 'ar' | 'zh-CN';
@@ -9,7 +10,7 @@ export type LocalizedCopy = {
   groupNames: Readonly<Record<string, string>>;
   intro: Record<'repair' | 'studio', readonly [heading: string, description: string]>;
   nextAction: Record<GuidedStepStatus, string>;
-  auditTasks: Record<'merge-files' | 'qbo-preflight' | 'sheet-diff' | 'alt-text-audit', {
+  auditTasks: Record<'merge-files' | 'qbo-preflight' | 'sheet-diff' | 'alt-text-audit' | A12TaskId, {
     title: string;
     outcome: string;
     formats: string;
@@ -27,7 +28,7 @@ export function makeTranslator(lookup: (message: UiMessage) => string): Translat
     : lookup(message);
 }
 
-export const english = makeTranslator(en);
+export const english = makeTranslator(message => message);
 export const UiLocaleContext = createContext({
   locale: 'en' as UiLocale,
   selected: 'en' as UiLocale,

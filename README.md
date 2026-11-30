@@ -2,64 +2,38 @@
 
 **English** · [العربية](README.ar.md) · [简体中文](README.zh-CN.md)
 
-### Start a task
+**Pre-import CSV/XLSX triage for Salla, Zid, Shopify, WooCommerce, and QuickBooks Online — pinpoint risky rows locally before upload (`connect-src 'none'`, zero file uploads, MIT open source).**
 
-On the Accounting Workbench or Price Update Studio, open **What do you need to do?** and choose a task. Add your files, select **Try Live Demo (No File Needed)**, or choose **Download Sample CSV Template** to see the expected columns. Follow the three steps to review the result and download the available files. If a check blocks a download, the current step tells you what to review.
+[Open Hosted Workbench (GitHub Pages)](https://otiapois.github.io/import-medic/) · [SmartBio Tools Mirror](https://www.smartbiocreator.top/tools/import-medic/)
 
-[Open ImportMedic on GitHub Pages](https://otiapois.github.io/import-medic/)
+### What broke your import? (5-Second Pain Router)
 
-The link above opens the currently deployed build. Build v3.9.0 locally to compare two sheets and audit image alt text and product SEO. In the default local preview, open the guide paths below without the `/import-medic` prefix. The two A10 guides and their workbench tools become available on GitHub Pages when a build that includes them is published.
+| Your Urgent Import Problem | Open Locally in 1 Click | Two-Tier Triage & Safety Proof |
+| --- | --- | --- |
+| **Salla / Zid / Shopify CSV failed, Arabic turned to mojibake, or risky Excel rows need pre-import triage** | [Salla / Zid Fix (EN)](https://otiapois.github.io/import-medic/salla-zid-csv-import-fix/) · [فحص سلة وزد (AR)](https://otiapois.github.io/import-medic/ar/salla-zid-csv-import-fix/) · [CSV UTF-8 BOM Fixer](https://otiapois.github.io/import-medic/csv-utf8-bom-converter/) | **Tier 1 (Losslessly Fixable)**: `Windows-1256` / `UTF-16LE` / no-BOM UTF-8, confirmed currency-in-price cleanup, formula guards & optional `< 5 MB` safe batch splits + Rollback CSV. **Tier 2 (HOLD — Verify Source)**: literal `????`, already-stripped zeros (`00881 → 881`), `10-Oct` dates & duplicate SKUs (never guessed). |
+| **Map a 1688 / Chinese / supplier spreadsheet to Salla, Zid, or Shopify** | [Supplier Mapper (EN)](https://otiapois.github.io/import-medic/supplier-csv-to-salla-zid/) · [مطابقة المورّد (AR)](https://otiapois.github.io/import-medic/ar/supplier-csv-to-salla-zid/) · [Store CSV Templates](https://otiapois.github.io/import-medic/shopify-salla-csv-templates/) | Recognizes CN/AR/EN headers, applies offline manual FX & margin rules, saves local presets, or downloads verified UTF-8 BOM store starter CSVs. |
+| **QuickBooks Online rejected `($125.50)`, `03/04/2026`, or mixed currencies** | [QBO Bank Preflight](https://otiapois.github.io/import-medic/import-csv-to-qbo/) · [Shopify / Woo Repair](https://otiapois.github.io/import-medic/shopify-woocommerce-csv-repair/) · [CSV Viewer](https://otiapois.github.io/import-medic/csv-viewer-and-validator/) | Converts `(125.50) → -125.50`, holds ambiguous dates & mixed currencies with exact line numbers, checks running balances, splits `≤ 1,000` rows / `≤ 350 KB`. |
+| **Compare 2 spreadsheets (`00123 ≠ 123`), merge 2–10 files, or audit bulk image alt text** | [Sheet Diff](https://otiapois.github.io/import-medic/compare-excel-csv-files/) · [Bulk Alt-Text Audit](https://otiapois.github.io/import-medic/shopify-bulk-image-alt-text-csv/) · [Merge 2–10 Files](https://otiapois.github.io/import-medic/merge-excel-csv-files/) | Exact text-key comparison & merge, signed cent deltas, EN/AR alt-text proposals (125/160 char checks), byte-identical Rollback CSV & SHA-256 custody manifest. |
 
-- Salla / Zid CSV import preflight · [English](https://otiapois.github.io/import-medic/salla-zid-csv-import-fix/) · [العربية](https://otiapois.github.io/import-medic/ar/salla-zid-csv-import-fix/)
-- Shopify / WooCommerce CSV repair · [English](https://otiapois.github.io/import-medic/shopify-woocommerce-csv-repair/) · [العربية](https://otiapois.github.io/import-medic/ar/shopify-woocommerce-csv-repair/)
-- CSV viewer and validator · [English](https://otiapois.github.io/import-medic/csv-viewer-and-validator/)
-- Supplier sheet to Salla, Zid, or Shopify · [English](https://otiapois.github.io/import-medic/supplier-csv-to-salla-zid/) · [العربية](https://otiapois.github.io/import-medic/ar/supplier-csv-to-salla-zid/)
-- Merge Excel and CSV files · [English](https://otiapois.github.io/import-medic/merge-excel-csv-files/)
-- Prepare a CSV for QuickBooks Online Bank Transactions · [English](https://otiapois.github.io/import-medic/import-csv-to-qbo/)
-- Compare two Excel or CSV files · [English](https://otiapois.github.io/import-medic/compare-excel-csv-files/)
-- Audit Shopify image alt text and product SEO in bulk · [English](https://otiapois.github.io/import-medic/shopify-bulk-image-alt-text-csv/)
+Switch between **English**, **العربية** (RTL), and **简体中文** in the workbench **header** (or footer) at any time without losing your open task or loaded files. Every workflow includes a built-in synthetic demo (**Try Live Demo — No File Needed**) and never connects to Shopify, Salla, Zid, WooCommerce, or QuickBooks APIs.
 
-Select **English**, **العربية**, or **简体中文** in the workbench footer to change the interface language while keeping your open task and selected files. Arabic displays right-to-left. The CSV headers and values retain their original text.
+<details>
+<summary>Full workbench & offline CLI capability reference (26+ browser & CLI workflows)</summary>
 
-Use the bundled samples to try the existing Salla catalog preflight and Shopify Products fixer. Your own CSV and XLSX files are local engine inputs. The v3.5.0 before-and-after diagnostic helper summarizes findings and unchanged healthy rows from the current result. A sample result covers only its own input. Network observations, when supplied, identify the window measured. [Diagnostic summary contract](docs/subsystems/commercial-and-seo.md#before-and-after-diagnostic-summary)
+- **UTF-8 / Mojibake Encoding Inspector (`v4.0.0`)**: Byte-level inspection for UTF-8, Windows-1256, Windows-1252, and UTF-16LE/BE with Tier 1 lossless UTF-8 BOM conversion + SHA-256 audit and Tier 2 HOLD for irreversible data loss (`????`, stripped leading zeros, date-coerced SKUs). [Encoding and conversion rules](docs/subsystems/csv-engine.md#utf-8-inspection-and-transcoding)
+- **Verified Store CSV Starters (`v4.0.0`)**: Locally preflight-checked UTF-8 BOM starter CSVs for Shopify, Salla, Zid, and WooCommerce with bilingual EN/AR sample rows (replace sample values and verify current store column mapping before upload). [Starter CSV rules](docs/subsystems/platform-rules.md#store-csv-starters)
+- **Offline CLI Recipe Builder (`v4.0.0`)**: Generates copy-paste shell-safe POSIX and PowerShell `repair-cli` commands for supplier mapping, multi-file merge, QBO bank preflight, sheet diff, bulk image alt-text audit, and UTF-8 BOM conversion. [Offline CLI recipes](docs/subsystems/cli-automation.md#offline-cli-recipe-builder)
+- **Safe Price Update & Byte-Verified Rollback (`Build Update`)**: Compares Shopify / Shopify Markets / WooCommerce / legacy BigCommerce / Amazon Seller Central exports against 1–3 supplier CSV/XLSX sheets with cost multipliers, target margin, 2–6 cost brackets, manual FX, bundle BOM rollups, Margin What-If, and local update→rollback replay. [Supplier mapping workflow](docs/subsystems/supplier-mapper.md)
+- **Verify Before Import**: Independently inspects a third-party update or rollback CSV against your baseline snapshot with SHA-256 fingerprints (`PASS` / `FAIL_UNSAFE`).
+- **Catalog & Barcode Hygiene**: Audits 1–2 catalogs for case-insensitive SKU collisions, shared barcodes, and GS1 Mod-10 check digits (`EAN-8`, `UPC-A`, `EAN-13`, `GTIN-14`).
+- **Sale Campaign Pack & Wholesale B2B Line-Sheet**: Prepares floor-guarded sale launch/revert pairs and 1–5 tier buyer matrices with internal margin isolation.
+- **Supplier Delta & Cost Creep**: Tracks multi-period supplier cost hikes/drops (2–6 periods) and outputs an offline Vendor Negotiation Brief.
+- **Migrate Catalog**: Converts product CSVs across Shopify, WooCommerce, and BigCommerce preserving parent/variant groups.
+- **Inventory Sync, Stock Transfer, Warehouse Pick List, Reorder PO Pack & Lead-Time/Safety Stock**: Plans Shopify single-location updates, 2–8 warehouse transfers with conserved totals, multi-channel pick lists (Shopify/Woo/Amazon/Salla), and supplier PO packs.
+- **Landed Cost Calculator**: Allocates freight, insurance, duties, and port charges to SKUs in exact integer cents (zero drift).
+- **Accounting Workbench (`Auto-Categorize`, `Payout vs Bank`, `RMA Returns`, `VAT & Invoice Sequence Auditor`)**: Repairs QBO/Stripe/PayPal/Xero/FreshBooks CSVs, reconciles payouts and returns by currency, audits VAT/GST sequences, and exports offline Bookkeeper Sign-Off HTML reports. [Diagnostic summary contract](docs/subsystems/commercial-and-seo.md#before-and-after-diagnostic-summary)
 
-The CSV viewer entry opens a local repair demo with a Windows-1252 sample and SKU `00123`. The supplier entry opens the mapper in Price Update Studio. Choose Salla, Zid, or Shopify Products, then add a CSV or XLSX sheet or try the ten-row synthetic 1688 example. Review the suggested column matches, enter the exchange rate and a pricing rule, and resolve any blocking findings. A passing run offers a UTF-8 CSV with a BOM. Keep SKU cells such as `00881` as text in Excel, and check your store's current template and import settings before importing. [Supplier mapping workflow](docs/subsystems/supplier-mapper.md)
-
-ImportMedic compares a Shopify, WooCommerce, or legacy BigCommerce product export with one to three supplier CSV or XLSX files in your browser. Use supplier prices directly or calculate retail prices from wholesale costs, with optional manual currency conversion, cost brackets, and stock updates where supported. Attach a bundle bill of materials to recalculate kit costs when component prices change. Review proposed changes and competing offers before downloading matched update and rollback CSVs, audits, or a standalone Client Sign-Off HTML report. Save supplier mappings and store defaults as separate JSON files. A separate workbench repairs Shopify Products, QuickBooks Online Bank, Stripe or PayPal, Xero bank statement, and FreshBooks expense CSVs and offers a printable Bookkeeper Sign-Off HTML report.
-
-**Amazon Seller Central** compares a legacy Price & Quantity TSV or CSV with one local proposal file. It checks prices against the supplied minimum and maximum and prepares a matched update and rollback in the baseline delimiter.
-
-**Verify Before Import** inspects an existing update or rollback against the original Shopify, WooCommerce, legacy BigCommerce, or Amazon Price & Quantity file. It checks SKU identity, allowed price and stock changes, and catalog grouping where applicable. It fingerprints the supplied files in the browser. Store checks and imports take place in the store's admin.
-
-**Catalog & Barcode Hygiene** audits one or two product catalog CSVs for SKU collisions, GS1 check digits, shared barcodes, and damaged identifiers. Review findings by source and physical line, then download the audit and branded offline report. A passing run also offers a cleaned native CSV and exact original rollback for each source.
-
-**Sale Campaign Pack** prepares a discount and its matched revert from one product export. It previews the final sale prices against a required minimum retail floor and packages the pair with a JSON audit and offline Campaign Sign-Off report.
-
-**Wholesale B2B Line-Sheet** builds up to five tiers from a product export, checks rounded prices and ordering, and prepares a buyer matrix, printable offline sheet, and one-tier Shopify B2B catalog CSV. Use the separate internal margin files to review landed costs and floor checks.
-
-**Supplier Delta** compares two supplier pricebooks or tracks cost creep across two to six periods. Review hikes, drops, and SKU availability. In the multi-period view, add store retail data to check gross margin changes and download a Vendor Negotiation Brief for offline review.
-
-**Migrate Catalog** converts a supported product CSV between Shopify, WooCommerce, and BigCommerce. Review parent and variant rows, pricing, source fields that need separate handling, and the file fingerprints before downloading a creation CSV for the destination platform.
-
-**Inventory Sync** prepares an on-hand update for one Shopify location from an **All states** inventory export and supplier stock sheets. Review the reserve, low-stock threshold, and optional cap before downloading the update, matched rollback, and offline sign-off.
-
-**Stock Transfer** plans warehouse-to-warehouse moves across two to eight locations in **Inventory Sync**. Review the lanes and remaining shortages, then save the pick list, branded offline slip, guarded Shopify on-hand update, and matched rollback.
-
-**Warehouse Pick List** combines order demand by exact SKU across Shopify, WooCommerce, Amazon, and Salla. Add a warehouse stock snapshot to check whether the current batch can be picked in full.
-
-**Reorder PO Pack** is another workflow inside **Inventory Sync**. Plan replenishment for one location using inventory quantities and up to three supplier cost catalogs, then download separate purchase order CSVs and a printable offline pack.
-
-**Lead-Time & Safety Stock** uses recent sales and supplier lead times to estimate stockout risk and calculate reorder points and target stock. Download the thresholds as the inventory input for **Reorder PO Pack**.
-
-**Landed Cost Calculator** allocates freight, insurance, port and brokerage fees, and other charges across one shipment. Review per-SKU duty estimates and exact shipment totals, then download a cost CSV for pricing review, an audit, and an offline breakdown.
-
-**Auto-Categorize Rules** applies saved account and tax rules to a local transaction CSV. Review coverage and signed inclusive-tax splits, then download the categorized rows, account summary, audit, and offline sign-off for review.
-
-**Payout vs Bank Reconciler** compares a prepared platform payout summary with the bank's posted deposits in the home Accounting Workbench. Review exact pairs and gaps by currency, then download the pairs, exception queue, audit, and branded offline sign-off.
-
-**RMA Returns Reconciler** checks original orders, warehouse inspections, and optional refund records in the home Accounting Workbench. Review refund amounts by currency and proposed positive stock increments for resellable returns. Download the review ledgers, audit, and branded offline sign-off when the checks pass.
-
-**VAT & Invoice Sequence Auditor (v3.0.0)** checks an invoice and credit-note ledger against a selected VAT/GST schedule. Review gaps, duplicate IDs, and date inversions by invoice series, verify tax in exact cents, and prepare a branded offline pre-filing review with separate totals by currency, jurisdiction, and tax code.
+</details>
 
 ## Run locally
 
@@ -377,6 +351,8 @@ Use a separate output directory for each run. Completed explicit modes write `cu
 | `qbo-preflight` | Checked QuickBooks Online bank CSV parts, a transaction review audit, and file custody |
 | `sheet-diff` | Keyed two-file comparison, diff CSV, standalone HTML, and JSON audit |
 | `alt-text-audit` | Product image and SEO audit, with a matched alt-text update and rollback when eligible |
+| `transcode-utf8` | Inspect a source encoding and convert a checked file to UTF-8 BOM CSV |
+| `starter-template` | Generate a locally checked CSV starter for a supported store profile |
 
 Exit `0` means the local run passed. Exit `2` means a hold, rejected candidate, or reconciliation with exceptions. The available files remain in the batch directory for review. Exit `1` means an argument, input/output, or execution error. The unsigned manifest lists the SHA-256 of the original input bytes and each emitted result. Keep it with the originals and outputs to check for byte changes.
 

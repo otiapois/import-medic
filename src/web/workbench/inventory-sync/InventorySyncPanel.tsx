@@ -1,4 +1,4 @@
-import { GuidedActions, guidedProgress } from '../GuidedExperience';
+import { GuidedActions, guidedProgress } from '../GuidedBindings';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { InventoryBaselineInspection, InventoryMapping, InventorySupplierInspection } from '../../../core/inventory-sync/types';
 import { LocalCliCommand, encodeCliText, exampleSheetPath } from '../LocalCliCommand';

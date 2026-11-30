@@ -1,4 +1,4 @@
-import { GuidedActions, guidedProgress } from '../GuidedExperience';
+import { GuidedActions, guidedProgress } from '../GuidedBindings';
 import { useEffect, useId, useMemo, useState } from 'react';
 import { rmaDemo } from '../../../core/rma-reconcile/demo';
 import { downloadFile } from '../downloads';

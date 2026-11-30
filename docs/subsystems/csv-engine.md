@@ -18,6 +18,14 @@ The engine decodes strict UTF-8 and BOM-marked UTF-8 or UTF-16LE with `TextDecod
 
 Papa Parse handles CSV quoting and supplies the record boundaries used to measure physical lines. The engine accepts mixed record separators and preserves the original newlines embedded in quoted cells. Export uses UTF-8 without a BOM, LF record separators for Shopify and CRLF for the accounting profiles, with Papa Parse quoting and doubling embedded quotes.
 
+## UTF-8 inspection and transcoding
+
+The [encoding inspector](../../src/core/encoding/mojibake-inspector.ts) checks UTF-8 with or without a BOM, UTF-16LE and UTF-16BE, Windows-1256, and Windows-1252. It can recognize comma, semicolon, and tab input. BOM-free bytes that fail UTF-8 and fit either Windows code page require an explicit choice. An ambiguous delimiter also needs confirmation. Overrides must still pass decoding and CSV checks. The source file limit is 16 MiB.
+
+The audit identifies likely mojibake, such as `cafÃ©` and `Ø³Ø¹ÙˆØ¯ÙŠ`, for review. Possible reversals are evidence. Conversion preserves the actual decoded cell text, including whitespace, embedded line breaks, and leading-zero identifiers such as `00123`.
+
+Ready output is comma-separated UTF-8 CSV with a BOM. The engine re-parses the candidate and requires exact headers, row order, and decoded cell values. Invalid decoding, unsafe CSV structure, or spreadsheet-formula risk holds the CSV. The original bytes and any emitted CSV have separate SHA-256 fingerprints. CSV delimiter and record separators can change during conversion. Import SKU and other identifier columns as text when opening the result in Excel. [CLI options and artifacts](cli-automation.md#transcode-utf8)
+
 ## Running-balance chain
 
 QuickBooks and Xero bank repair checks `Balance` or `Running Balance` on the source before projecting to the target columns. A generic bank statement can use either profile when its date and amount columns match that profile's supported source schema. Each balance is interpreted as the balance after that row's transaction. The amount must be signed under the source's confirmed convention. The verifier uses exact integer minor units for the explicit supported currency, such as cents for USD, whole yen for JPY, and three decimal places for KWD and BHD. With no currency column, it uses two decimal places and reports an unspecified currency. Values requiring rounding at the applicable precision hold the chain.

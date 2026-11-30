@@ -1,4 +1,4 @@
-import { GuidedActions, guidedProgress } from '../GuidedExperience';
+import { GuidedActions, guidedProgress } from '../GuidedBindings';
 import { useEffect, useId, useMemo, useState } from 'react';
 import { vatDemo } from '../../../core/vat-audit/demo';
 import type { VatPresetId } from '../../../core/vat-audit/engine';

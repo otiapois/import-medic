@@ -1,4 +1,4 @@
-import { GuidedActions, guidedProgress } from '../GuidedExperience';
+import { GuidedActions, guidedProgress } from '../GuidedBindings';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CostCreepMapping } from '../../../core/cost-creep/types';
 import { PriceFileInput } from '../PriceFileInput';

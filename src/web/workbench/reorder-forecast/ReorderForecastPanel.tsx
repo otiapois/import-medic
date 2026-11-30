@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 're
 import { reorderForecastDemo } from '../../../core/reorder-forecast/demo';
 import { reorderForecastDefaults } from '../../../core/reorder-forecast/types';
 import { downloadFile } from '../downloads';
-import { guidedProgress, useGuidedProgress } from '../GuidedExperience';
+import { guidedProgress, useGuidedProgress } from '../GuidedBindings';
 import { PriceFileInput } from '../PriceFileInput';
 import { SignoffBrandingDrawer, useSignoffBranding } from '../SignoffBranding';
 import { ForecastWorker, type ForecastArtifact, type ForecastSummary } from './forecastWorker';

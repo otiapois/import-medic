@@ -6,7 +6,7 @@ import { useUiLocale } from '../../i18n/useUiLocale';
 import { useCatalogWorker } from '../../workers/useCatalogWorker';
 import type { CatalogArtifact, CatalogCheck, CatalogSessionClient } from '../../workers/catalogProtocol';
 import { downloadFile } from '../downloads';
-import { GuidedActions, guidedProgress } from '../GuidedExperience';
+import { GuidedActions, guidedProgress } from '../GuidedBindings';
 import { PriceFileInput } from '../PriceFileInput';
 import { MenaCatalogReview } from './MenaCatalogReview';
 import './mena-catalog.css';

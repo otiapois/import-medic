@@ -1,4 +1,4 @@
-import { GuidedActions, guidedProgress } from '../GuidedExperience';
+import { GuidedActions, guidedProgress } from '../GuidedBindings';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { WorkbenchWorker } from '../../worker/client';
 import type { AmazonPriceSummary, WorkerDownload } from '../../../core/worker/protocol';
@@ -6,7 +6,8 @@ import { downloadFile } from '../downloads';
 import { InspectionIssues, InspectionRows } from '../InspectionDetails';
 import type { GeneratedPairSource } from '../PriceDiffWorkbench';
 import { PriceFileInput } from '../PriceFileInput';
-import { useWorkerSession, WorkerStatus } from '../workerSession';
+import { useWorkerSession } from '../workerSession';
+import { WorkerStatus } from '../WorkerStatus';
 import { AMAZON_BASELINE_FIELD, AMAZON_FILE_ERROR, AMAZON_FILE_EXTENSION, AMAZON_PROPOSAL_FIELD } from './flatFileFields';
 
 type FileRole = 'baseline' | 'proposal';

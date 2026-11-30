@@ -346,4 +346,4 @@ export default function StockTransferPanel({ active }: { active: boolean }) {
     </section>
   );
 }
-import { GuidedActions, guidedProgress } from '../GuidedExperience';
+import { GuidedActions, guidedProgress } from '../GuidedBindings';

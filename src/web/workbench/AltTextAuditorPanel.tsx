@@ -6,7 +6,8 @@ import {
 import { UI_LOCALES } from '../i18n/ui-locale';
 import { useUiLocale } from '../i18n/useUiLocale';
 import { downloadFile } from './downloadFile';
-import { GuidedActions, guidedProgress } from './GuidedExperience';
+import { copyPlainTextChecklist, formatPlainTextFixChecklist } from './fixChecklist';
+import { GuidedActions, guidedProgress } from './GuidedBindings';
 import { SourceLabel } from './SourceLabel';
 import { useAuditFile } from './useAuditFile';
 import { useAuditDownload } from './useAuditDownload';
@@ -35,12 +36,28 @@ export default function AltTextAuditorPanel() {
   const audit = useAuditDownload();
   const [options, setOptions] = useState<Required<AltTextOptions>>(defaultOptions);
   const [result, setResult] = useState<ReturnType<typeof auditAltText>>();
+  const [checklistCopied, setChecklistCopied] = useState(false);
   const source = file.source;
   const blocker = result?.issues.find(issue => issue.severity === 'blocking');
 
   function reset() {
     audit.reset();
+    setChecklistCopied(false);
     setResult(undefined);
+  }
+
+  async function copyChecklist() {
+    if (!result || !result.issues.length) return;
+    const items = result.issues.map(issue => [
+      t(issue.severity === 'blocking' ? 'Blocking issue' : 'Warning'),
+      issue.line !== null ? t('Line {count}', { count: issue.line }) : '',
+      issue.column ?? '',
+      issue.value ?? '',
+      t(altTextIssueMessage(issue.code)),
+      issue.relatedLines.length ? t('Related lines: {lines}.', { lines: issue.relatedLines.slice(0, 10).join(', ') }) : '',
+    ].filter(Boolean).join(' · '));
+    const ok = await copyPlainTextChecklist(formatPlainTextFixChecklist(t('Product SEO audit results'), items));
+    if (ok) setChecklistCopied(true);
   }
 
   function update(next: Partial<Required<AltTextOptions>>) {
@@ -98,7 +115,10 @@ export default function AltTextAuditorPanel() {
             <p><label>{t('Alt-text header override (optional)')}{' '}
               <input type="text" value={options.altColumn} onChange={event => update({ altColumn: event.currentTarget.value })} />
             </label></p>
-            <p className="a8-drop-card a10-drop-field a10-alt-drop">
+            <div className="a8-drop-card a10-drop-field a10-alt-drop">
+              <p className="a12-local-cue">
+                {t('Processed 100% in this browser tab — your file is never uploaded to any server.')}
+              </p>
               <label className="a8-file-label">{t('Choose product CSV')}{' '}
                 <input type="file" accept=".csv" onChange={event => {
                   const selected = event.currentTarget.files?.[0];
@@ -108,7 +128,7 @@ export default function AltTextAuditorPanel() {
                   void file.read(selected);
                 }} />
               </label>
-            </p>
+            </div>
             {source && <p className="a10-file-chip a10-alt-file"><SourceLabel text={source.filename} /></p>}
           </div>
         </fieldset>
@@ -160,6 +180,16 @@ export default function AltTextAuditorPanel() {
             ))}</ul>
           )}
           {result.issues.length > 50 && <p className="a10-truncation-note">{t('Download the audit to see all {count} reported issues.', { count: result.issues.length })}</p>}
+          {result.status === 'blocked' && !!result.issues.length && (
+            <p className="a12-checklist-bar">
+              <button type="button" className="button button-secondary a12-copy-checklist"
+                data-testid="copy-fix-checklist"
+                data-copied={checklistCopied ? 'true' : undefined}
+                onClick={() => void copyChecklist()}>
+                {t('Copy Plain-Text Fix Checklist')}
+              </button>
+            </p>
+          )}
 
           {!!result.proposals.length && (
             <>

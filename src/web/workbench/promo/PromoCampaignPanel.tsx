@@ -1,4 +1,4 @@
-import { GuidedActions, guidedProgress } from '../GuidedExperience';
+import { GuidedActions, guidedProgress } from '../GuidedBindings';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { PromoCampaignOptions } from '../../../core/promo-campaign/types';
 import { baselinePrice } from '../../../core/shopify-price-diff/prices';

@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useUiLocale } from '../i18n/useUiLocale';
 import type { WorkerProgress } from '../../core/worker/protocol';
-import type { WorkerStatusProps } from './workerSession';
+import type { WorkerStatusProps } from './WorkerStatus';
 
 const PHASES = {
   reading: 'Reading local files',

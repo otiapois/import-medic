@@ -8,6 +8,7 @@ import { sha256, type RepairCustody } from '../src/core/audit/custody';
 import { cliModes, createCustodyManifest, dispatchCli, importPlatforms, storePlatforms, type CliArtifact, type CliInventorySupplier, type CliRequest, type DeltaSource, type PriceSupplier } from '../src/core/cli/dispatch';
 import { isSafeFileName, isSafeLocalPath } from '../src/core/cli/paths';
 import { maxSheetDiffSourceBytes } from '../src/core/diff/sheet-diff';
+import { encodingOverrides, maxEncodingSourceBytes, transcodeDelimiterByName, transcodeDelimiterNames } from '../src/core/encoding/mojibake-inspector';
 import { PLATFORM_IDS, repairCsvWithBytes } from '../src/core/index';
 import { inlineRepairKinds } from '../src/core/inline-repair/engine';
 import { allocationMethods, dutyBases } from '../src/core/landed-cost/allocator';
@@ -22,6 +23,7 @@ import { parseWorkspaceProfile } from '../src/core/shopify-price-diff/workspace-
 import { maxSupplierMapperSourceBytes, supplierMapperFields, supplierMapperTargets, supplierRetailRoundings,
   supplierSourceCurrencies, supplierTargetCurrencies, type SupplierMapperField } from '../src/core/supplier-mapper/engine';
 import { vatPresetIds } from '../src/core/vat-audit/engine';
+import { storeCsvStarterTargets } from '../src/core/templates/store-csv-starters';
 import { wholesaleSettings } from '../src/core/wholesale-pricelist/engine';
 
 const usage = `Usage: npm run repair-cli -- --platform <${PLATFORM_IDS.join('|')}> <input.csv>
@@ -111,6 +113,8 @@ const deltaFlags = deltaSides.flatMap(side => [side, `${side}-sheet`, `${side}-s
 const scopeFlags = ['sku-prefix', 'sku', 'handle', 'tag'];
 const transferLocations = ['donor-location', 'recipient-location', 'donor-priority'].flatMap(name => [name, name + '-b64']);
 const modeFlags = {
+  'transcode-utf8': ['input', 'source-encoding', 'delimiter'],
+  'starter-template': ['target'],
   'sheet-diff': ['baseline', 'updated', ...sheetDiffSelectionFlags.flatMap(flag => [flag, `${flag}-b64`])],
   'alt-text-audit': ['source', 'platform', 'language', 'alt-column', 'alt-column-b64'],
   repair: ['platform', 'generated-at', ...repairFlags],
@@ -157,6 +161,8 @@ const allOptions = Object.fromEntries([...new Set([...sharedFlags, ...Object.val
   [name, { type: booleanFlags.has(name) ? 'boolean' as const : 'string' as const, ...(name === 'help' ? { short: 'h' } : {}) }]));
 
 const modeUsage = {
+  'transcode-utf8': '--input <csv|tsv|txt> [--source-encoding <' + encodingOverrides.join('|') + '>] [--delimiter <comma|semicolon|tab>]',
+  'starter-template': '--target <' + storeCsvStarterTargets.join('|') + '>',
   'sheet-diff': '--baseline <csv|xlsx> --updated <csv|xlsx> [--baseline-sheet <name>] [--updated-sheet <name>] [--key-column <header> | --baseline-key-column <header> --updated-key-column <header>]',
   'alt-text-audit': '--source <csv> --platform <shopify|salla|zid|woocommerce> [--language <en|ar>] [--alt-column <exact image alt-text or description header>]',
   repair: '--platform <repair-platform> <input.csv>',
@@ -351,6 +357,17 @@ async function explicitMain(args: string[]) {
   const number = (value: string) => Number(rowNumber.parse(value));
   let request: CliRequest;
   switch (mode) {
+    case 'transcode-utf8': {
+      const delimiter = z.enum(transcodeDelimiterNames).optional().parse(option('delimiter'));
+      request = { mode, source: read('input', option('input'), /\.(?:csv|tsv|txt)$/i, maxEncodingSourceBytes), options: {
+        sourceEncoding: z.enum(encodingOverrides).optional().parse(option('source-encoding')),
+        delimiter: delimiter === undefined ? undefined : transcodeDelimiterByName[delimiter],
+      } };
+      break;
+    }
+    case 'starter-template':
+      request = { mode, target: z.enum(storeCsvStarterTargets).parse(required('target')) };
+      break;
     case 'sheet-diff': {
       const extension = /\.(?:csv|xlsx)$/i;
       request = { mode, baseline: { ...read('baseline', option('baseline'), extension, maxSheetDiffSourceBytes), worksheet: named('baseline-sheet') },

@@ -1,4 +1,4 @@
-import { GuidedActions, guidedProgress } from '../GuidedExperience';
+import { GuidedActions, guidedProgress } from '../GuidedBindings';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import demoCatalog from '../../../../fixtures/m25/shopify-hold.csv?raw';
 import { PriceFileInput } from '../PriceFileInput';

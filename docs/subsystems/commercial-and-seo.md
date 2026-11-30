@@ -32,9 +32,14 @@ Render a configured billing label with its price label so the billed total and c
 | Compare two Excel or CSV files for differences | `/compare-excel-csv-files` | `/#task=sheet-diff&demo=1` |
 | Check missing Shopify image alt text in bulk | `/shopify-bulk-image-alt-text-csv` | `/#task=alt-text-audit&demo=1` |
 
-The build prerenders every route in the inventory. The sitemap contains `/`, `/shopify-price-update-diff`, and the landing URLs above. Other workbench routes carry `noindex,follow` and remain crawlable so a crawler can read the directive. Mounted builds also emit a separate `noindex,follow` fallback for unknown paths.
+| A12 search intent | English (`lang="en"`, `dir="ltr"`) | Workbench demo |
+| --- | --- | --- |
+| Check CSV encoding and convert to UTF-8 with a BOM | `/csv-utf8-bom-converter` | `/#task=encoding-inspector&demo=1` |
+| Find starter CSV templates for Shopify, Salla, Zid, and WooCommerce | `/shopify-salla-csv-templates` | `/#task=starter-templates&demo=1` |
 
-Each landing document has one absolute self-canonical. Bilingual pairs have reciprocal `hreflang="en"` and `hreflang="ar"` alternates. Their `hreflang="x-default"` points to the English canonical for that pair. The CSV viewer and the A8 and A10 guides use English self-canonicals. Locale sets `lang` and `dir` on the document root. The title, description, H1, visible FAQs, and `inLanguage` in both JSON-LD objects match the landing locale. `FAQPage` repeats the visible questions and answers. `SoftwareApplication.url` uses the canonical URL. Structured data omits ratings and review counts. The landing pages ship static HTML without a client entry or module preload. The workbench language selection affects the open tool and keeps the landing metadata and alternate URLs intact.
+The build prerenders every route in the inventory. The sitemap contains `/`, `/shopify-price-update-diff`, and the 13 landing URLs above. Other workbench routes carry `noindex,follow` and remain crawlable so a crawler can read the directive. Mounted builds also emit a separate `noindex,follow` fallback for unknown paths.
+
+Each landing document has one absolute self-canonical. Bilingual pairs have reciprocal `hreflang="en"` and `hreflang="ar"` alternates. Their `hreflang="x-default"` points to the English canonical for that pair. The CSV viewer and the A8, A10, and A12 guides use English self-canonicals. Locale sets `lang` and `dir` on the document root. The title, description, H1, visible FAQs, and `inLanguage` in both JSON-LD objects match the landing locale. `FAQPage` repeats the visible questions and answers. `SoftwareApplication.url` uses the canonical URL. Structured data omits ratings and review counts. All 13 landing pages ship static HTML with zero client JavaScript. The workbench language selection affects the open tool and keeps the landing metadata and alternate URLs intact.
 
 [`base-path.mjs`](../../src/web/seo/base-path.mjs) resolves page URLs against the `SITE_URL` origin and normalized `VITE_BASE`. At `/`, the root canonical ends in `/` and a non-root canonical uses its route as written in the table. Mounted paths end in `/`, including alternate URLs and sitemap entries. For example, the Arabic Salla canonical is `https://otiapois.github.io/import-medic/ar/salla-zid-csv-import-fix/` with `VITE_BASE=/import-medic/`. With `VITE_BASE=/tools/import-medic/`, the same path becomes `/tools/import-medic/ar/salla-zid-csv-import-fix/` at the configured origin. Use the same base for preview. See the [workbench and static host contract](web-ui-seo.md#static-routes).
 
@@ -52,11 +57,15 @@ The A8 guide actions use ordinary same-origin anchors into the home workbench at
 
 The A10 landing shells are `DiffLandingShell` and `AltTextLandingShell`. Their ordinary anchors open the matching synthetic demo under the current base. The interactive comparison and image auditor load after navigation in the home workbench. The guide metadata uses the route's own canonical and describes the local tool and its supported inputs. [Workbench behavior](web-ui-seo.md#a10-workbench-tools)
 
-## A10 visual and release gates
+The A12 landing shells are `Utf8LandingShell` and `TemplatesLandingShell`. The CSV viewer guide links to the encoding guide, and the supplier mapping guide links to the templates guide. Both A12 guides use same-origin links to the home workbench under the active base. [A12 workbench tools](web-ui-seo.md#a12-workbench-tools)
 
-A10-Infra delivers the engines, semantic workbench panels and landing shells. The tracked CSS bytes stay unchanged in this stage. The next visual stage assigns **Claude Opus 5.5 High** as UI Lead with **Gemini Assist**. Its acceptance covers the diff preview, alt-text review, both guides, and Edge screenshots. Preserve the A10 routes, typed actions, localized workbench behavior, and the bundle and zero-client-JavaScript gates during visual work.
+## A12 visual and release gates
 
-A10-QA requires independent acceptance of the reviewed revision, a clean standalone public export with a passing typecheck and build, a bilingual v3.9.0 release, green Linux CI and GitHub Pages checks, and SmartBio staging. The hosted guides and tools follow an approved Pages deployment. [Build and deployment checks](web-ui-seo.md#verification-commands)
+A12-Infra delivers the local engines, semantic slots, static guides, and initial entry split. Tracked CSS stays byte-for-byte unchanged in this stage. **Claude Opus 5.5 High** leads A12-UI with **Gemini Assist**. Its scope includes the encoding evidence, four-template gallery, CLI command controls, and both guides. Review their desktop and mobile Edge screenshots and preserve the localized workflow, typed actions, and static page and entry budgets during visual work.
+
+A12-Infra verification checks the core boundary, typecheck, unit tests, at least 87,500 fixed-seed fuzz cases with zero discards, all three build mounts, and the full serial Edge suite with A12 smokes. The public export must exclude private paths and pass standalone typecheck and build. Restore the default mount after the build matrix.
+
+A12-QA requires independent acceptance of the reviewed revision and its standalone public export, a bilingual v4.0.0 release, green Linux CI and GitHub Pages checks, and SmartBio staging. The two v4.0.0 guides and corresponding tools become available on GitHub Pages when the approved build is deployed. [Build and deployment checks](web-ui-seo.md#verification-commands)
 
 ## Before and after diagnostic summary
 
@@ -72,4 +81,4 @@ The web runtime uses same-origin static assets and workers, with `worker-src 'se
 
 ## Initial JavaScript budget
 
-[`vite.config.ts`](../../vite.config.ts) enforces the browser budget during `npm run build`. For each client entry it reads the emitted JavaScript for the entry, its eager static imports, and HTML modulepreloads, then sums raw bytes and per-file gzip bytes. The limits are strictly below **260,000 bytes raw** and **82,000 bytes gzip** for each entry. SSR and separately started workers have their own bundles. Heavy workbench modules, spreadsheet parsing, report code, and the Arabic and Simplified Chinese dictionaries load when needed. Check both mounted builds (`/import-medic/` and `/tools/import-medic/`) as well as the default `/` build. Verify the emitted entries, lazy assets, worker URLs, each page's canonical and alternates, and the exact sitemap against the build's effective base.
+[`vite.config.ts`](../../vite.config.ts) enforces the browser budget during `npm run build`. For each client entry it sums the emitted JavaScript for the entry, its eager static imports, and HTML modulepreloads, counting each file once. It measures raw bytes and per-file gzip bytes. The Home, Repair, and Studio entries must each stay below **260,000 bytes raw** and at or below **74,000 bytes gzip** on all three builds (`/`, `/import-medic/`, and `/tools/import-medic/`). SSR and separately started workers have their own bundles. Active workbench sessions, heavy engines, report code, and the Arabic and Simplified Chinese dictionaries load when needed. Verify all nine entry measurements, the lazy assets and worker URLs, and the canonicals, alternates, and exact sitemap under each base.

@@ -7,7 +7,8 @@ import { maxSupplierMapperSourceBytes } from '../../core/supplier-mapper/source'
 import { mountSitePath } from '../seo/base-path.mjs';
 import { SHOPIFY_PRICE_UPDATE_PATH } from '../seo/navigation';
 import { downloadFile } from './downloadFile';
-import { GuidedActions, guidedProgress } from './GuidedExperience';
+import { copyPlainTextChecklist, formatPlainTextFixChecklist } from './fixChecklist';
+import { GuidedActions, guidedProgress } from './GuidedBindings';
 import { SourceLabel } from './SourceLabel';
 import { issueLocation, mergeIssueMessage } from './audit-issue-copy';
 import type { UiMessage } from '../i18n/en';
@@ -48,6 +49,7 @@ export default function MultiFileMergerPanel() {
   const evidence = useRef<{ review: NonNullable<typeof review>; pending: ReturnType<typeof createMergeEvidence> }>(undefined);
   const [error, setError] = useState<UiMessage | ''>('');
   const [reading, setReading] = useState(false);
+  const [checklistCopied, setChecklistCopied] = useState(false);
 
   useEffect(() => () => {
     revision.current += 1;
@@ -56,7 +58,21 @@ export default function MultiFileMergerPanel() {
 
   function showReview(next?: typeof review) {
     evidence.current = undefined;
+    setChecklistCopied(false);
     setReview(next);
+  }
+
+  async function copyChecklist() {
+    if (!review || !review.diagnostics.length) return;
+    const items = review.diagnostics.map(finding => {
+      const location = issueLocation(finding.column);
+      const col = locale !== 'en' && location ? t(location) : finding.column;
+      const msg = locale === 'en' ? finding.message : t(mergeIssueMessage(finding.code));
+      const prefix = finding.sourceIndex === undefined ? '' : `${t('File {count},', { count: finding.sourceIndex })} `;
+      return `${prefix}${t('line {count}', { count: finding.line })} · ${col} · ${msg}`;
+    });
+    const ok = await copyPlainTextChecklist(formatPlainTextFixChecklist(t('Merge review'), items));
+    if (ok) setChecklistCopied(true);
   }
 
   function loadDemo() {
@@ -156,6 +172,9 @@ export default function MultiFileMergerPanel() {
           </div>
 
           <div className="a8-drop-card">
+            <p className="a12-local-cue">
+              {t('Processed 100% in this browser tab — your file is never uploaded to any server.')}
+            </p>
             <label className="a8-file-label">
               <span>{t("Choose CSV or XLSX files")}</span>
               <input type="file" accept=".csv,.xlsx" multiple onChange={event => {
@@ -321,6 +340,16 @@ export default function MultiFileMergerPanel() {
                 </li>;
               })}</ul>
               {review.diagnostics.length > 50 && <p className="a8-file-hint">{t('Download the audit to see all {count} reported issues.', { count: review.diagnostics.length })}</p>}
+              {review.status === 'blocked' && (
+                <p className="a12-checklist-bar">
+                  <button type="button" className="button button-secondary a12-copy-checklist"
+                    data-testid="copy-fix-checklist"
+                    data-copied={checklistCopied ? 'true' : undefined}
+                    onClick={() => void copyChecklist()}>
+                    {t('Copy Plain-Text Fix Checklist')}
+                  </button>
+                </p>
+              )}
             </div>
           )}
 

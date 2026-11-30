@@ -3,24 +3,13 @@ import type { PlatformId } from '../core/types';
 import type { CommercialTier } from './commercial-config';
 import { useUiLocale } from './i18n/useUiLocale';
 import { Workbench } from './Workbench';
+import type { AccountingTool } from './workbench/ActiveAccountingSession';
 import { ModeNavigation } from './workbench/ModeNavigation';
-import { useGuidedRequest } from './workbench/GuidedExperience';
+import { GuidedActions, useGuidedRequest } from './workbench/GuidedBindings';
 
-const PayoutReconciler = lazy(() => import('./workbench/payout-reconciliation/PayoutReconciler'));
-const RmaReconciler = lazy(() => import('./workbench/rma-reconcile/RmaReconciler'));
-const VatAuditor = lazy(() => import('./workbench/vat-audit/VatAuditor'));
-const toolPanels = {
-  'merge-files': lazy(() => import('./workbench/MultiFileMergerPanel')),
-  'qbo-preflight': lazy(() => import('./workbench/QboPreflightPanel')),
-  'sheet-diff': lazy(() => import('./workbench/SheetDiffPanel')),
-  'alt-text-audit': lazy(() => import('./workbench/AltTextAuditorPanel')),
-};
+const ActiveAccountingSession = lazy(() => import('./workbench/ActiveAccountingSession'));
 const PricingActionModal = lazy(() => import('./components/PricingActionModal'));
-type Workflow = 'repair' | 'payouts' | 'rma' | 'vat' | keyof typeof toolPanels;
-
-function isToolPanel(mode: string): mode is keyof typeof toolPanels {
-  return Object.hasOwn(toolPanels, mode);
-}
+type Workflow = 'repair' | AccountingTool;
 
 export function AccountingWorkbench({ initialPlatform }: { initialPlatform: PlatformId }) {
   const id = useId();
@@ -31,7 +20,7 @@ export function AccountingWorkbench({ initialPlatform }: { initialPlatform: Plat
   const [vatVisited, setVatVisited] = useState(false);
   const [pricingModal, setPricingModal] = useState<{ tierId: CommercialTier['id']; origin: HTMLElement } | null>(null);
   const request = useGuidedRequest();
-  const ToolPanel = isToolPanel(workflow) ? toolPanels[workflow] : null;
+  const tool = workflow !== "repair" && workflow !== "payouts" && workflow !== "rma" && workflow !== "vat" ? workflow : null;
 
   useEffect(() => {
     const container = document.getElementById('root');
@@ -56,7 +45,9 @@ export function AccountingWorkbench({ initialPlatform }: { initialPlatform: Plat
 
   useLayoutEffect(() => {
     const mode = request?.task.mode;
-    if (mode === 'repair' || mode === 'payouts' || mode === 'rma' || mode === 'vat' || (mode && isToolPanel(mode))) {
+    if (mode === 'repair' || mode === 'payouts' || mode === 'rma' || mode === 'vat' ||
+        mode === 'merge-files' || mode === 'qbo-preflight' || mode === 'sheet-diff' || mode === 'alt-text-audit' ||
+        mode === 'encoding-inspector' || mode === 'starter-templates' || mode === 'cli-recipe') {
       selectWorkflow(mode);
     }
   }, [request]);
@@ -78,31 +69,31 @@ export function AccountingWorkbench({ initialPlatform }: { initialPlatform: Plat
         <div id={`${id}-payouts`} hidden={workflow !== 'payouts'}>
           {reconcilerVisited ? (
             <Suspense fallback={<p className="price-section" role="status">Opening the payout reconciler…</p>}>
-              <PayoutReconciler active={workflow === 'payouts'} />
+              <ActiveAccountingSession mode="payouts" active={workflow === 'payouts'} />
             </Suspense>
           ) : null}
         </div>
         <div id={`${id}-rma`} hidden={workflow !== 'rma'}>
           {rmaVisited ? (
             <Suspense fallback={<p className="price-section" role="status">Opening the RMA reconciler…</p>}>
-              <RmaReconciler active={workflow === 'rma'} />
+              <ActiveAccountingSession mode="rma" active={workflow === 'rma'} />
             </Suspense>
           ) : null}
         </div>
         <div id={`${id}-vat`} hidden={workflow !== 'vat'}>
           {vatVisited ? (
             <Suspense fallback={<p className="price-section" role="status">Opening the VAT auditor…</p>}>
-              <VatAuditor active={workflow === 'vat'} />
+              <ActiveAccountingSession mode="vat" active={workflow === 'vat'} />
             </Suspense>
           ) : null}
         </div>
       </div>
       <div id={`${id}-single-file`} className="accounting-single-file" hidden={workflow !== 'repair'}>
-        <Workbench initialPlatform={initialPlatform} accountingHome active={workflow === 'repair'} />
+        <Workbench initialPlatform={initialPlatform} accountingHome guided={GuidedActions} request={request} active={workflow === 'repair'} />
       </div>
-      {ToolPanel ? (
+      {tool ? (
         <Suspense fallback={<p role="status">{t('Opening the local workbench…')}</p>}>
-          <ToolPanel />
+          <ActiveAccountingSession mode={tool} />
         </Suspense>
       ) : null}
       {pricingModal ? (

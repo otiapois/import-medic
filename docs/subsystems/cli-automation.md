@@ -568,6 +568,46 @@ npm run --silent repair-cli -- --mode alt-text-audit --source fixtures/seo-alt/s
 
 A ready run exits `0` and writes `alt-text-import.csv`, `alt-text-rollback.csv`, `alt-text-audit.json`, and `custody-manifest.json`. A `no-changes` run exits `0` and keeps the audit and manifest. A blocked run exits `2` and also keeps those two files. For a duplicate-identity replay, use `fixtures/seo-alt/shopify-duplicate-handles.csv` as the source and choose a fresh output directory. [Source schemas, proposals, and store import scope](platform-rules.md#bulk-image-alt-text-and-product-seo-audit)
 
+## transcode-utf8
+
+Provide `--input <csv|tsv|txt>` and a fresh `--out-dir <dir>`. Omit the optional flags to attempt automatic detection. For an ambiguous source, verify the original encoding or delimiter and specify it explicitly.
+
+| Option | Accepted values |
+| --- | --- |
+| `--source-encoding` | `utf-8` (with or without BOM), `utf-16le`, `utf-16be`, `windows-1256`, `windows-1252` |
+| `--delimiter` | `comma`, `semicolon`, `tab` |
+
+```sh
+npm run --silent repair-cli -- --mode transcode-utf8 --input supplier.tsv --source-encoding windows-1256 --delimiter tab --out-dir ./batches/supplier-utf8
+```
+
+Exit `0` writes `transcoded-utf8.csv`, `encoding-audit.json`, and `custody-manifest.json`. Exit `2` keeps the audit and manifest. The audit records detection and mojibake findings. Its `mojibakeApplied` field is `false` because the export re-encodes the actual decoded cells as UTF-8 BOM comma CSV. [Detection and round-trip checks](csv-engine.md#utf-8-inspection-and-transcoding)
+
+## starter-template
+
+Provide a fresh `--out-dir <dir>` and `--target <shopify-products|salla-v1|zid-v1|woocommerce-products>`. The generator uses built-in synthetic rows as its source.
+
+```sh
+npm run --silent repair-cli -- --mode starter-template --target shopify-products --out-dir ./batches/shopify-starter
+```
+
+Exit `0` writes `<target>-starter.csv`, `starter-template-audit.json`, and `custody-manifest.json`. Exit `2` keeps the audit and manifest. The sample uses the profile's expected headers and locally checked UTF-8 BOM bytes. [Store CSV starter formats](platform-rules.md#store-csv-starters)
+
+## Offline CLI recipe builder
+
+Choose POSIX (bash or zsh) or PowerShell (pwsh). The [recipe builder](../../src/core/cli/recipe-builder.ts) uses a fixed `node --import tsx scripts/repair-cli.ts` command prefix. All recipes include `--mode <mode>` and `--out-dir <dir>`. Install the locked dependencies first and run the command from the source checkout. The browser builds text from the supplied arguments.
+
+| Recipe | Required flags and options |
+| --- | --- |
+| [`supplier-map`](#supplier-map) | `--input`, `--target`, `--source-currency`, `--target-currency`, `--fx-rate`, and one of `--markup-multiplier` or `--target-margin`. Give `--worksheet` for XLSX. `--rounding` is optional. |
+| [`merge-files`](#merge-files) | Two to ten `--source` flags. Attach `--sheet` immediately after its XLSX source. Optional flags are `--alignment`, `--duplicate-policy`, and `--include-source-file`. |
+| [`qbo-preflight`](#qbo-preflight) | `--input`. Use `--date-order`, `--qbo-layout`, and `--qbo-credit-debit` when applicable. |
+| [`sheet-diff`](#sheet-diff) | `--baseline` and `--updated`. The recipe requires the corresponding `--baseline-sheet` or `--updated-sheet` for each XLSX file. To set explicit comparison keys, use `--key-column` or both `--baseline-key-column` and `--updated-key-column`. |
+| [`alt-text-audit`](#alt-text-audit) | `--source` and `--platform`. Use `--language` or `--alt-column` as needed. |
+| [`transcode-utf8`](#transcode-utf8) | `--input`. Use `--source-encoding` and `--delimiter` when source detection needs confirmation. |
+
+The builder only emits flags for the selected workflow. It quotes allowed argument values for the selected shell, including spaces and plain apostrophes. It rejects option-shaped paths, parent traversal, network or device paths, control characters, curly quotes, and shell control metacharacters. Choose ordinary local paths, a fresh output directory, and inspect the command before running it.
+
 ## Legacy single-file repair
 
 Keep `--mode` absent for the original single-file interface.

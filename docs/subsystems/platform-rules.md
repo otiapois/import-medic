@@ -11,6 +11,19 @@ ImportMedic requires `Handle` and `Title` for its combined product and variant w
 
 The separate supplier comparison accepts opt-in nonnegative whole-number quantity updates, using the Shopify product CSV inventory column for single-location stores. The single-file repair profile's signed integer validation applies to reviewing an existing Shopify export. [Inventory Sync](inventory-sync.md) handles on-hand changes at a chosen location using a Shopify inventory CSV. [Supplier comparison contract](shopify-price-diff.md) · [Shopify product CSV format](https://help.shopify.com/en/manual/products/import-export/using-csv) · [Shopify inventory CSV](https://help.shopify.com/en/manual/inventory-and-locations/setup/inventory-csv)
 
+## Store CSV starters
+
+The [starter generator](../../src/core/templates/store-csv-starters.ts) emits a deterministic UTF-8 BOM CSV for one of four target profiles.
+
+| Template | Target ID | Local preflight |
+| --- | --- | --- |
+| Shopify Products | `shopify-products` | Shopify catalog reader |
+| Salla v1 | `salla-v1` | Salla v1 catalog preflight |
+| Zid v1 | `zid-v1` | Zid v1 catalog preflight |
+| WooCommerce Products | `woocommerce-products` | WooCommerce catalog reader |
+
+Each file uses the profile's expected header text. The synthetic product values contain English and Arabic, and the SKU cells preserve `00123` and `00881` after re-parsing the emitted bytes. The generator checks the exact CSV it offers for download. The check applies to those sample bytes and the bundled local profiles. Before importing, replace the sample data and confirm the file format, current template, and column mapping in the store admin. [Starter CLI](cli-automation.md#starter-template) · [Salla and Zid profiles](mena-catalog-preflight.md)
+
 ## Bulk image alt text and product SEO audit
 
 The [image and SEO auditor](../../src/core/seo-alt/alt-text-auditor.ts) reads a local UTF-8 product CSV with an optional BOM, up to 16 MiB. Choose a Shopify, Salla, Zid, or WooCommerce profile that suits the source headers. Use a recognized image-description header or select an existing alt-text column by its exact source heading.

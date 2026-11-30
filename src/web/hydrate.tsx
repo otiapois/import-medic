@@ -1,21 +1,25 @@
-import { hydrateRoot } from 'react-dom/client';
+import { useEffect } from 'react';
 import type { ReactNode } from 'react';
-import { unmountSitePath } from './seo/base-path.mjs';
-import './styles.css';
-// The guided workbenches refine the base rules, including their compact mobile layout.
-import './workbench/guided-experience.css';
+import { flushSync } from 'react-dom';
+import { hydrateRoot } from 'react-dom/client';
+import type { Ready } from './startup';
 
-export const root = document.getElementById('root')!;
-export const pathname = unmountSitePath(window.location.pathname, import.meta.env.BASE_URL);
-
-function readStaticHtml() {
+function readStaticHtml(root: HTMLElement) {
   const markup = (selector: string) => root.querySelector(selector)?.innerHTML ?? '';
   return { header: markup('.site-header-main'), intro: markup('.site-intro'), guidance: markup('.site-guidance') };
 }
 
-export function hydrate<PageContract>(view: (page: PageContract, staticHtml: typeof readStaticHtml) => ReactNode) {
-  // Prerender writes only the validated page that produced this HTML, including the fallback.
+function HydrationCommit({ children, ready }: { children: ReactNode; ready: Ready }) {
+  useEffect(() => {
+    // The root and its child listeners have committed. Replay outside React's effect.
+    queueMicrotask(() => ready(flushSync));
+  }, [ready]);
+  return children;
+}
+
+export function hydrate<PageContract>(view: (page: PageContract, staticHtml: ReturnType<typeof readStaticHtml>) => ReactNode, ready: Ready) {
+  const root = document.getElementById('root')!;
   const source = document.getElementById('page-data')!;
   const page = JSON.parse(source.textContent!) as PageContract;
-  hydrateRoot(root, view(page, readStaticHtml));
+  hydrateRoot(root, <HydrationCommit ready={ready}>{view(page, readStaticHtml(root))}</HydrationCommit>);
 }

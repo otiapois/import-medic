@@ -1,6 +1,6 @@
 import { lazy, Suspense, useId, useLayoutEffect, useState } from 'react';
 import type { ComponentProps } from 'react';
-import { useGuidedRequest } from '../GuidedExperience';
+import { useGuidedRequest } from '../GuidedBindings';
 import PromoCampaignPanel from './PromoCampaignPanel';
 
 const WholesalePanel = lazy(() => import('../wholesale/WholesalePanel'));

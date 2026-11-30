@@ -169,4 +169,4 @@ export default function WholesalePanel({ active, initialPlatform }: { active: bo
     </section>
   );
 }
-import { GuidedActions, guidedProgress, useGuidedProgress } from '../GuidedExperience';
+import { GuidedActions, guidedProgress, useGuidedProgress } from '../GuidedBindings';

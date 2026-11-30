@@ -922,8 +922,17 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  /* 6-track balanced 3+2 grid for 5 KPI cards on tablet (no awkward trailing stub) */
   .a10-alt .a10-kpi.a10-kpi-5 {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .a10-alt .a10-kpi.a10-kpi-5 > div:nth-child(-n + 3) {
+    grid-column: span 2;
+  }
+
+  .a10-alt .a10-kpi.a10-kpi-5 > div:nth-child(n + 4) {
+    grid-column: span 3;
   }
 }
 
@@ -947,8 +956,18 @@
 }
 
 @media (max-width: 560px) {
+  /* Balanced 2+2+1 grid on mobile with full-width 5th card */
   .a10-alt .a10-kpi.a10-kpi-5 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .a10-alt .a10-kpi.a10-kpi-5 > div:nth-child(-n + 3),
+  .a10-alt .a10-kpi.a10-kpi-5 > div:nth-child(n + 4) {
+    grid-column: auto;
+  }
+
+  .a10-alt .a10-kpi.a10-kpi-5 > div:last-child {
+    grid-column: 1 / -1;
   }
 
   .a10-diff .a10-toolbar,

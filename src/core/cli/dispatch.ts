@@ -2,6 +2,8 @@ import { PLATFORM_IDS, repairCsvWithBytes, type RepairOptions } from '..';
 import { categorizationFilenames, categorizeTransactions, type CategorizationInput } from '../accounting/categorization-rules';
 import { buildAmazonPriceDiff } from '../amazon-price-diff';
 import { sha256, type PriceCustody, type RepairCustody } from '../audit/custody';
+import { inspectMojibake, transcodeFilenames, type EncodingInspectorOptions } from '../encoding/mojibake-inspector';
+import { generateStoreCsvStarter, starterTemplateAuditFilename, type StoreCsvStarterTarget } from '../templates/store-csv-starters';
 import { buildInventorySync, inspectInventorySupplier, type InventorySupplierSource, type InventorySyncOptions } from '../inventory-sync/engine';
 import { parseBigCommerceBaseline } from '../bigcommerce-price-diff';
 import { parseBom } from '../bom/rollup';
@@ -40,7 +42,7 @@ import { runPriceComparison } from '../whatif/simulator';
 import type { SignoffBrand } from '../branding/signoff-brand';
 import { buildWholesalePriceList, type WholesaleOptions } from '../wholesale-pricelist/engine';
 
-export const cliModes = ['repair', 'price-diff', 'verify', 'promo', 'supplier-delta', 'migrate', 'inventory-sync', 'cost-creep', 'purchase-order', 'categorize', 'wholesale-sheet', 'catalog-hygiene', 'reconcile-payouts', 'landed-cost', 'stock-transfer', 'rma-reconcile', 'vat-audit', 'reorder-forecast', 'mena-preflight', 'order-picklist', 'supplier-map', 'apply-patches', 'merge-files', 'qbo-preflight', 'sheet-diff', 'alt-text-audit'] as const;
+export const cliModes = ['repair', 'price-diff', 'verify', 'promo', 'supplier-delta', 'migrate', 'inventory-sync', 'cost-creep', 'purchase-order', 'categorize', 'wholesale-sheet', 'catalog-hygiene', 'reconcile-payouts', 'landed-cost', 'stock-transfer', 'rma-reconcile', 'vat-audit', 'reorder-forecast', 'mena-preflight', 'order-picklist', 'supplier-map', 'apply-patches', 'merge-files', 'qbo-preflight', 'sheet-diff', 'alt-text-audit', 'transcode-utf8', 'starter-template'] as const;
 export const storePlatforms = ['shopify', 'woocommerce', 'bigcommerce'] as const satisfies readonly StorePlatform[];
 export const importPlatforms = [...storePlatforms, 'amazon'] as const satisfies readonly ImportPlatform[];
 export type CliMode = typeof cliModes[number];
@@ -104,6 +106,8 @@ export type CliRequest =
   | ({ mode: 'qbo-preflight' } & QboPreflightInput)
   | { mode: 'sheet-diff'; baseline: SheetDiffSource; updated: SheetDiffSource; options?: SheetDiffOptions }
   | { mode: 'alt-text-audit'; source: AltTextSource; options: AltTextOptions }
+  | { mode: 'transcode-utf8'; source: CliFile; options?: EncodingInspectorOptions }
+  | { mode: 'starter-template'; target: StoreCsvStarterTarget }
   | ({ mode: 'categorize' } & CategorizationInput)
   | { mode: 'migrate'; source: CliFile; sourcePlatform: StorePlatform; targetPlatform: StorePlatform };
 
@@ -260,6 +264,19 @@ async function supplierDelta(previous: DeltaSource, next: DeltaSource): Promise<
 
 export async function dispatchCli(request: CliRequest): Promise<CliResult> {
   switch (request.mode) {
+    case 'transcode-utf8': {
+      const { source, options } = request;
+      const { output, ...report } = await inspectMojibake(source.bytes, options);
+      const audit = artifact('audit-json', transcodeFilenames.audit, json({
+        version: 1, filename: source.filename, options, mojibakeApplied: false, ...report,
+      }));
+      return result(report.status, ...(output ? [artifact('utf8-csv', transcodeFilenames.csv, output)] : []), audit);
+    }
+    case 'starter-template': {
+      const { bytes, ...report } = generateStoreCsvStarter(request.target);
+      const audit = artifact('audit-json', starterTemplateAuditFilename, json({ version: 1, ...report }));
+      return result(report.status, ...(bytes ? [artifact('starter-csv', report.filename, bytes)] : []), audit);
+    }
     case 'sheet-diff': {
       const { baseline, updated, options } = request;
       const checked = compareSheets(baseline, updated, options);

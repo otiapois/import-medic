@@ -29,8 +29,9 @@ export function decodeCsv(bytes: Uint8Array, { retainNulls = false } = {}): { te
 }
 
 export type CsvDelimiter = ',' | '\t';
+type ParsedCsvDelimiter = CsvDelimiter | ';';
 
-export function hasMalformedCsvQuotes(record: CsvRecord, strictDelimiter?: CsvDelimiter): boolean {
+export function hasMalformedCsvQuotes(record: CsvRecord, strictDelimiter?: ParsedCsvDelimiter): boolean {
   if (strictDelimiter === undefined ? !record.cells.some(value => value.includes('"')) : !record.raw.includes('"')) return false;
   // Papa has already split the cells. Confirm that quotes in their values were escaped in the source.
   let cursor = 0;
@@ -49,7 +50,7 @@ export function hasMalformedCsvQuotes(record: CsvRecord, strictDelimiter?: CsvDe
 }
 
 export function parseCsv(
-  text: string, delimiter: CsvDelimiter = ',', onBatch?: (recordsParsed: number, charactersParsed: number) => void,
+  text: string, delimiter: ParsedCsvDelimiter = ',', onBatch?: (recordsParsed: number, charactersParsed: number) => void,
 ): { records: CsvRecord[]; lineEnding: DetectedLineEnding } {
   const endings = [...text.matchAll(/\r\n|\n|\r/g)];
   const kinds = new Set<string>();
@@ -99,10 +100,13 @@ export function serializeCsv(headers: readonly string[], rows: readonly (readonl
   return serializeCsvRecords([headers, ...rows], platform);
 }
 
-export function serializeCsvRecords(records: readonly (readonly string[])[], platform: string, delimiter: CsvDelimiter = ','): string {
+export function serializeCsvRecords(
+  records: readonly (readonly string[])[], platform: string, delimiter: CsvDelimiter = ',', quoteEmptyCells = false,
+): string {
   return Papa.unparse(records.map((row) => Array.from(row)), {
     delimiter,
     newline: platform === 'shopify-products' ? '\n' : '\r\n',
+    quotes: quoteEmptyCells ? value => value === '' : false,
     // Leave content intact, including leading minus signs on bank amounts.
     escapeFormulae: false,
   });

@@ -1,19 +1,23 @@
-import { lazy, Suspense, useEffect, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffectEvent, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ColumnSelection, ColumnSuggestions, DiffIssue } from '../../core/shopify-price-diff/types';
 import type { SupplierRecipe } from '../../core/shopify-price-diff/recipe';
 import type { StorePlatform, WorkspaceProfile } from '../../core/shopify-price-diff/workspace-profile';
 import type { ImportPlatform } from '../../core/verify-import/inspector';
 import type { WorkbenchWorker } from '../worker/client';
 import type { BaselineMeta, BomMeta, SupplierMeta } from '../../core/worker/protocol';
-import { GuidedActions, guidedProgress, useGuidedRequest } from './GuidedExperience';
+import { GuidedActions, guidedProgress, useGuidedRequest } from './GuidedBindings';
 import type { VerifyView } from './VerifyImportPanel';
 import { ModeNavigation } from './ModeNavigation';
 import { PriceFileInput } from './PriceFileInput';
 import type { MappingField } from './supplierRecipe';
 import { TabBar } from './TabBar';
-import { useWorkerSession, WorkerStatus } from './workerSession';
+import type { useWorkerSession } from './workerSession';
+import type { PricePreparation, PricePreparationInput } from './ActivePriceDiffSession';
+import { WorkerStatus } from './WorkerStatus';
 import { PRICE_UPDATE_PLATFORMS, WorkspaceProfileControls } from './WorkspaceProfile';
 import { useUiLocale } from '../i18n/useUiLocale';
+
+const ActivePriceDiffSession = lazy(() => import('./ActivePriceDiffSession'));
 
 const loadPriceFileDetails = () => import('./PriceFileDetails');
 const ConfirmPlatformChange = lazy(() => loadPriceFileDetails().then(({ ConfirmPlatformChange }) => ({ default: ConfirmPlatformChange })));
@@ -169,19 +173,12 @@ export function PriceDiffWorkbench({ characterKeys }: { characterKeys: boolean }
   const nextSupplier = useRef(2);
   const demoAttempt = useRef(0);
   const [validWorker, setValidWorker] = useState(false);
-  const loaded = useRef<PriceStudioCache | null>(null);
-  const imported = useRef(new WeakMap<File, RecipeLoad>());
-  const session = useWorkerSession();
-  const { run, invalidate, reset, cancel, resume, paused, progress, error, finished } = session;
-  const inputs = useMemo(() => ({ baselineFile, bomFile, bomError, supplierInputs }), [baselineFile, bomFile, bomError, supplierInputs]);
-  const [prepared, setPrepared] = useState<{
-    data: PreparedFiles;
-    inputs: typeof inputs;
-    worker: WorkbenchWorker;
-    review: typeof import('./preparePriceFiles').reviewSourcesFor;
-    Review: typeof import('./preparePriceFiles').PreparedPriceReview;
-  } | null>(null);
+  const [session, setSession] = useState<ReturnType<typeof useWorkerSession>>();
+  const { invalidate, reset, cancel, resume, paused = false, progress = null, error = '', finished = false } = session ?? {};
+  const inputs = useMemo<PricePreparationInput>(() => ({ baselineFile, bomFile, bomError, supplierInputs }), [baselineFile, bomFile, bomError, supplierInputs]);
+  const [prepared, setPrepared] = useState<PricePreparation | null>(null);
   const active = prepared?.inputs === inputs ? prepared.data : null;
+  const sessionStarted = Boolean(session || baselineFile || bomFile || Object.values(supplierInputs).some(({ file, recipeFile }) => file || recipeFile));
   const busy = Boolean(progress) || paused;
   const multiple = order.length > 1;
   const amazon = buildPlatform === 'amazon';
@@ -193,35 +190,19 @@ export function PriceDiffWorkbench({ characterKeys }: { characterKeys: boolean }
   const markets = active?.baseline?.markets;
   const market = markets?.find(({ name }) => name === marketName);
 
-  useEffect(() => {
-    const { baselineFile, bomFile, supplierInputs } = inputs;
-    const entries = Object.entries(supplierInputs);
-    if (paused || (!baselineFile && !bomFile && !entries.some(([, { file, recipeFile }]) => file || recipeFile))) return;
-    void run(async task => {
-      const { preparePriceFiles, reviewSourcesFor, PreparedPriceReview } = await import('./preparePriceFiles');
-      if (!task.isCurrent()) throw new Error('The price files changed.');
-      const data = await preparePriceFiles(task, inputs, platform, loaded, imported);
-      return { data, review: reviewSourcesFor, Review: PreparedPriceReview };
-    }, ({ data, review, Review }, worker) => {
-      setPrepared((previous) => ({ data: previous?.inputs === inputs ? previous.data : data, inputs, worker, review, Review }));
-      setValidWorker(true);
-    }, baselineFile || bomFile || entries.some(([, { file }]) => file) ? 'reading' : 'parsing');
-  }, [inputs, paused, platform, run]);
-
   function clearPriceReport(reloadFiles: boolean, duringRead = false) {
     demoAttempt.current += 1;
     setBuildPair(null);
     if (reloadFiles) {
-      reset();
+      reset?.();
       setValidWorker(false);
-      loaded.current = null;
       setPrepared(null);
       return;
     }
     // A label or order change is applied when the pending file read completes.
     // Invalidating the shared session during that read would discard its result.
     if ((!active && !duringRead) || !validWorker) return;
-    invalidate();
+    invalidate?.();
     void prepared?.worker.request({ type: 'invalidatePrice' }).catch(() => undefined);
   }
 
@@ -302,7 +283,7 @@ export function PriceDiffWorkbench({ characterKeys }: { characterKeys: boolean }
 
   async function loadDemo(guided = false) {
     const attempt = ++demoAttempt.current;
-    const { priceStudioDemo } = await import('./priceStudioDemos');
+    const { priceStudioDemo } = await import('./ActivePriceDiffSession');
     if (attempt !== demoAttempt.current) return;
     resetBatch();
     const demo = priceStudioDemo(platform, guided);
@@ -312,7 +293,7 @@ export function PriceDiffWorkbench({ characterKeys }: { characterKeys: boolean }
 
   async function loadKitDemo() {
     const attempt = ++demoAttempt.current;
-    const { kitBomDemo } = await import('./kitBomDemo');
+    const { kitBomDemo } = await import('./ActivePriceDiffSession');
     if (attempt !== demoAttempt.current) return;
     resetBatch();
     const demo = kitBomDemo(platform);
@@ -543,20 +524,24 @@ export function PriceDiffWorkbench({ characterKeys }: { characterKeys: boolean }
             </div>
             <WorkerStatus progress={progress} paused={paused} finished={finished} error={error} focusHeading={heading} onCancel={() => {
               setValidWorker(false);
-              cancel();
-            }} onResume={resume} />
+              cancel?.();
+            }} onResume={() => resume?.()} />
             {!reviewSources && active?.baseline?.issues.length ? <Suspense><PriceDiffIssues issues={active.baseline.issues} title="Baseline file checks" /></Suspense> : null}
             {!reviewSources ? targetSelector : null}
             <WorkspaceProfileControls key={platform} platform={platform} profile={profile} selection={profileSelection} onApply={applyProfile} />
           </div> : null}
         </div>
-        {!amazon && reviewSources && prepared ? (
-          <Suspense fallback={<p role="status">Opening price review…</p>}>
-            <prepared.Review key={profileRevision} platform={platform} workspaceCurrency={profile?.storeCurrency} session={session} worker={validWorker && !paused && !bomError ? prepared?.worker ?? null : null}
-              sources={reviewSources} baselineIssues={active?.baseline?.issues ?? []} drafts={drafts} setDrafts={setDrafts}
-              baselineFile={baselineFile?.file} bom={active?.bom} onPairAvailable={setBuildPair} characterKeys={characterKeys}
-              market={market} targetChanged={targetChanged} targetSelector={targetSelector} active={mode === 'build'}
-              onRecipe={(supplierId, file) => updateSupplier(supplierId, { recipeFile: file ?? undefined, sheetChoice: undefined }, false)} />
+        {sessionStarted ? (
+          <Suspense>
+            <ActivePriceDiffSession inputs={inputs} platform={platform} onSession={setSession}
+              onPrepared={setPrepared} onWorkerReady={setValidWorker}
+              review={!amazon && reviewSources && prepared && session ? {
+                platform, workspaceCurrency: profile?.storeCurrency, session, worker: validWorker && !paused && !bomError ? prepared.worker : null,
+                sources: reviewSources, baselineIssues: active?.baseline?.issues ?? [], drafts, setDrafts,
+                baselineFile: baselineFile?.file, bom: active?.bom, onPairAvailable: setBuildPair, characterKeys,
+                market, targetChanged, targetSelector, active: mode === 'build',
+                onRecipe: (supplierId, file) => updateSupplier(supplierId, { recipeFile: file ?? undefined, sheetChoice: undefined }, false),
+              } : null} reviewRevision={profileRevision} />
           </Suspense>
         ) : null}
       </div>

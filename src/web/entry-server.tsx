@@ -2,6 +2,7 @@ import { renderToStaticMarkup, renderToString } from 'react-dom/server';
 import { RECOGNIZED_RULE_IDS } from '../core/index';
 import { AccountingWorkbench } from './AccountingWorkbench';
 import { App } from './App';
+import { GuidedExperience } from './workbench/GuidedExperience';
 import { getInitialWorkbenchKind } from './initial-workbench';
 import { AltTextLandingShell } from './pages/AltTextLandingShell';
 import { CsvViewerLandingShell, SupplierMapperLandingShell } from './pages/CsvViewerLandingShell';
@@ -9,6 +10,8 @@ import { DiffLandingShell } from './pages/DiffLandingShell';
 import { MergeLandingShell } from './pages/MergeLandingShell';
 import { QboLandingShell } from './pages/QboLandingShell';
 import { SeoLandingShell } from './pages/SeoLandingShell';
+import { TemplatesLandingShell } from './pages/TemplatesLandingShell';
+import { Utf8LandingShell } from './pages/Utf8LandingShell';
 import { RepairSettingsWorkbench } from './RepairSettingsWorkbench';
 import { catalogErrors } from './seo/catalog';
 import { getClientPage, isSeoLandingPage, isStaticLandingPage, validateRoutes } from './seo/routes';
@@ -84,9 +87,11 @@ export function renderPage(page: Page, canonical: string, indexable: boolean, al
         : page.tool === 'supplier-mapper' ? <SupplierMapperLandingShell page={page} />
         : page.tool === 'merge-files' ? <MergeLandingShell page={page} />
         : page.tool === 'qbo-preflight' ? <QboLandingShell page={page} />
-        : page.tool === 'sheet-diff' ? <DiffLandingShell page={page} /> : <AltTextLandingShell page={page} />
+        : page.tool === 'sheet-diff' ? <DiffLandingShell page={page} />
+        : page.tool === 'alt-text-audit' ? <AltTextLandingShell page={page} />
+        : page.tool === 'encoding-inspector' ? <Utf8LandingShell page={page} /> : <TemplatesLandingShell page={page} />
       : <SeoLandingShell page={page} />)
-      : renderToString(<App page={page} workbench={workbenches[kind!]} staticContent={{
+      : renderToString(<App guided={GuidedExperience} page={page} workbench={workbenches[kind!]} staticContent={{
         header: <SiteHeader page={page} />,
         intro: <SiteIntro page={page} />,
         guidance: <SiteGuidance page={page} />,

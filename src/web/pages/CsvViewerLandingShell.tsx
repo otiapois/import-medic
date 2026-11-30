@@ -7,6 +7,8 @@ import {
   SHOPIFY_PRICE_UPDATE_PATH,
   SUPPLIER_MAPPER_LANDING_PATH,
   SUPPLIER_MAPPER_PATH,
+  TEMPLATES_LANDING_PATH,
+  UTF8_LANDING_PATH,
 } from '../seo/navigation';
 import type { CsvViewerPage, StaticLandingPage, SupplierMapperLandingPage } from '../seo/static-landings';
 
@@ -126,6 +128,12 @@ function StaticLandingShell({
                     ? 'معاينة فورية وفحص ترميز Windows-1252 والأصفار البادئة'
                     : 'Inspect raw CSV encoding & leading zeros without uploading')}
               </span>
+            </a>
+            <a href={mountSitePath(page.tool === 'viewer' ? UTF8_LANDING_PATH : TEMPLATES_LANDING_PATH, base)}>
+              <strong>{page.tool === 'viewer' ? 'CSV vs CSV UTF-8 BOM converter'
+                : arabic ? 'قوالب ملفات CSV للمتاجر (EN)' : 'Store CSV Starter Templates'}</strong>
+              <span>{page.tool === 'viewer' ? 'Inspect the source encoding and convert the CSV locally'
+                : arabic ? 'قوالب لسلة وزد وشوبيفاي ووكومرس' : 'Shopify, Salla, Zid and WooCommerce templates'}</span>
             </a>
           </div>
         </section>

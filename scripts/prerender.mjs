@@ -70,6 +70,16 @@ for (const page of pages) {
   assert(landing?.html.includes(`href="${action}"`), `${page.path} action into the local tool`);
 }
 
+for (const [path, via, task] of [
+  ['/csv-utf8-bom-converter', '/csv-viewer-and-validator', 'encoding-inspector'],
+  ['/shopify-salla-csv-templates', '/supplier-csv-to-salla-zid', 'starter-templates'],
+]) {
+  assert(home?.html.includes(`href="${mountSitePath(via, siteBase)}"`), `${via} link from home`);
+  assert(output.find(page => page.path === via)?.html.includes(`href="${mountSitePath(path, siteBase)}"`), `${path} link from ${via}`);
+  const action = mountSitePath(`/#task=${task}&demo=1`, siteBase).replace('&', '&amp;');
+  assert(output.find(page => page.path === path)?.html.includes(`href="${action}"`), `${path} action into the local tool`);
+}
+
 await Promise.all(output.map(async ({ path, html }) => {
   const directory = path === '/' ? dist : new URL(`.${path}/`, dist);
   await mkdir(directory, { recursive: true });
@@ -169,6 +179,7 @@ function verifyPage(html, page, canonical, indexable, alternates) {
     assert.equal(pageData, undefined, `${page.path} needs no hydration data`);
     assert(!/<script\b(?! type="application\/ld\+json">)|<link\b[^>]*rel="modulepreload"/.test(html),
       `${page.path} requires no client JS assets`);
+    assert(!/<style\b|\sstyle\s*=/i.test(html), `${page.path} inline CSS`);
     for (const [, href] of head.matchAll(/<link\b[^>]*rel="stylesheet"[^>]*href="([^"]+)"/g)) {
       assert(href.startsWith(`${siteBase}assets/`) && href.endsWith('.css'), `${page.path} non-local stylesheet: ${href}`);
     }

@@ -1,13 +1,17 @@
 import { useLayoutEffect, useRef } from 'react';
+import type { RefObject } from 'react';
+import { flushSync } from 'react-dom';
 
 type ShortcutsDialogProps = {
   priceStudio: boolean;
   characterKeys: boolean;
   onChangeCharacterKeys: (enabled: boolean) => void;
+  origin: HTMLElement;
+  fallbackOrigin: RefObject<HTMLButtonElement | null>;
   onClose: () => void;
 };
 
-export default function ShortcutsDialog({ priceStudio, characterKeys, onChangeCharacterKeys, onClose }: ShortcutsDialogProps) {
+export default function ShortcutsDialog({ priceStudio, characterKeys, onChangeCharacterKeys, origin, fallbackOrigin, onClose }: ShortcutsDialogProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const close = useRef<HTMLButtonElement>(null);
   const setting = useRef<HTMLInputElement>(null);
@@ -18,7 +22,9 @@ export default function ShortcutsDialog({ priceStudio, characterKeys, onChangeCh
 
   function dismiss() {
     dialog.current?.close();
-    onClose();
+    flushSync(onClose);
+    const target = origin.isConnected && !origin.closest('[hidden]') ? origin : fallbackOrigin.current;
+    target?.focus({ preventScroll: true });
   }
 
   return (

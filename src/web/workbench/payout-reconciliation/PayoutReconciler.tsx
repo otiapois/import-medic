@@ -1,4 +1,4 @@
-import { GuidedActions, guidedProgress } from '../GuidedExperience';
+import { GuidedActions, guidedProgress } from '../GuidedBindings';
 import { useEffect, useId, useMemo, useState } from 'react';
 import demoPayouts from '../../../../fixtures/m26/shopify-payouts.csv?raw';
 import demoBank from '../../../../fixtures/m26/bank-matched.csv?raw';

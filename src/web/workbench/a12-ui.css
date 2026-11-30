@@ -1,0 +1,1043 @@
+/* Stage A12-UI: CSV Encoding Inspector, Store Starter Templates Gallery,
+ * Local CLI Recipe Builder, Zero-Upload Local Privacy Cue, Blocked Fix Checklist,
+ * Diff Row Teaser, and Zero-JS A12 Landings (/csv-utf8-bom-converter, /shopify-salla-csv-templates).
+ * Imported statically via styles.css -> +0 B cold entry JS and 0 lazy CSS requests.
+ */
+
+/* ==========================================================================
+   1. Shared Stage A12 Tokens & Micro-Conversions
+   ========================================================================== */
+
+.a12-enc,
+.a12-tpl,
+.a12-cli,
+.seo-landing .a12-specimen {
+  --a12-safe-ink: #0b5e45;
+  --a12-safe-bg: #e3f5ec;
+  --a12-safe-border: #a6d6c3;
+  --a12-safe-accent: #2f9b74;
+
+  --a12-stop-ink: #8f2a20;
+  --a12-stop-bg: #fdecea;
+  --a12-stop-border: #e4b7b1;
+  --a12-stop-accent: #c4473a;
+
+  --a12-warn-ink: #7a4e00;
+  --a12-warn-bg: #fff4dc;
+  --a12-warn-border: #e5ca92;
+  --a12-warn-accent: #c58a14;
+
+  --a12-neutral-ink: #4c5f5d;
+  --a12-neutral-bg: #eef2f1;
+  --a12-neutral-border: #cdd8d6;
+
+  --a12-well-bg: #14261e;
+  --a12-well-ink: #e6f2ec;
+  --a12-well-border: #2c4a3d;
+}
+
+.a12-enc :focus-visible,
+.a12-tpl :focus-visible,
+.a12-cli :focus-visible,
+.a12-copy-checklist:focus-visible {
+  outline: 2px solid var(--teal-strong);
+  outline-offset: 2px;
+}
+
+:root[dir='rtl'] .a12-enc h2,
+:root[dir='rtl'] .a12-enc h3,
+:root[dir='rtl'] .a12-enc h4,
+:root[dir='rtl'] .a12-tpl h2,
+:root[dir='rtl'] .a12-tpl h3,
+:root[dir='rtl'] .a12-cli h2,
+:root[dir='rtl'] .a12-cli h3 {
+  letter-spacing: 0;
+}
+
+/* Zero-Upload Local Privacy Cue (above file inputs & landing CTAs) */
+.a12-local-cue {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 7px;
+  max-width: 100%;
+  margin: 0;
+  padding: 6px 10px;
+  border: 1px solid #bfd9d2;
+  border-radius: 8px;
+  background: #edf7f4;
+  color: #0b5349;
+  font-size: 0.78rem;
+  font-weight: 660;
+  line-height: 1.42;
+}
+
+.a12-local-cue::before {
+  content: '';
+  width: 13px;
+  height: 13px;
+  margin-top: 2px;
+  flex: none;
+  background-color: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 7V5a3.5 3.5 0 1 1 7 0v2h1a1.5 1.5 0 0 1 1.5 1.5v5A1.5 1.5 0 0 1 12.5 15h-9A1.5 1.5 0 0 1 2 13.5v-5A1.5 1.5 0 0 1 3.5 7h1Zm1.5 0h4V5a2 2 0 1 0-4 0v2Z'/%3E%3C/svg%3E") center / contain no-repeat;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 7V5a3.5 3.5 0 1 1 7 0v2h1a1.5 1.5 0 0 1 1.5 1.5v5A1.5 1.5 0 0 1 12.5 15h-9A1.5 1.5 0 0 1 2 13.5v-5A1.5 1.5 0 0 1 3.5 7h1Zm1.5 0h4V5a2 2 0 1 0-4 0v2Z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.seo-landing .a12-local-cue {
+  margin-top: 14px;
+  padding: 7px 12px;
+  font-size: 0.82rem;
+}
+
+/* Single-Node Diff Row Inline Preview Teaser (inside .a10-row-head) */
+.a10-diff .a12-diff-teaser {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 2px 9px;
+  border: 1px solid #e5ca92;
+  border-radius: 7px;
+  background: #fffaf0;
+  color: #5c3b00;
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  font-weight: 660;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+/* Blocked Review Card Copy Fix Checklist Action (CSS mask check icon — zero accessible-name mutation) */
+.a12-checklist-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0;
+}
+
+.a12-copy-checklist,
+.a12-cli .a12-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+
+.a12-copy-checklist[data-copied='true'],
+.a12-cli .a12-copy-btn[data-copied='true'] {
+  border-color: #2f9b74;
+  background: #0b5e45;
+  color: #ffffff;
+}
+
+.a12-copy-checklist[data-copied='true']::before,
+.a12-cli .a12-copy-btn[data-copied='true']::before {
+  content: '';
+  width: 14px;
+  height: 14px;
+  flex: none;
+  background-color: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M13.5 4.2 6.5 11.2 2.7 7.4l1.1-1.1 2.7 2.7 5.9-5.9 1.1 1.1Z'/%3E%3C/svg%3E") center / contain no-repeat;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M13.5 4.2 6.5 11.2 2.7 7.4l1.1-1.1 2.7 2.7 5.9-5.9 1.1 1.1Z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* ==========================================================================
+   2. Encoding Inspector Panel (.a12-enc) — Two-Tier Pre-Import Triage
+   ========================================================================== */
+
+.a12-enc {
+  container-type: inline-size;
+}
+
+.a12-enc .a12-enc-intake {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: 12px;
+  align-items: stretch;
+}
+
+.a12-enc .a12-enc-demo-btn {
+  justify-self: start;
+}
+
+.a12-enc .a12-enc-form {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+
+.a12-enc .a12-enc-drop {
+  display: grid;
+  gap: 9px;
+  min-width: 0;
+}
+
+.a12-enc .a12-enc-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px 14px;
+  align-items: end;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.a12-enc .a12-enc-settings {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
+  align-items: end;
+}
+
+.a12-enc .a12-sample-preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 5px;
+}
+
+.a12-enc .a12-enc-settings > p {
+  margin: 0;
+  min-width: 0;
+}
+
+.a12-enc .a12-enc-settings label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  color: #243f3d;
+  font-size: 0.81rem;
+  font-weight: 710;
+}
+
+.a12-enc .a12-enc-settings select {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  padding: 6px 9px;
+  border: 1px solid var(--control-line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.85rem;
+}
+
+.a12-enc .a12-source-chip {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  justify-self: start;
+  max-width: 100%;
+  margin: 0;
+  padding: 5px 11px;
+  border: 1px solid #bfd7d1;
+  border-radius: 8px;
+  background: #f4faf8;
+  color: var(--ink);
+  font-size: 0.81rem;
+  font-weight: 660;
+  overflow-wrap: anywhere;
+}
+
+.a12-enc .a12-source-chip bdi {
+  font-family: var(--mono);
+  font-weight: 740;
+  color: var(--teal-strong);
+}
+
+/* 3-Tile Fact Strip */
+.a12-enc .a12-enc-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+
+.a12-enc .a12-fact-tile {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding: 10px 13px;
+  border: 1px solid var(--a12-neutral-border);
+  border-top: 3px solid var(--teal);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.a12-enc .a12-fact-tile dt {
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-weight: 720;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+:root[dir='rtl'] .a12-enc .a12-fact-tile dt {
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.a12-enc .a12-fact-tile dd {
+  margin: 0;
+  color: var(--ink);
+  font-size: 1.04rem;
+  font-weight: 760;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.a12-enc .a12-fact-tile dd bdi {
+  font-family: var(--mono);
+  font-size: 0.96rem;
+}
+
+/* Two-Tier Pre-Import Triage Cards */
+.a12-enc .a12-tier-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+
+.a12-enc .a12-tier-grid[data-both='true'] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.a12-enc .a12-tier-card {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px 15px;
+  border: 1px solid var(--a12-safe-border);
+  border-inline-start: 4px solid var(--a12-safe-accent);
+  border-radius: 11px;
+  background: var(--surface);
+}
+
+.a12-enc .a12-tier-card[data-tier='1'] {
+  background: #f9fdfb;
+}
+
+.a12-enc .a12-tier-card[data-tier='2'] {
+  border-color: var(--a12-stop-border);
+  border-inline-start-color: var(--a12-stop-accent);
+  background: #fffaf9;
+}
+
+.a12-enc .a12-tier-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 760;
+  line-height: 1.35;
+}
+
+.a12-enc .a12-tier-card[data-tier='1'] .a12-tier-head {
+  color: var(--a12-safe-ink);
+}
+
+.a12-enc .a12-tier-card[data-tier='2'] .a12-tier-head {
+  color: var(--a12-stop-ink);
+}
+
+.a12-enc .a12-bom-ready {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 7px;
+  justify-self: start;
+  max-width: 100%;
+  margin: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--a12-safe-border);
+  border-radius: 8px;
+  background: var(--a12-safe-bg);
+  color: var(--a12-safe-ink);
+  font-size: 0.82rem;
+  font-weight: 710;
+  line-height: 1.4;
+}
+
+.a12-enc .a12-bom-ready::before {
+  content: '';
+  width: 14px;
+  height: 14px;
+  margin-top: 2px;
+  flex: none;
+  background-color: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M13.5 4.2 6.5 11.2 2.7 7.4l1.1-1.1 2.7 2.7 5.9-5.9 1.1 1.1Z'/%3E%3C/svg%3E") center / contain no-repeat;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M13.5 4.2 6.5 11.2 2.7 7.4l1.1-1.1 2.7 2.7 5.9-5.9 1.1 1.1Z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+/* Mojibake Before / After Comparison Cards */
+.a12-enc .a12-mojibake {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.a12-enc .a12-mojibake h4 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 0.88rem;
+  font-weight: 740;
+}
+
+.a12-enc .a12-mojibake-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.a12-enc .a12-mojibake-item {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.a12-enc .a12-mojibake-loc {
+  justify-self: start;
+  padding: 2px 8px;
+  border: 1px solid #bfd7d1;
+  border-radius: 999px;
+  background: #edf5f3;
+  color: var(--teal-strong);
+  font-family: var(--mono);
+  font-size: 0.74rem;
+  font-weight: 730;
+}
+
+.a12-enc .a12-mojibake-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.a12-enc .a12-pair-cell {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+}
+
+.a12-enc .a12-pair-cell[data-side='before'] {
+  border: 1px solid var(--a12-warn-border);
+  border-inline-start: 3px solid var(--a12-warn-accent);
+  background: var(--a12-warn-bg);
+}
+
+.a12-enc .a12-pair-cell[data-side='after'] {
+  border: 1px solid var(--a12-safe-border);
+  border-inline-start: 3px solid var(--a12-safe-accent);
+  background: var(--a12-safe-bg);
+}
+
+.a12-enc .a12-pair-cell dt {
+  font-size: 0.73rem;
+  font-weight: 730;
+  color: var(--muted);
+}
+
+.a12-enc .a12-pair-cell[data-side='before'] dt {
+  color: var(--a12-warn-ink);
+}
+
+.a12-enc .a12-pair-cell[data-side='after'] dt {
+  color: var(--a12-safe-ink);
+}
+
+.a12-enc .a12-pair-cell dd {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 720;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+/* No strikethrough on corrupted bytes so every character stays inspectable */
+.a12-enc .a12-before {
+  color: var(--a12-warn-ink);
+  font-family: var(--mono);
+  text-decoration: none;
+}
+
+.a12-enc .a12-after {
+  color: var(--a12-safe-ink);
+}
+
+/* Static Tier 2 Legend (general scope — never reported as detected findings) */
+.a12-enc .a12-tier-key {
+  margin: 0;
+  padding: 9px 12px;
+  border: 1px solid var(--a12-neutral-border);
+  border-radius: 9px;
+  background: #f5f8f7;
+  color: #36504e;
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+.a12-enc .a12-tier-key strong {
+  color: var(--ink);
+  font-weight: 740;
+}
+
+.a12-enc .a12-tier-tokens {
+  display: inline-block;
+  direction: ltr;
+  unicode-bidi: isolate;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: #e6efec;
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 0.79rem;
+  font-weight: 700;
+}
+
+.a12-enc .a12-enc-issues li p {
+  margin: 4px 0 0;
+  color: #3a4f4d;
+  font-size: 0.83rem;
+}
+
+/* ==========================================================================
+   3. Store Starter Templates Gallery (.a12-tpl) — Subgrid CTA Alignment
+   ========================================================================== */
+
+.a12-tpl-gallery-wrap {
+  container-type: inline-size;
+  min-width: 0;
+}
+
+.a12-tpl .a12-tpl-gallery {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  align-items: stretch;
+}
+
+.a12-tpl .a12-tpl-card {
+  display: grid;
+  grid-row: span 5;
+  grid-template-rows: subgrid;
+  row-gap: 8px;
+  min-width: 0;
+  padding: 14px 14px 15px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: #fbfdfd;
+  transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+}
+
+.a12-tpl .a12-tpl-card[data-selected='true'] {
+  border: 2px solid var(--teal);
+  padding: 13px 13px 14px;
+  background: #f5fbf9;
+  box-shadow: 0 6px 18px #07676314;
+}
+
+.a12-tpl .a12-tpl-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.a12-tpl .a12-tpl-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  flex: none;
+  background: var(--teal-soft);
+  border: 1px solid #a8cdc4;
+  color: var(--teal-strong);
+  font-family: var(--mono);
+  font-size: 0.84rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.a12-tpl .a12-tpl-mark[data-store='salla-v1'] {
+  font-family: 'Segoe UI', 'Tahoma', 'Noto Sans Arabic', system-ui, sans-serif;
+  background: #e6f4f0;
+  color: #064d4a;
+}
+
+.a12-tpl .a12-tpl-mark[data-store='zid-v1'] {
+  background: #eef3fb;
+  border-color: #c1d0ea;
+  color: #264273;
+}
+
+.a12-tpl .a12-tpl-mark[data-store='woocommerce-products'] {
+  background: #f3eef9;
+  border-color: #d2c1e6;
+  color: #532c7a;
+}
+
+.a12-tpl .a12-tpl-head h3 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 0.93rem;
+  font-weight: 760;
+  line-height: 1.28;
+  overflow-wrap: anywhere;
+}
+
+.a12-tpl .a12-tpl-meta {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 680;
+  font-variant-numeric: tabular-nums;
+}
+
+.a12-tpl .a12-tpl-headers {
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px solid #dce7e4;
+  border-radius: 7px;
+  background: var(--surface);
+  color: #294442;
+  direction: ltr;
+  text-align: left;
+  font-family: var(--mono);
+  font-size: 0.74rem;
+  line-height: 1.45;
+  overflow-wrap: break-word;
+  align-self: start;
+}
+
+.a12-tpl .a12-tpl-sku {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  align-self: end;
+}
+
+.a12-tpl .a12-sku-badge {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border: 1px solid var(--a12-safe-border);
+  border-radius: 999px;
+  background: var(--a12-safe-bg);
+  color: var(--a12-safe-ink);
+  font-size: 0.73rem;
+  font-weight: 730;
+}
+
+.a12-tpl .a12-sku-badge bdi {
+  font-family: var(--mono);
+  font-weight: 780;
+}
+
+.a12-tpl .a12-tpl-cta {
+  display: flex;
+  align-items: end;
+  margin: 0;
+}
+
+.a12-tpl .a12-tpl-btn {
+  width: 100%;
+  min-height: 38px;
+  padding: 7px 10px;
+  font-size: 0.81rem;
+  font-weight: 720;
+  text-align: center;
+  justify-content: center;
+}
+
+/* Native Template Inspector Form below Gallery */
+.a12-tpl .a12-tpl-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px 14px;
+}
+
+.a12-tpl .a12-tpl-form > p {
+  margin: 0;
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.a12-tpl .a12-tpl-form label {
+  display: grid;
+  gap: 5px;
+  color: #243f3d;
+  font-size: 0.81rem;
+  font-weight: 710;
+}
+
+.a12-tpl .a12-tpl-form select {
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 9px;
+  border: 1px solid var(--control-line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.85rem;
+}
+
+/* ==========================================================================
+   4. Local CLI Recipe Builder (.a12-cli)
+   ========================================================================== */
+
+.a12-cli {
+  container-type: inline-size;
+}
+
+.a12-cli .a12-cli-demo-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+}
+
+.a12-cli .a12-cli-demo-bar code {
+  font-family: var(--mono);
+  font-size: 0.77rem;
+  color: var(--teal-strong);
+  overflow-wrap: anywhere;
+}
+
+.a12-cli .a12-cli-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.a12-cli .a12-cli-switch > p {
+  margin: 0;
+  min-width: 0;
+}
+
+.a12-cli .a12-cli-switch label,
+.a12-cli .a12-cli-form label:not(.checkbox-label) {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  color: #243f3d;
+  font-size: 0.81rem;
+  font-weight: 710;
+}
+
+.a12-cli .a12-cli-switch select,
+.a12-cli .a12-cli-form select,
+.a12-cli .a12-cli-form input:not([type='checkbox']),
+.a12-cli .a12-cli-form textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  padding: 6px 9px;
+  border: 1px solid var(--control-line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.85rem;
+}
+
+.a12-cli .a12-cli-form input[dir='ltr'],
+.a12-cli .a12-cli-form textarea[dir='ltr'] {
+  font-family: var(--mono);
+  font-size: 0.82rem;
+}
+
+.a12-cli .a12-cli-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
+  align-items: end;
+}
+
+.a12-cli .a12-cli-form > p {
+  margin: 0;
+  min-width: 0;
+}
+
+.a12-cli .a12-cli-full {
+  grid-column: 1 / -1;
+}
+
+.a12-cli .a12-cli-hint {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 0.77rem;
+  line-height: 1.45;
+}
+
+.a12-cli .a12-cli-note {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 7px 11px;
+  border: 1px solid #bfd7d1;
+  border-radius: 8px;
+  background: #edf6f3;
+  color: var(--teal-strong);
+  font-size: 0.8rem;
+  font-weight: 660;
+}
+
+.a12-cli .a12-cli-submit-row {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+/* Dark Forest Code Well (13.2:1 Contrast, Internal Horizontal Scroll) */
+.a12-cli .a12-cli-output {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid #9ec8be;
+  border-radius: 13px;
+  background: #f5fbf8;
+}
+
+.a12-cli .a12-cli-well {
+  margin: 0;
+  min-width: 0;
+  border: 1px solid var(--a12-well-border);
+  border-radius: 10px;
+  background: var(--a12-well-bg);
+  overflow: hidden;
+}
+
+.a12-cli .a12-cli-code {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 13px 15px;
+  border: 0;
+  background: transparent;
+  color: var(--a12-well-ink);
+  font-family: var(--mono);
+  font-size: 0.83rem;
+  line-height: 1.52;
+  white-space: pre;
+  overflow-x: auto;
+  overflow-y: hidden;
+  resize: none;
+  box-sizing: border-box;
+}
+
+.a12-cli .a12-cli-code:focus-visible {
+  outline: 2px solid #8ce0c2;
+  outline-offset: -2px;
+}
+
+.a12-cli .a12-cli-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+
+.a12-cli .a12-cli-status {
+  margin: 0;
+  color: var(--a12-safe-ink);
+  font-size: 0.84rem;
+  font-weight: 720;
+  min-height: 1.2em;
+}
+
+/* ==========================================================================
+   5. Zero-JS Static A12 Landings (.seo-landing .a12-*)
+   ========================================================================== */
+
+.seo-landing .a12-table-well {
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.seo-landing .a12-triage-table,
+.seo-landing .a12-tpl-matrix {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.84rem;
+  line-height: 1.48;
+  text-align: start;
+}
+
+.seo-landing .a12-triage-table th,
+.seo-landing .a12-triage-table td,
+.seo-landing .a12-tpl-matrix th,
+.seo-landing .a12-tpl-matrix td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+.seo-landing .a12-triage-table thead th,
+.seo-landing .a12-tpl-matrix thead th {
+  background: #edf5f3;
+  color: var(--ink);
+  font-size: 0.78rem;
+  font-weight: 760;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.seo-landing .a12-triage-table tr.a12-tier-banner th {
+  padding: 8px 12px;
+  font-size: 0.82rem;
+  font-weight: 760;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.seo-landing .a12-triage-table tbody[data-tier='1'] tr.a12-tier-banner th {
+  background: var(--a12-safe-bg);
+  color: var(--a12-safe-ink);
+  border-inline-start: 4px solid var(--a12-safe-accent);
+}
+
+.seo-landing .a12-triage-table tbody[data-tier='2'] tr.a12-tier-banner th {
+  background: var(--a12-stop-bg);
+  color: var(--a12-stop-ink);
+  border-inline-start: 4px solid var(--a12-stop-accent);
+}
+
+.seo-landing .a12-triage-table tbody tr:last-child td,
+.seo-landing .a12-tpl-matrix tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.seo-landing .a12-triage-table tbody[data-tier='1'] td:first-child,
+.seo-landing .a12-triage-table tbody[data-tier='2'] td:first-child,
+.seo-landing .a12-tpl-matrix tbody td:first-child {
+  font-weight: 720;
+  color: var(--ink);
+}
+
+.seo-landing .a12-tpl-matrix {
+  min-width: 560px;
+}
+
+.seo-landing .a12-matrix-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border: 1px solid var(--a12-safe-border);
+  border-radius: 999px;
+  background: var(--a12-safe-bg);
+  color: var(--a12-safe-ink);
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  font-weight: 730;
+  white-space: nowrap;
+}
+
+/* ==========================================================================
+   6. Container Queries & Responsive Breakpoints (Zero Overflow at 390px!)
+   ========================================================================== */
+
+@container (max-width: 879px) {
+  .a12-tpl .a12-tpl-gallery {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container (max-width: 719px) {
+  .a12-enc .a12-tier-grid[data-both='true'] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container (max-width: 599px) {
+  .a12-cli .a12-cli-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@container (max-width: 559px) {
+  .a12-enc .a12-enc-intake,
+  .a12-enc .a12-enc-controls,
+  .a12-enc .a12-enc-settings,
+  .a12-enc .a12-mojibake-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .a12-enc .a12-enc-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .a12-enc .a12-enc-facts > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+
+@container (max-width: 519px) {
+  .a12-tpl .a12-tpl-gallery {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .a12-tpl .a12-tpl-card {
+    grid-row: auto;
+    grid-template-rows: auto;
+  }
+}
+
+@container (max-width: 419px) {
+  .a12-cli .a12-cli-switch {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 560px) {
+  .a12-enc .a12-downloads .button,
+  .a12-tpl .a12-tpl-form .button,
+  .a12-cli .a12-cli-actions .button,
+  .a12-cli .a12-cli-submit-row .button,
+  .a12-checklist-bar .button {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .seo-landing .a12-triage-table {
+    font-size: 0.77rem;
+  }
+
+  .seo-landing .a12-triage-table th,
+  .seo-landing .a12-triage-table td {
+    padding: 7px 7px;
+  }
+
+  .seo-landing .a12-triage-table td:first-child {
+    width: 26%;
+  }
+}

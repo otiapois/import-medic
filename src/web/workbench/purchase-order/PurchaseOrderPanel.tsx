@@ -1,4 +1,4 @@
-import { GuidedActions, guidedProgress } from '../GuidedExperience';
+import { GuidedActions, guidedProgress } from '../GuidedBindings';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { purchaseOrderPolicies } from '../../../core/purchase-order/types';
 import type { PurchaseOrderInventoryInspection, PurchaseOrderPolicy, PurchaseOrderSupplierInspection } from '../../../core/purchase-order/types';

@@ -321,4 +321,4 @@ export default function SupplierDeltaPanel({ active }: { active: boolean }) {
     </>
   );
 }
-import { GuidedActions, guidedProgress, useGuidedRequest } from '../GuidedExperience';
+import { GuidedActions, guidedProgress, useGuidedRequest } from '../GuidedBindings';

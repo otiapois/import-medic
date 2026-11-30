@@ -1,5 +1,5 @@
 import type { Faq } from './catalog';
-import { ALT_TEXT_LANDING_PATH, CSV_VIEWER_PATH, MERGE_LANDING_PATH, QBO_LANDING_PATH, SHEET_DIFF_LANDING_PATH, SUPPLIER_MAPPER_LANDING_PATH } from './navigation';
+import { ALT_TEXT_LANDING_PATH, CSV_VIEWER_PATH, MERGE_LANDING_PATH, QBO_LANDING_PATH, SHEET_DIFF_LANDING_PATH, SUPPLIER_MAPPER_LANDING_PATH, TEMPLATES_LANDING_PATH, UTF8_LANDING_PATH } from './navigation';
 
 type Locale = 'en' | 'ar';
 type Alternates = Readonly<Record<Locale | 'x-default', string>>;
@@ -31,7 +31,8 @@ export type SupplierMapperLandingPage = StaticLanding & {
 
 type A8LandingTool = 'merge-files' | 'qbo-preflight';
 type A10LandingTool = 'sheet-diff' | 'alt-text-audit';
-export type WorkflowLandingPage<Tool extends A8LandingTool | A10LandingTool = A8LandingTool> = StaticLanding & {
+type WorkflowTool = A8LandingTool | A10LandingTool | 'encoding-inspector' | 'starter-templates';
+export type WorkflowLandingPage<Tool extends WorkflowTool = A8LandingTool> = StaticLanding & {
   tool: Tool;
   locale: 'en';
   direction: 'ltr';
@@ -39,8 +40,8 @@ export type WorkflowLandingPage<Tool extends A8LandingTool | A10LandingTool = A8
 };
 
 export type StaticLandingPage = CsvViewerPage | SupplierMapperLandingPage | {
-  [Tool in A8LandingTool | A10LandingTool]: WorkflowLandingPage<Tool>;
-}[A8LandingTool | A10LandingTool];
+  [Tool in WorkflowTool]: WorkflowLandingPage<Tool>;
+}[WorkflowTool];
 
 const viewerCopy: LandingCopy = {
   heading: 'CSV viewer and validator',
@@ -189,6 +190,46 @@ const altTextCopy: LandingCopy = {
   ],
 };
 
+const utf8Copy: LandingCopy = {
+  heading: 'CSV vs CSV UTF-8: Convert to UTF-8 BOM',
+  description: 'Check what encoding a CSV uses, review garbled Arabic or European text, and download a UTF-8 BOM CSV with its original cell values and leading zeros.',
+  actionLabel: 'Try the encoding inspector with a sample',
+  faq: [
+    {
+      question: 'What is the difference between CSV and CSV UTF-8?',
+      answer: 'CSV describes how fields and records are separated. UTF-8 describes how the characters are stored as bytes. A CSV can use UTF-8, Windows-1256 or another encoding.',
+    },
+    {
+      question: 'How do I check Arabic text from a Windows-1256 CSV?',
+      answer: 'Add the original CSV and review the detected encoding. If the byte evidence is ambiguous, select Windows-1256 only if you know the source used it. Compare the preview before saving.',
+    },
+    {
+      question: 'Does UTF-8 BOM fix text already corrupted by another app?',
+      answer: 'A BOM helps apps such as Excel recognize UTF-8 on open. The inspector shows suggested readings for suspected mojibake. The converted file keeps the original decoded cell values so you can review text corrections separately.',
+    },
+  ],
+};
+
+const templatesCopy: LandingCopy = {
+  heading: 'Shopify, Salla, Zid & WooCommerce CSV Templates',
+  description: 'Download a store-specific UTF-8 BOM product CSV with English and Arabic sample data and text SKUs such as 00123. Check the required columns for your target store.',
+  actionLabel: 'Open the starter template demo',
+  faq: [
+    {
+      question: 'Which store templates can I download?',
+      answer: 'Choose Shopify Products, Salla v1, Zid v1 or WooCommerce Products. Each template uses the column names expected by its matching local validator.',
+    },
+    {
+      question: 'How can I keep leading zeros in a SKU?',
+      answer: 'Identifiers such as 00123 are stored as text in the CSV. If you edit it in a spreadsheet, import the SKU column as text before replacing the sample rows.',
+    },
+    {
+      question: 'Can I upload the sample data directly to a live store?',
+      answer: 'The rows are synthetic examples. Replace them with your product data and run the checks again before uploading to your store.',
+    },
+  ],
+};
+
 export const staticLandingPages: readonly StaticLandingPage[] = [
   {
     ...viewerCopy, kind: 'static', tool: 'viewer', path: CSV_VIEWER_PATH,
@@ -217,5 +258,13 @@ export const staticLandingPages: readonly StaticLandingPage[] = [
   {
     ...altTextCopy, kind: 'static', tool: 'alt-text-audit', path: ALT_TEXT_LANDING_PATH,
     title: `${altTextCopy.heading} | ImportMedic`, locale: 'en', direction: 'ltr',
+  },
+  {
+    ...utf8Copy, kind: 'static', tool: 'encoding-inspector', path: UTF8_LANDING_PATH,
+    title: 'CSV vs CSV UTF-8 BOM Converter | ImportMedic', locale: 'en', direction: 'ltr',
+  },
+  {
+    ...templatesCopy, kind: 'static', tool: 'starter-templates', path: TEMPLATES_LANDING_PATH,
+    title: 'Shopify, Salla, Zid & WooCommerce CSV Templates | ImportMedic', locale: 'en', direction: 'ltr',
   },
 ];

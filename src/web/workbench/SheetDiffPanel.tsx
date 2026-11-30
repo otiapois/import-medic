@@ -6,7 +6,8 @@ import {
 import type { UiMessage } from '../i18n/en';
 import { useUiLocale } from '../i18n/useUiLocale';
 import { downloadFile } from './downloadFile';
-import { GuidedActions, guidedProgress } from './GuidedExperience';
+import { copyPlainTextChecklist, formatPlainTextFixChecklist } from './fixChecklist';
+import { GuidedActions, guidedProgress } from './GuidedBindings';
 import { SourceLabel } from './SourceLabel';
 import { useAuditFile } from './useAuditFile';
 import { useAuditDownload } from './useAuditDownload';
@@ -54,6 +55,11 @@ function percentTone(numerator: string): 'up' | 'down' | 'neutral' {
   return 'neutral';
 }
 
+function teaserCell(value: string) {
+  const chars = Array.from(value);
+  return chars.length <= 24 ? value : chars.slice(0, 23).join('') + '…';
+}
+
 function SheetInput({ side, intake, reset, keyColumn, onKeyChange }: {
   side: 'baseline' | 'updated';
   intake: ReturnType<typeof useAuditFile<ReturnType<typeof prepare>>>;
@@ -68,7 +74,10 @@ function SheetInput({ side, intake, reset, keyColumn, onKeyChange }: {
   return (
     <fieldset className="a10-sheet-card" data-side={side}>
       <legend className="a10-sheet-legend">{name}</legend>
-      <p className="a8-drop-card a10-drop-field">
+      <div className="a8-drop-card a10-drop-field">
+        <p className="a12-local-cue">
+          {t('Processed 100% in this browser tab — your file is never uploaded to any server.')}
+        </p>
         <label className="a8-file-label">{t(side === 'baseline' ? 'Choose baseline CSV or XLSX' : 'Choose updated CSV or XLSX')}{' '}
           <input type="file" accept=".csv,.xlsx" onChange={event => {
             const file = event.currentTarget.files?.[0];
@@ -79,7 +88,7 @@ function SheetInput({ side, intake, reset, keyColumn, onKeyChange }: {
             void intake.read(file);
           }} />
         </label>
-      </p>
+      </div>
       {sheet && (
         <>
           <p className="a10-file-chip"><SourceLabel text={sheet.source.filename} /></p>
@@ -130,6 +139,7 @@ export default function SheetDiffPanel() {
   const [updatedKey, setUpdatedKey] = useState('');
   const [result, setResult] = useState<ReturnType<typeof compareSheets>>();
   const [rowStatus, setRowStatus] = useState<keyof typeof statuses | ''>('');
+  const [checklistCopied, setChecklistCopied] = useState(false);
   const baseline = baselineFile.source;
   const updated = updatedFile.source;
   const reading = baselineFile.reading || updatedFile.reading;
@@ -138,8 +148,23 @@ export default function SheetDiffPanel() {
 
   function reset() {
     audit.reset();
+    setChecklistCopied(false);
     setResult(undefined);
     setRowStatus('');
+  }
+
+  async function copyChecklist() {
+    if (!result || !result.issues.length) return;
+    const items = result.issues.map(issue => [
+      t(issue.source === 'baseline' ? 'Baseline spreadsheet' : 'Updated spreadsheet'),
+      issue.line !== null ? t('Line {count}', { count: issue.line }) : '',
+      issue.column ?? '',
+      issue.value ?? '',
+      t(sheetDiffIssueMessage(issue.code)),
+      issue.relatedLines.length ? t('Related lines: {lines}.', { lines: issue.relatedLines.slice(0, 10).join(', ') }) : '',
+    ].filter(Boolean).join(' · '));
+    const ok = await copyPlainTextChecklist(formatPlainTextFixChecklist(t('Spreadsheet comparison results'), items));
+    if (ok) setChecklistCopied(true);
   }
 
   function loadDemo() {
@@ -233,6 +258,16 @@ export default function SheetDiffPanel() {
             ))}</ul>
           )}
           {result.issues.length > 50 && <p className="a10-truncation-note">{t('Download the audit to see all {count} reported issues.', { count: result.issues.length })}</p>}
+          {result.status === 'blocked' && !!result.issues.length && (
+            <p className="a12-checklist-bar">
+              <button type="button" className="button button-secondary a12-copy-checklist"
+                data-testid="copy-fix-checklist"
+                data-copied={checklistCopied ? 'true' : undefined}
+                onClick={() => void copyChecklist()}>
+                {t('Copy Plain-Text Fix Checklist')}
+              </button>
+            </p>
+          )}
 
           {result.status === 'ready' && (
             <>
@@ -249,11 +284,19 @@ export default function SheetDiffPanel() {
                 </label>
               </div>
 
-              {!!rows?.length && <ol className="a10-diff-rows">{rows.slice(0, 50).map(row => (
+              {!!rows?.length && <ol className="a10-diff-rows">{rows.slice(0, 50).map(row => {
+                const lead = row.changes[0];
+                const teaser = lead
+                  ? `${lead.column}: ${teaserCell(lead.before ?? t('(blank)'))} → ${teaserCell(lead.after ?? t('(blank)'))}` +
+                    `${lead.percent ? ` (${percentText(lead.percent)})` : ''}` +
+                    `${row.changes.length > 1 ? ` · +${row.changes.length - 1}` : ''}`
+                  : '';
+                return (
                 <li key={row.key} data-status={row.status}>
                   <div className="a10-row-head">
                     <span className="a10-row-key"><SourceLabel text={row.key} /></span>
                     <span className="a10-status-pill">{t(statuses[row.status])}</span>
+                    {teaser && <span className="a12-diff-teaser"><bdi dir="auto">{teaser}</bdi></span>}
                   </div>
                   {!!row.changes.length && <details className="a10-row-details">
                     <summary>{t('Changed cells ({count})', { count: row.changes.length })}</summary>
@@ -286,7 +329,8 @@ export default function SheetDiffPanel() {
                     {row.changes.length > 50 && <p className="a10-truncation-note">{t('The reports include all changed cells.')}</p>}
                   </details>}
                 </li>
-              ))}</ol>}
+                );
+              })}</ol>}
               {rows && rows.length > 50 && <p className="a10-truncation-note">{t('The reports include all comparison rows.')}</p>}
             </>
           )}

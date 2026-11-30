@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { downloadFile } from '../downloads';
-import { GuidedActions, guidedProgress } from '../GuidedExperience';
+import { GuidedActions, guidedProgress } from '../GuidedBindings';
 import { PriceFileInput } from '../PriceFileInput';
 import { SignoffBrandingDrawer, useSignoffBranding } from '../SignoffBranding';
 import { CHANNEL_LABELS, PickIssues, PickRows, PickShortages, PicklistTotals } from './OrderPicklistReview';

@@ -2,30 +2,27 @@
 
 [English](README.md) · [العربية](README.ar.md) · **简体中文**
 
-## 开始一项任务
+**在浏览器本地完成 Salla、Zid、Shopify、WooCommerce 与 QuickBooks Online 导入前两级体检——上传前精准定位风险行，100% 本地运行（`connect-src 'none'`，零文件上传，MIT 开源）。**
 
-在财务工作台或改价工作台打开 **What do you need to do?**，选择要处理的任务。可以添加自己的文件，点 **Try Live Demo (No File Needed)** 试用内置示例，也可以点 **Download Sample CSV Template** 下载模板查看所需列。按页面的三步提示核对结果、下载可用文件。遇到阻断时，当前步骤会指出需要核查的地方。
+[打开 GitHub Pages 线上工作台](https://otiapois.github.io/import-medic/) · [SmartBio 国内镜像](https://www.smartbiocreator.top/tools/import-medic/)
 
-[在 GitHub Pages 打开 ImportMedic](https://otiapois.github.io/import-medic/)
+### 5 秒按导入痛点直达
 
-上方链接打开当前线上版本。本地构建 v3.9.0 可试用双表差异比对、商品图片替代文本与 SEO 检查。用默认配置启动本地预览时，打开下列路径并去掉 `/import-medic` 前缀。两份新指南及对应工具会随包含它们的构建发布到 GitHub Pages。
+| 你当前的导入报错 / 急活 | 一键本地打开 | 两级分流与安全留痕 |
+| --- | --- | --- |
+| **Salla / Zid / Shopify 导入报错、阿语乱码，或上传前要分流风险行** | [Salla / Zid 预检](https://otiapois.github.io/import-medic/salla-zid-csv-import-fix/) · [阿语页](https://otiapois.github.io/import-medic/ar/salla-zid-csv-import-fix/) · [UTF-8 BOM 乱码诊断](https://otiapois.github.io/import-medic/csv-utf8-bom-converter/) | **一级（可无损修复）**：字节级识别 `Windows-1256` / `UTF-16LE` / 缺 BOM、行内确认清理币种价格（Undo/Redo）、公式防护、可选 `< 5 MB` 安全分批与回滚表。**二级（拦停回源，绝不盲猜）**：字面 `????`、已丢前导零（`00881 → 881`）、`10-Oct` 日期与重复 SKU。 |
+| **1688 / 中文供应商表映射到 Salla / Zid / Shopify** | [供应商列映射](https://otiapois.github.io/import-medic/supplier-csv-to-salla-zid/) · [阿语页](https://otiapois.github.io/import-medic/ar/supplier-csv-to-salla-zid/) · [四平台 CSV 起步模板](https://otiapois.github.io/import-medic/shopify-salla-csv-templates/) | 识别中/阿/英表头，离线手工汇率与毛利公式，本地保存列映射预设，或直接下载 4 平台 0 报错 UTF-8 BOM 起步模板。 |
+| **QuickBooks Online 拒收 `($125.50)`、`03/04/2026` 或混币种** | [QBO 银行预检](https://otiapois.github.io/import-medic/import-csv-to-qbo/) · [Shopify / Woo 修复](https://otiapois.github.io/import-medic/shopify-woocommerce-csv-repair/) · [CSV 查看校验](https://otiapois.github.io/import-medic/csv-viewer-and-validator/) | 括号负数转 `-125.50`，歧义日期/混币种按物理行号熔断，精确到分核对余额链，自动切分 `≤ 1,000` 行 / `≤ 350 KB`。 |
+| **对比两张表（`00123 ≠ 123`）、合并 2–10 张表或批量审商品图 Alt 文本** | [双表 Diff](https://otiapois.github.io/import-medic/compare-excel-csv-files/) · [批量图片 Alt / SEO 审计](https://otiapois.github.io/import-medic/shopify-bulk-image-alt-text-csv/) · [多表合并](https://otiapois.github.io/import-medic/merge-excel-csv-files/) | 文本键严格比对与合并、整数分价差、中/英/阿图片 Alt 建议（125/160 字符阈值）、逐字节回滚 CSV 与 SHA-256 指纹清单。 |
 
-- Salla / Zid 商品 CSV 导入预检 · [English](https://otiapois.github.io/import-medic/salla-zid-csv-import-fix/) · [العربية](https://otiapois.github.io/import-medic/ar/salla-zid-csv-import-fix/)
-- Shopify / WooCommerce CSV 修复 · [English](https://otiapois.github.io/import-medic/shopify-woocommerce-csv-repair/) · [العربية](https://otiapois.github.io/import-medic/ar/shopify-woocommerce-csv-repair/)
-- CSV 查看与校验 · [English](https://otiapois.github.io/import-medic/csv-viewer-and-validator/)
-- 供应商表列映射至 Salla、Zid 或 Shopify · [English](https://otiapois.github.io/import-medic/supplier-csv-to-salla-zid/) · [العربية](https://otiapois.github.io/import-medic/ar/supplier-csv-to-salla-zid/)
-- 合并 Excel 与 CSV 文件 · [English](https://otiapois.github.io/import-medic/merge-excel-csv-files/)
-- QuickBooks Online 银行流水 CSV 预检 · [English](https://otiapois.github.io/import-medic/import-csv-to-qbo/)
-- 比较两份 Excel 或 CSV 文件 · [English](https://otiapois.github.io/import-medic/compare-excel-csv-files/)
-- 批量检查 Shopify 图片替代文本与商品 SEO · [English](https://otiapois.github.io/import-medic/shopify-bulk-image-alt-text-csv/)
+在工作台**页眉**（或页脚）随时切换 **English**、**العربية**（RTL）和 **简体中文**，当前任务与已载入文件完整保留。每个模块内置零文件合成示例（**Try Live Demo**），绝不请求店铺或财务后台 API。
 
-在工作台页脚选择 **English**、**العربية** 或 **简体中文**，当前任务和已选文件会保留。阿语界面从右向左显示。CSV 的表头和单元格值保留原文。
+<details>
+<summary>展开完整工作台与离线 CLI 能力清单（26+ 浏览器与命令行模式）</summary>
 
-页面内置示例可试用现有的 Salla 目录预检和 Shopify 商品 CSV 修复。你选择的 CSV 和 XLSX 由本地引擎处理。v3.5.0 的前后诊断摘要汇总当次问题，以及检查通过且保持原样的行。示例结果只覆盖该示例的输入。若提供网络观测，报告会注明观测范围。[诊断摘要约定](docs/subsystems/commercial-and-seo.md#before-and-after-diagnostic-summary)
+覆盖 UTF-8 / 乱码编码诊断与 BOM 无损转换（[编码规则](docs/subsystems/csv-engine.md#utf-8-inspection-and-transcoding)）、Shopify/Salla/Zid/WooCommerce 本地预检起步模板（[模板规则](docs/subsystems/platform-rules.md#store-csv-starters)）、离线 POSIX/PowerShell CLI 配方生成器（[离线命令用法](docs/subsystems/cli-automation.md#offline-cli-recipe-builder)）、Shopify / Shopify Markets / WooCommerce / 传统 BigCommerce / Amazon Seller Central 安全改价与逐字节回滚（含阶梯成本档、套装 BOM、毛利 What-If）、导入前独立核验、GS1 Mod-10 条码与 SKU 体检、促销一键还原包、B2B 批发价目表、供应商涨价监控、跨平台目录迁移、单仓同步/多仓调拨/多渠道拣货单/补货采购单、到岸成本分摊，以及财务自动分类/回款对账/RMA 退货/VAT 发票序列审计（[诊断摘要约定](docs/subsystems/commercial-and-seo.md#before-and-after-diagnostic-summary)）。
 
-CSV 查看页可打开本地修复示例，查看 Windows-1252 编码和带前导零的 SKU `00123`。
-
-**ImportMedic** 是一款纯浏览器本地运行、零文件上传的跨境电商表格运营与财务对账工作台，也可通过配套命令行离线批处理。支持 Shopify、Shopify Markets、WooCommerce、传统 BigCommerce、Amazon Seller Central 以及 QuickBooks Online / Stripe / PayPal / Xero / FreshBooks 表格处理。文件解析、计算、回滚校验与报告生成都在本机执行。页面内容安全策略设有 `connect-src 'none'`，价格表、成本表和银行流水都留在你的设备上。
+</details>
 
 ---
 
@@ -227,7 +224,7 @@ npm run preview -- --port 4173 --strictPort
 
 ## 本地命令行工具（CLI）
 
-用 Node 24 可在浏览器之外运行以下离线批处理模式（`repair`、`price-diff`、`verify`、`promo`、`supplier-delta`、`migrate`、`inventory-sync`、`stock-transfer`、`order-picklist`、`cost-creep`、`purchase-order`、`reorder-forecast`、`categorize`、`wholesale-sheet`、`catalog-hygiene`、`reconcile-payouts`、`landed-cost`、`rma-reconcile`、`vat-audit`、`mena-preflight`、`apply-patches`、`supplier-map`、`merge-files`、`qbo-preflight`、`sheet-diff`、`alt-text-audit`）。
+用 Node 24 可在浏览器之外运行以下离线批处理模式（`repair`、`price-diff`、`verify`、`promo`、`supplier-delta`、`migrate`、`inventory-sync`、`stock-transfer`、`order-picklist`、`cost-creep`、`purchase-order`、`reorder-forecast`、`categorize`、`wholesale-sheet`、`catalog-hygiene`、`reconcile-payouts`、`landed-cost`、`rma-reconcile`、`vat-audit`、`mena-preflight`、`apply-patches`、`supplier-map`、`merge-files`、`qbo-preflight`、`sheet-diff`、`alt-text-audit`、`transcode-utf8`、`starter-template`）。
 
 ```sh
 # 1) 多仓库存调拨规划（退出 0 生成调拨与回滚包；重复仓/非法箱规退出 2 并扣留原生 CSV）

@@ -3,6 +3,7 @@ import { menaCatalogHeaders, preflightMenaCatalog, type MenaCatalogProgress } fr
 import { readFileSync } from 'node:fs';
 import fc from 'fast-check';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import Papa from 'papaparse';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { repairCsv, repairCsvWithBytes } from '../../../src/core';
 import { categorizeTransactions, serializeRulePack, splitInclusiveTax, validateRulePack, type BookkeeperRule } from '../../../src/core/accounting/categorization-rules';
@@ -23,9 +24,11 @@ import { readShopify } from '../../../src/core/catalog-migrator/shopify';
 import { readWooCommerceCatalog } from '../../../src/core/catalog-migrator/woocommerce';
 import { createCustodyManifest, dispatchCli, type CliResult } from '../../../src/core/cli/dispatch';
 import { isSafeFileName, isSafeLocalPath } from '../../../src/core/cli/paths';
+import { buildCliRecipe, type CliRecipeInput, type RecipeShell } from '../../../src/core/cli/recipe-builder';
 import { buildCostCreep } from '../../../src/core/cost-creep/engine';
 import { decodeCsv, parseCsv, serializeCsv, serializeCsvRecords } from '../../../src/core/csv';
 import { compareSheets } from '../../../src/core/diff/sheet-diff';
+import { inspectMojibake, transcodeDelimiters, type SourceEncoding } from '../../../src/core/encoding/mojibake-inspector';
 import { guardSpreadsheetCell } from '../../../src/core/formula-guard';
 import { createInlineRepairLedger } from '../../../src/core/inline-repair/engine';
 import { buildInventorySync } from '../../../src/core/inventory-sync/engine';
@@ -63,6 +66,7 @@ import { inspectImport } from '../../../src/core/verify-import/inspector';
 import { brandSupplierDeltaReports, buildSupplierDelta, inspectSupplierDeltaSource } from '../../../src/core/supplier-delta/engine';
 import { mapSupplierCatalog, normalizeSupplierList, supplierMapperTargets, type SupplierMapperInput } from '../../../src/core/supplier-mapper/engine';
 import { applySupplierPreset, deserializeSupplierPreset, serializeSupplierPreset, supplierPresetVersion, type SupplierPreset } from '../../../src/core/supplier/preset-codec';
+import { generateStoreCsvStarter, storeCsvStarterTargets } from '../../../src/core/templates/store-csv-starters';
 import { deriveGuidedStepState, generateStarterCsv, getGuidedTask, GUIDED_TASK_GROUPS,
   type GuidedStepStatus, type GuidedTaskId } from '../../../src/core/ux/guided-tasks';
 import { runPriceComparison, simulatePriceScenarios, type PriceComparison, type WhatIfScenario } from '../../../src/core/whatif/simulator';
@@ -4024,7 +4028,105 @@ describe('A10 exact sheet diff and alt-text synthesis', () => {
   });
 });
 
-it('accounts for all 84,360 seeded executions without skips', () => {
-  expect(fuzzExecutions).toEqual({ accepted: 84_360, discarded: 0, properties: 136 });
+describe('A12 encoding, native starters, and offline recipes', () => {
+  const cp1256 = new Map([['س', 0xd3], ['ع', 0xda], ['و', 0xe6], ['د', 0xcf], ['ي', 0xed], ['ب', 0xc8], ['خ', 0xce], ['ل', 0xe1]]);
+  const cp1252 = new Map([['é', 0xe9], ['€', 0x80], ['Š', 0x8a], ['’', 0x92], ['—', 0x97], ['ö', 0xf6], ['©', 0xa9], ['Ÿ', 0x9f]]);
+  const cases = ['utf-8', 'utf-8-bom', 'utf-16le', 'utf-16be', 'windows-1256', 'windows-1252'] as const;
+  for (const [index, encoding] of cases.entries()) {
+    it('re-parses actual ' + encoding + ' bytes with exact cells and custody', async () => {
+      const legacy = encoding === 'windows-1256' ? cp1256 : encoding === 'windows-1252' ? cp1252 : undefined;
+      const alphabet = legacy ? [...legacy.keys()] : ['🎁', 'è', 'س', 'م', '中', 'ً', 'e\u0301', 'Ö'];
+      const rawCharacters = fc.array(fc.constantFrom(...alphabet, '"', ',', ';', '\t', '\r', '\n', ' '), { minLength: 1, maxLength: 18 });
+      await checkAsyncFuzz(fc.asyncProperty(fc.constantFrom(...transcodeDelimiters), fc.boolean(),
+        fc.array(fc.tuple(fc.integer({ min: 0, max: 9999 }), rawCharacters), { minLength: 1, maxLength: 4 }),
+        async (delimiter, bom, data) => {
+          const cells = [['SKU', 'Name'], ...data.map(([sku, name]) => [String(sku).padStart(5, '0'), 'Item ' + name.join('') + ' – sample'])];
+          if (legacy) for (const row of cells.slice(1)) row[1] = row[1].replace(' – sample', ' - sample');
+          const text = Papa.unparse(cells, { delimiter, quotes: true, newline: bom ? '\r\n' : '\n', escapeFormulae: false });
+          const isWide = encoding === 'utf-16le' || encoding === 'utf-16be';
+          const marked = (encoding === 'utf-8-bom' || (isWide && bom) ? '\uFEFF' : '') + text;
+          const source = legacy ? Uint8Array.from(Array.from(text, char => legacy.get(char) ?? char.charCodeAt(0))) :
+            encoding === 'utf-16le' ? Buffer.from(marked, 'utf16le') :
+            encoding === 'utf-16be' ? Buffer.from(marked, 'utf16le').swap16() : bytes(marked);
+          const output = await inspectMojibake(source, legacy ? { sourceEncoding: encoding as SourceEncoding } : {});
+          expect(output).toMatchObject({ status: 'ready', encoding, delimiter, rowCount: data.length, diagnostics: [] });
+          expect(output.output!.subarray(0, 3)).toEqual(Uint8Array.of(0xef, 0xbb, 0xbf));
+          expect(parseCsv(decodeCsv(output.output!).text).records.map(record => record.cells)).toEqual(cells);
+          expect(output.custody).toEqual({
+            sourceSha256: createHash('sha256').update(source).digest('hex'), sourceByteLength: source.byteLength,
+            outputSha256: createHash('sha256').update(output.output!).digest('hex'), outputByteLength: output.output!.byteLength,
+          });
+        },
+      ), { seed: seed + 4000 + index, numRuns: 400 });
+    });
+  }
+
+  it('replays each built-in starter after any generation order with zero native preflight errors', () => {
+    checkFuzz(fc.property(fc.shuffledSubarray([...storeCsvStarterTargets], { minLength: 4, maxLength: 4 }), targets => {
+      for (const target of targets) {
+        const template = generateStoreCsvStarter(target);
+        expect(template).toMatchObject({ status: 'ready', rowCount: 2, diagnostics: [] });
+        const source = { filename: template.filename, bytes: template.bytes! };
+        if (target === 'salla-v1' || target === 'zid-v1') {
+          expect(preflightMenaCatalog({ preset: target, source, strict: true })).toMatchObject({
+            status: 'ready', summary: { blockers: 0, reviewRequired: 0, exportedRows: 2 },
+          });
+        } else {
+          const reader = target === 'shopify-products' ? readShopify : readWooCommerceCatalog;
+          expect(reader(source.bytes, source.filename).issues).toEqual([]);
+        }
+        const { records } = parseCsv(decodeCsv(source.bytes).text);
+        const sku = records[0].cells.indexOf(target === 'shopify-products' ? 'Variant SKU' : 'SKU');
+        expect(records.slice(1).map(({ cells }) => cells[sku])).toEqual(['00123', '00881']);
+      }
+    }), { seed: seed + 4006, numRuns: 100 });
+  });
+
+  it('produces one unmodified argument per shell word for all recipe modes', () => {
+    checkFuzz(fc.property(fc.array(fc.constantFrom('a', '1', ' ', "'", 'م', 'é', '_', '-'), { minLength: 1, maxLength: 18 }),
+      fc.integer({ min: 0, max: 5 }), (characters, index) => {
+        const label = 'Weekly ' + characters.join('') + ' Sales';
+        const csv = './' + label + '.csv';
+        const xlsx = './' + label + '.xlsx';
+        const outDir = './Batches/' + label;
+        const requests: CliRecipeInput[] = [
+          { mode: 'transcode-utf8', outDir, input: csv, delimiter: 'semicolon', sourceEncoding: 'windows-1256' },
+          { mode: 'supplier-map', outDir, input: xlsx, target: 'salla-v1', worksheet: label, sourceCurrency: 'USD',
+            targetCurrency: 'SAR', fxRate: '3.75', markupMultiplier: '2', rounding: 'ending-95' },
+          { mode: 'merge-files', outDir, sources: [{ path: csv }, { path: xlsx, worksheet: label }], includeSourceFile: true },
+          { mode: 'qbo-preflight', outDir, input: csv, dateOrder: 'DMY', layout: '4col', creditDebitConvention: 'bank' },
+          { mode: 'sheet-diff', outDir, baseline: csv, updated: xlsx, updatedSheet: label, keyColumn: label },
+          { mode: 'alt-text-audit', outDir, source: csv, platform: 'woocommerce', language: 'ar', altColumn: label },
+        ];
+        for (const shell of ['posix', 'powershell'] as const satisfies readonly RecipeShell[]) {
+          const result = buildCliRecipe(requests[index], shell);
+          expect(result.ok).toBe(true);
+          if (!result.ok) throw new Error(result.message);
+          const prefix = 'node --import tsx scripts/repair-cli.ts ';
+          expect(result.command.startsWith(prefix)).toBe(true);
+          const tail = result.command.slice(prefix.length);
+          const tokens = tail.match(shell === 'posix' ? /'(?:[^']|'"'"')*'/gu : /'(?:[^']|'')*'/gu) ?? [];
+          expect(tokens.join(' ')).toBe(tail);
+          expect(tokens.map(token => token.slice(1, -1).replaceAll(shell === 'posix' ? "'\"'\"'" : "''", "'"))).toEqual(result.args.slice(3));
+          expect(result.args).toContain(outDir);
+        }
+      }), { seed: seed + 4007, numRuns: 600 });
+  });
+
+  it('rejects metacharacters in both shell renderers before producing a command', () => {
+    checkFuzz(fc.property(fc.constantFrom(';', '|', '&', '$', '\u0060', '%', '\n', '\r', '\0', '“', '’', '‘', '”', '"', '>', '<', '\u202a', '\u2069'),
+      fc.integer({ min: 0, max: 999999 }), (character, id) => {
+        const input = './data' + character + id + '.csv';
+        for (const shell of ['posix', 'powershell'] as const) {
+          const result = buildCliRecipe({ mode: 'transcode-utf8', input, outDir: './batch' }, shell);
+          expect(result).toMatchObject({ ok: false });
+          expect(result).not.toHaveProperty('command');
+        }
+      }), { seed: seed + 4008, numRuns: 400 });
+  });
+});
+
+it('accounts for all 87,860 seeded executions without skips', () => {
+  expect(fuzzExecutions).toEqual({ accepted: 87_860, discarded: 0, properties: 145 });
   console.info(`Deterministic fuzz: ${fuzzExecutions.accepted} accepted, ${fuzzExecutions.discarded} discarded across ${fuzzExecutions.properties} properties.`);
 });

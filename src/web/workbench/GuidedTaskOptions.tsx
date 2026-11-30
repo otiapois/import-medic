@@ -1,7 +1,8 @@
 import type { MouseEvent } from 'react';
-import type { GuidedTask, StarterTaskId } from '../../core/ux/guided-catalog';
+import type { StarterTaskId } from '../../core/ux/guided-catalog';
 import { useUiLocale } from '../i18n/useUiLocale';
 import { mountSitePath } from '../seo/base-path.mjs';
+import type { LaunchTask } from '../seo/launch-task';
 import { downloadFile } from './downloadFile';
 
 export async function downloadStarterCsv(taskId: StarterTaskId) {
@@ -10,11 +11,11 @@ export async function downloadStarterCsv(taskId: StarterTaskId) {
 }
 
 export default function GuidedTaskOptions({ tasks, onFollow }: {
-  tasks: readonly GuidedTask[];
-  onFollow: (event: MouseEvent<HTMLAnchorElement>, task: GuidedTask) => void;
+  tasks: readonly LaunchTask[];
+  onFollow: (event: MouseEvent<HTMLAnchorElement>, task: LaunchTask) => void;
 }) {
   const { copy } = useUiLocale();
-  const auditTasks: Partial<Record<GuidedTask['id'], NonNullable<typeof copy>['auditTasks']['sheet-diff']>> | undefined = copy?.auditTasks;
+  const auditTasks: Partial<Record<LaunchTask['id'], NonNullable<typeof copy>['auditTasks']['sheet-diff']>> | undefined = copy?.auditTasks;
   return tasks.map((task) => {
     const localized = auditTasks?.[task.id] ?? task;
     return <li key={task.id}>

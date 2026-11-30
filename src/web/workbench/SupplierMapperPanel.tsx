@@ -229,6 +229,9 @@ export default function SupplierMapperPanel() {
           </div>
 
           <div className="sm-upload-box">
+            <p className="a12-local-cue">
+              Processed 100% in this browser tab — your file is never uploaded to any server.
+            </p>
             <label className="sm-upload-label">
               <span>Supplier CSV or XLSX</span>
               <input type="file" accept=".csv,.xlsx" onChange={event => {

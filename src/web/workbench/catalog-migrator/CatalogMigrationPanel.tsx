@@ -185,4 +185,4 @@ export default function CatalogMigrationPanel({ active }: { active: boolean }) {
     </div>
   );
 }
-import { GuidedActions, guidedProgress } from '../GuidedExperience';
+import { GuidedActions, guidedProgress } from '../GuidedBindings';

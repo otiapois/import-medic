@@ -1,9 +1,8 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import type { ComponentType, ReactNode } from 'react';
-import { flushSync } from 'react-dom';
 import type { PlatformId } from '../core/types';
 import { SignoffBrandingProvider } from './workbench/SignoffBrandingContext';
-import { GuidedExperience } from './workbench/GuidedExperience';
+import type { GuidedExperienceProps } from './workbench/GuidedExperience';
 import { mountSitePath } from './seo/base-path.mjs';
 import { SHOPIFY_PRICE_UPDATE_PATH } from './seo/navigation';
 import type { WorkbenchClientPage } from './seo/routes';
@@ -16,9 +15,10 @@ const ShortcutsDialog = lazy(() => import('./ShortcutsDialog'));
 export type WorkbenchView = ComponentType<{ initialPlatform: PlatformId; characterKeys: boolean }>;
 type StaticRegions<T> = { header: T; intro: T; guidance: T };
 
-export function App({ page, workbench: Workbench, staticContent, staticHtml }: {
+export function App({ page, workbench: Workbench, guided: Guided, staticContent, staticHtml }: {
   page: WorkbenchClientPage;
   workbench: WorkbenchView;
+  guided?: ComponentType<GuidedExperienceProps>;
   staticContent?: StaticRegions<ReactNode>;
   staticHtml?: StaticRegions<string>;
 }) {
@@ -71,10 +71,10 @@ export function App({ page, workbench: Workbench, staticContent, staticHtml }: {
           </div>
         ) : <div className="site-intro" {...region('intro')} />}
         <SignoffBrandingProvider>
-          {guide ? (
-            <GuidedExperience route={priceStudio ? SHOPIFY_PRICE_UPDATE_PATH : '/'} guide={guide}>
+          {guide && Guided ? (
+            <Guided route={priceStudio ? SHOPIFY_PRICE_UPDATE_PATH : '/'} guide={guide}>
               <Workbench characterKeys={characterKeys} initialPlatform={page.platform} />
-            </GuidedExperience>
+            </Guided>
           )
             : <Workbench characterKeys={characterKeys} initialPlatform={page.platform} />}
         </SignoffBrandingProvider>
@@ -93,11 +93,7 @@ export function App({ page, workbench: Workbench, staticContent, staticHtml }: {
       {shortcutOrigin ? (
         <Suspense>
           <ShortcutsDialog priceStudio={priceStudio} characterKeys={characterKeys} onChangeCharacterKeys={setCharacterKeys}
-            onClose={() => {
-              flushSync(() => setShortcutOrigin(undefined));
-              const origin = shortcutOrigin.isConnected && !shortcutOrigin.closest('[hidden]') ? shortcutOrigin : shortcutsButton.current;
-              origin?.focus({ preventScroll: true });
-            }} />
+            origin={shortcutOrigin} fallbackOrigin={shortcutsButton} onClose={() => setShortcutOrigin(undefined)} />
         </Suspense>
       ) : null}
     </UiLocaleContext.Provider>

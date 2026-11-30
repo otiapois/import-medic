@@ -11,6 +11,8 @@ export const test = base.extend<{ beginProcessing: () => void }>({
   beginProcessing: [async ({ context, baseURL, page }, use, testInfo) => {
     const violations: string[] = [];
     const errors: string[] = [];
+    const hydrationMessages: string[] = [];
+    const hydrationMessage = /hydrat|React error #(418|423|425)\b/i;
     const origin = new URL(baseURL!).origin;
     const siteBase = normalizeSiteBase(process.env.VITE_BASE);
     const scripts = new Set((await readdir(resolve('dist', 'assets')))
@@ -23,8 +25,15 @@ export const test = base.extend<{ beginProcessing: () => void }>({
 
     context.on('console', (message) => {
       if (message.type() === 'error') errors.push(message.text());
+      if ((message.type() === 'error' || message.type() === 'warning') && hydrationMessage.test(message.text())) {
+        hydrationMessages.push(message.text());
+      }
     });
-    context.on('weberror', (error) => errors.push(error.error().message));
+    context.on('weberror', (error) => {
+      const { message } = error.error();
+      errors.push(message);
+      if (hydrationMessage.test(message)) hydrationMessages.push(message);
+    });
     context.on('request', (request) => {
       const url = new URL(request.url());
       if (!['http:', 'https:'].includes(url.protocol)) return;
@@ -47,10 +56,11 @@ export const test = base.extend<{ beginProcessing: () => void }>({
       socket.close();
     });
     await use(() => { processing = true; });
-    testInfo.annotations.push({ type: 'browser-observations', description: JSON.stringify({ ...requests, consoleOrPageErrors: errors.length }) });
+    testInfo.annotations.push({ type: 'browser-observations', description: JSON.stringify({ ...requests, consoleOrPageErrors: errors.length, hydrationWarningsOrErrors: hydrationMessages.length }) });
     await assertFits(page);
     expect(violations, 'External requests, or non-bundled HTTP requests during repair and export').toEqual([]);
     expect(errors, 'Browser console and unhandled page errors').toEqual([]);
+    expect(hydrationMessages, 'React hydration warnings and errors').toEqual([]);
   }, { auto: true }],
 });
 

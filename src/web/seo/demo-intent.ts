@@ -1,4 +1,4 @@
-import type { GuidedTask } from '../../core/ux/guided-catalog';
+import type { LaunchTask } from './launch-task';
 import { SHOPIFY_PRICE_UPDATE_PATH } from './navigation';
 
 const demoRoutes = {
@@ -8,7 +8,10 @@ const demoRoutes = {
   'sheet-diff': '/',
   'alt-text-audit': '/',
   'salla-zid': SHOPIFY_PRICE_UPDATE_PATH,
-} as const satisfies Partial<Record<GuidedTask['id'], GuidedTask['route']>>;
+  'encoding-inspector': '/',
+  'starter-templates': '/',
+  'cli-recipe': '/',
+} as const satisfies Partial<Record<LaunchTask['id'], LaunchTask['route']>>;
 
 export type GuidedDemoTaskId = keyof typeof demoRoutes;
 export const CSV_VIEWER_DEMO_HASH = '#task=repair&demo=leading-zero';

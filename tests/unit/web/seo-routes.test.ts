@@ -10,11 +10,13 @@ const site = new URL('https://catalog.example:8443');
 describe('A1 static SEO routes', () => {
   it('renders four distinct bilingual records alongside the legacy workbenches', () => {
     expect(() => validateRoutes()).not.toThrow();
-    expect(pages).toHaveLength(24);
+    expect(pages).toHaveLength(26);
     expect(LAUNCH_ROUTES).toEqual([
       '/', '/shopify-price-update-diff', salla, '/ar' + salla, shopify, '/ar' + shopify,
       '/csv-viewer-and-validator', '/supplier-csv-to-salla-zid', '/ar/supplier-csv-to-salla-zid', '/merge-excel-csv-files', '/import-csv-to-qbo',
       '/compare-excel-csv-files', '/shopify-bulk-image-alt-text-csv',
+      '/csv-utf8-bom-converter',
+      '/shopify-salla-csv-templates',
     ]);
     for (const [path, action] of [[salla, 'salla-zid'], [shopify, 'repair']]) {
       const alternatePaths = { en: path, ar: '/ar' + path, 'x-default': path };
@@ -63,6 +65,9 @@ describe('guided landing actions', () => {
     expect(readGuidedTaskHash('#task=repair')).toEqual({ id: 'repair', demo: false });
     expect(readGuidedTaskHash('#task=repair&demo=1')).toEqual({ id: 'repair', demo: true });
     expect(readGuidedTaskHash('#task=salla-zid&demo=1')).toEqual({ id: 'salla-zid', demo: true });
+    expect(mountSitePath(guidedDemoPath('encoding-inspector'), '/tools/import-medic/')).toBe('/tools/import-medic/#task=encoding-inspector&demo=1');
+    expect(mountSitePath(guidedDemoPath('starter-templates'), '/import-medic/')).toBe('/import-medic/#task=starter-templates&demo=1');
+    expect(readGuidedTaskHash('#task=cli-recipe&demo=1')).toEqual({ id: 'cli-recipe', demo: true });
     for (const hash of ['#task=verify&demo=1', '#task=repair&demo=0', '#task=repair&demo=1&extra=1', '?task=repair&demo=1']) {
       expect(readGuidedTaskHash(hash), hash).toBeUndefined();
     }

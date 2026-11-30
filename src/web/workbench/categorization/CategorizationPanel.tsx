@@ -1,4 +1,4 @@
-import { GuidedActions, guidedProgress } from '../GuidedExperience';
+import { GuidedActions, guidedProgress } from '../GuidedBindings';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   hasCategorizationHeaders, maxRulePackBytes, serializeRulePack, validateRulePack,

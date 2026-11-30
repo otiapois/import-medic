@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { repairCsvWithBytes } from '../../../src/core';
 import { decodeCsv, parseCsv } from '../../../src/core/csv';
 import { sheetDiffFilenames } from '../../../src/core/diff/sheet-diff';
+import { transcodeFilenames } from '../../../src/core/encoding/mojibake-inspector';
 import { inlineRepairFilenames } from '../../../src/core/inline-repair/engine';
 import { maxMenaCatalogSourceBytes, menaCatalogFilenames } from '../../../src/core/mena-catalog/engine';
 import { mergeFilenames } from '../../../src/core/merge/multi-file-merger';
@@ -18,6 +19,7 @@ import { altTextFilenames } from '../../../src/core/seo-alt/alt-text-auditor';
 import { createSupplierRecipe, serializeSupplierRecipe } from '../../../src/core/shopify-price-diff/recipe';
 import { serializeWorkspaceProfile } from '../../../src/core/shopify-price-diff/workspace-profile';
 import { buildSupplierMapperDemo, supplierMapperAuditFilename } from '../../../src/core/supplier-mapper/engine';
+import { generateStoreCsvStarter, starterTemplateAuditFilename, storeCsvStarterTargets } from '../../../src/core/templates/store-csv-starters';
 import { listWorkbookSheets } from '../../../src/core/xlsx';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
@@ -54,6 +56,79 @@ beforeAll(() => {
   scratch = mkdtempSync(resolve(directory, 'run-'));
 });
 afterAll(() => { if (scratch) rmSync(scratch, { recursive: true, force: true }); });
+
+describe('A12 transcode and starter CLI', () => {
+  // Cold tsx startups can compete with the full fuzz worker on Windows.
+  const spawnTimeout = 75_000;
+  const testTimeout = 3 * spawnTimeout + 15_000;
+
+  it('holds ambiguous encoding and rechecks the source and emitted bytes after a confirmed override', () => {
+    const input = fixture('encoding/windows-1256-products.csv');
+    const held = resolve(scratch, 'transcode-encoding-held');
+    verifyReceipt('transcode-utf8', 2, 'blocked', held, ['--input', input],
+      { input }, [transcodeFilenames.audit], undefined, spawnTimeout);
+    const heldAudit = JSON.parse(readFileSync(resolve(held, transcodeFilenames.audit), 'utf8'));
+    expect(heldAudit).toMatchObject({ diagnostics: [{ code: 'ambiguous-encoding' }], mojibakeApplied: false });
+    expect(heldAudit.custody).not.toHaveProperty('outputSha256');
+    const ready = resolve(scratch, 'transcode-encoding-ready');
+    verifyReceipt('transcode-utf8', 0, 'ready', ready, ['--input', input, '--source-encoding', 'windows-1256', '--delimiter', 'semicolon'],
+      { input }, [transcodeFilenames.csv, transcodeFilenames.audit], undefined, spawnTimeout);
+    const output = readFileSync(resolve(ready, transcodeFilenames.csv));
+    expect(output).toEqual(Buffer.from('\uFEFFSKU,Name\r\n00123,سعودي\r\n00881,كوب', 'utf8'));
+    expect(JSON.parse(readFileSync(resolve(ready, transcodeFilenames.audit), 'utf8'))).toMatchObject({
+      encoding: 'windows-1256', delimiter: ';', rowCount: 2, mojibakeApplied: false,
+      custody: { sourceSha256: digest(readFileSync(input)), outputSha256: digest(output), outputByteLength: output.length },
+    });
+  }, testTimeout);
+
+  it('withholds the native CSV for formula risk and preserves already encoded mojibake text in ready files', () => {
+    const formula = content('encoding-formula.csv', 'SKU,Name\r\n00123,"=1+1"');
+    const held = resolve(scratch, 'transcode-formula-held');
+    verifyReceipt('transcode-utf8', 2, 'blocked', held, ['--input', formula],
+      { input: formula }, [transcodeFilenames.audit], undefined, spawnTimeout);
+    expect(JSON.parse(readFileSync(resolve(held, transcodeFilenames.audit), 'utf8'))).toMatchObject({
+      diagnostics: [{ code: 'formula-risk', line: 2, column: 2 }],
+    });
+
+    const source = fixture('encoding/utf8-mojibake-products.csv');
+    const ready = resolve(scratch, 'transcode-mojibake-preview');
+    verifyReceipt('transcode-utf8', 0, 'ready', ready, ['--input', source],
+      { input: source }, [transcodeFilenames.csv, transcodeFilenames.audit], undefined, spawnTimeout);
+    const output = readFileSync(resolve(ready, transcodeFilenames.csv));
+    expect(parseCsv(decodeCsv(output).text).records.slice(1).map(({ cells }) => cells)).toEqual([
+      ['00123', 'Ø³Ø¹ÙˆØ¯ÙŠ'], ['00881', 'cafÃ©'],
+    ]);
+    expect(JSON.parse(readFileSync(resolve(ready, transcodeFilenames.audit), 'utf8'))).toMatchObject({
+      mojibakeApplied: false, mojibake: [{ before: 'Ø³Ø¹ÙˆØ¯ÙŠ', after: 'سعودي' }, { before: 'cafÃ©', after: 'café' }],
+    });
+  }, testTimeout);
+
+  it.each(storeCsvStarterTargets)('writes deterministic local-preflight %s starter and output-only custody', target => {
+    const outDir = resolve(scratch, 'starter-' + target);
+    const starter = generateStoreCsvStarter(target);
+    verifyReceipt('starter-template', 0, 'ready', outDir, ['--target', target], {},
+      [starter.filename, starterTemplateAuditFilename], undefined, spawnTimeout);
+    expect(Uint8Array.from(readFileSync(resolve(outDir, starter.filename)))).toEqual(starter.bytes);
+    expect(JSON.parse(readFileSync(resolve(outDir, starterTemplateAuditFilename), 'utf8'))).toMatchObject({
+      target, rowCount: 2, status: 'ready', diagnostics: [],
+    });
+  }, testTimeout);
+
+  it('rejects mode-specific unknown flags and invalid choices before writing an output directory', () => {
+    const outDir = resolve(scratch, 'invalid-a12');
+    for (const argumentsToCheck of [
+      ['--mode', 'transcode-utf8', '--target', 'shopify-products'],
+      ['--mode', 'transcode-utf8', '--delimiter', 'pipe'],
+      ['--mode', 'starter-template', '--target', 'unknown-store'],
+    ]) {
+      const run = cli([...argumentsToCheck, '--out-dir', outDir], root, spawnTimeout);
+      expect(run.status).toBe(1);
+      expect(run.stderr).not.toBe('');
+      expect(run.stdout).toBe('');
+    }
+    expect(() => readdirSync(outDir)).toThrow();
+  }, testTimeout);
+});
 
 describe('A10 sheet-diff and alt-text-audit CLI', () => {
   const spawnTimeout = 75_000;

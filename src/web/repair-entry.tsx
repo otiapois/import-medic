@@ -1,6 +1,3 @@
-import { App } from './App';
-import { hydrate } from './hydrate';
-import type { WorkbenchClientPage } from './seo/routes';
-import { RepairSettingsWorkbench } from './RepairSettingsWorkbench';
+import { startHydration } from './startup';
 
-hydrate<WorkbenchClientPage>((page, readStaticHtml) => <App page={page} workbench={RepairSettingsWorkbench} staticHtml={readStaticHtml()} />);
+startHydration(() => import('./repair-client'));

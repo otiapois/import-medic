@@ -10,8 +10,9 @@ import { InspectionIssues, InspectionRows } from './InspectionDetails';
 import { LocalCliCommand } from './LocalCliCommand';
 import type { GeneratedPairSource } from './PriceDiffWorkbench';
 import { PriceFileInput } from './PriceFileInput';
-import { GuidedActions, guidedProgress, useGuidedProgress } from './GuidedExperience';
-import { useWorkerSession, WorkerStatus } from './workerSession';
+import { GuidedActions, guidedProgress, useGuidedProgress } from './GuidedBindings';
+import { useWorkerSession } from './workerSession';
+import { WorkerStatus } from './WorkerStatus';
 import { PRICE_UPDATE_PLATFORMS } from './WorkspaceProfile';
 
 const CatalogHygienePanel = lazy(() => import('./catalog-hygiene/CatalogHygienePanel'));
