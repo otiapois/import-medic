@@ -14,13 +14,14 @@ import { mountSitePath } from './seo/base-path.mjs';
 import { CSV_VIEWER_DEMO_HASH } from './seo/demo-intent';
 import { GuidedActions, guidedProgress, useGuidedRequest } from './workbench/GuidedExperience';
 import { LocalCliCommand } from './workbench/LocalCliCommand';
-import type { Results as RepairResults } from './workbench/Results';
+import type * as RepairViews from './workbench/Results';
 import { ModeNavigation } from './workbench/ModeNavigation';
 import { useSignoffBranding } from './workbench/SignoffBrandingContext';
 import { TabBar } from './workbench/TabBar';
 import { downloadFile } from './workbench/downloadFile';
 import type { RepairDownload } from './workbench/downloads';
 import { useWorkerSession, WorkerStatus } from './workbench/workerSession';
+import { useUiLocale } from './i18n/useUiLocale';
 
 const LateRepairSettings = lazy(() => import('./RepairSettings'));
 const CategorizationPanel = lazy(() => import('./workbench/categorization/CategorizationPanel'));
@@ -50,6 +51,7 @@ export function Workbench({ initialPlatform, accountingHome = false, active = tr
   settings?: ComponentType<RepairSettingsProps>;
 }) {
   const { branding } = useSignoffBranding();
+  const { t } = useUiLocale();
   const id = useId();
   const [platform, setPlatform] = useState(initialPlatform);
   const [source, setSource] = useState<SourceFile | null>(null);
@@ -57,7 +59,8 @@ export function Workbench({ initialPlatform, accountingHome = false, active = tr
   const [edits, setEdits] = useState<ManualCellEdit[]>([]);
   const [sourceVersion, setSourceVersion] = useState(0);
   const [dragging, setDragging] = useState(false);
-  const [fileError, setFileError] = useState('');
+  const [invalidFile, setInvalidFile] = useState(false);
+  const fileError = invalidFile ? t('Choose one file with a .csv extension.') : '';
   const [confirmedSuggestion, setConfirmedSuggestion] = useState(false);
   const [categorizationOpened, setCategorizationOpened] = useState(false);
   const [categorizationOpen, setCategorizationOpen] = useState(false);
@@ -71,7 +74,7 @@ export function Workbench({ initialPlatform, accountingHome = false, active = tr
   const isFreshBooks = platform === 'freshbooks-expenses';
   const inputs = useMemo(() => ({ source, platform, options, edits }), [source, platform, options, edits]);
   const [report, setReport] = useState<{
-    result: RepairSummary; worker: WorkbenchWorker; inputs: typeof inputs; Results: typeof RepairResults;
+    result: RepairSummary; worker: WorkbenchWorker; inputs: typeof inputs; views: typeof RepairViews;
   } | null>(null);
   const current = !paused && report?.inputs === inputs;
   const suggestions = !current || source?.sample ? [] : report?.result.suggestions ?? [];
@@ -94,12 +97,12 @@ export function Workbench({ initialPlatform, accountingHome = false, active = tr
         if (!isCurrent()) throw new Error('The file selection changed.');
         loaded.current = { worker, source };
       }
-      const [result, { Results }] = await Promise.all([
+      const [result, views] = await Promise.all([
         worker.request({ type: 'repair', platform, options, edits }, update),
         import('./workbench/Results'),
       ]);
-      return { result, Results };
-    }, ({ result, Results }, worker) => setReport({ result, worker, inputs, Results }), 'repairing');
+      return { result, views };
+    }, ({ result, views }, worker) => setReport({ result, worker, inputs, views }), 'repairing');
   }, [inputs, paused, run]);
 
   function replaceSource(next: SourceFile | null) {
@@ -108,7 +111,7 @@ export function Workbench({ initialPlatform, accountingHome = false, active = tr
     setReport(null);
     setSource(next);
     setEdits([]);
-    setFileError('');
+    setInvalidFile(false);
     setConfirmedSuggestion(false);
     setSourceVersion((version) => version + 1);
   }
@@ -137,7 +140,7 @@ export function Workbench({ initialPlatform, accountingHome = false, active = tr
     if (!files.length) return;
     if (files.length !== 1 || !/\.csv$/i.test(files[0].name)) {
       replaceSource(null);
-      setFileError('Choose one file with a .csv extension.');
+      setInvalidFile(true);
       return;
     }
     replaceSource({ file: files[0], filename: files[0].name, sample: false });
@@ -176,14 +179,14 @@ export function Workbench({ initialPlatform, accountingHome = false, active = tr
   }
 
   return (
-    <section className="workbench" aria-label="CSV repair workbench">
+    <section className="workbench" aria-label={t('CSV repair workbench')}>
       <div className="workbench-input">
         {accountingHome ? null : <ModeNavigation current="repair" />}
         <div className="workbench-platforms">
-          <h2>Choose a platform</h2>
+          <h2>{t('Choose a platform')}</h2>
           <TabBar
             id={id}
-            label="Import platform"
+            label={t('Import platform')}
             items={PLATFORMS}
             active={platform}
             onChange={selectPlatform}
@@ -198,7 +201,7 @@ export function Workbench({ initialPlatform, accountingHome = false, active = tr
           aria-labelledby={`${id}-${platform}-tab`}
         >
           <div className="workbench-file">
-            <h2 id={`${id}-file-heading`} tabIndex={-1}>Add a CSV file</h2>
+            <h2 id={`${id}-file-heading`} tabIndex={-1}>{t('Add a CSV file')}</h2>
             <div
               className="drop-zone"
               data-dragging={dragging}
@@ -216,7 +219,7 @@ export function Workbench({ initialPlatform, accountingHome = false, active = tr
               onDrop={dropFile}
             >
               <span className="file-symbol" aria-hidden="true">↑</span>
-              <p>Drop a CSV file here</p>
+              <p>{t('Drop a CSV file here')}</p>
               <div className="file-picker">
                 <input
                   className="sr-only"
@@ -229,7 +232,7 @@ export function Workbench({ initialPlatform, accountingHome = false, active = tr
                     input.value = '';
                   }}
                 />
-                <label className="button button-primary" htmlFor={`${id}-file`}>Choose CSV file</label>
+                <label className="button button-primary" htmlFor={`${id}-file`}>{t('Choose CSV file')}</label>
               </div>
             </div>
             <GuidedActions taskId="repair" active={active && !categorizationOpen}
@@ -244,7 +247,7 @@ export function Workbench({ initialPlatform, accountingHome = false, active = tr
               })}>
               {checked?.canDownload && !checked.warnings && !checked.needsManualReviewCount ? (
                 <button className="button button-primary button-small guided-ready" type="button" disabled={Boolean(progress)}
-                  onClick={() => download('repair-csv')}>Save checked CSV</button>
+                  onClick={() => download('repair-csv')}>{t('Save checked CSV')}</button>
               ) : null}
             </GuidedActions>
             <div className="workbench-file-actions">
@@ -255,39 +258,32 @@ export function Workbench({ initialPlatform, accountingHome = false, active = tr
               >
                 {isXero ? 'Load Synthetic Xero Balance Break Demo'
                   : isFreshBooks ? 'Load Synthetic FreshBooks Sample'
-                    : 'Try a Broken Sample CSV'}
+                    : t('Try a Broken Sample CSV')}
               </button>
               {source ? (
                 <div className="selected-file">
                   <span title={source.filename}>{source.filename}</span>
-                  <button className="text-button" type="button" onClick={() => { replaceSource(null); document.getElementById(`${id}-file`)?.focus(); }}>Clear file</button>
+                  <button className="text-button" type="button" onClick={() => { replaceSource(null); document.getElementById(`${id}-file`)?.focus(); }}>{t('Clear file')}</button>
                 </div>
               ) : null}
             </div>
             <WorkerStatus progress={progress} paused={paused} finished={finished} error={error} focusHeading={`${id}-file-heading`}
               onCancel={() => { setReport(null); cancel(); }} onResume={resume} />
             {fileError ? <p className="file-message file-error" role="alert">{fileError}</p> : null}
-            {suggestions.length && !confirmedSuggestion ? (
-              <div className="platform-suggestion" role="region" aria-label="Platform suggestion">
-                <p role="status">{suggestions.length > 1 ? 'These headers fit more than one platform. Confirm which format you want to use.' : `The headers look like ${suggestions[0].provider}. Use this suggestion to confirm your platform.`}</p>
-                <div>
-                  {suggestions.map(({ platform: suggested, provider }) => (
-                    <button type="button" key={suggested} className="button button-secondary button-small" onClick={() => {
-                      selectPlatform(suggested);
-                      setConfirmedSuggestion(true);
-                      document.getElementById(`${id}-${suggested}-tab`)?.focus();
-                    }}>Use {provider}</button>
-                  ))}
-                </div>
-              </div>
+            {report && suggestions.length && !confirmedSuggestion ? (
+              <report.views.PlatformSuggestion suggestions={suggestions} onConfirm={suggested => {
+                selectPlatform(suggested);
+                setConfirmedSuggestion(true);
+                document.getElementById(`${id}-${suggested}-tab`)?.focus();
+              }} />
             ) : null}
           </div>
-          <aside className="workbench-sidebar" aria-label="Privacy and import settings">
+          <aside className="workbench-sidebar" aria-label={t('Privacy and import settings')}>
             <div className="privacy-note">
               <span className="privacy-symbol" aria-hidden="true" />
               <div>
-                <p><strong>100% Local in Your Browser</strong></p>
-                <p>Your CSV never leaves this device. Verify in the DevTools Network tab.</p>
+                <p><strong>{t('100% Local in Your Browser')}</strong></p>
+                <p>{t('Your CSV never leaves this device. Verify in the DevTools Network tab.')}</p>
               </div>
             </div>
             {platform !== 'shopify-products' ? (
@@ -298,14 +294,14 @@ export function Workbench({ initialPlatform, accountingHome = false, active = tr
               <div className="platform-note">
                 <h3>Shopify Products CSV</h3>
                 <p>Check product headers, variant prices, duplicate SKUs, and image URLs before importing.</p>
-                <a className="text-button" href={mountSitePath(SHOPIFY_PRICE_UPDATE_PATH, import.meta.env.BASE_URL)}>Compare a supplier price sheet</a>
+                <a className="text-button" href={mountSitePath(SHOPIFY_PRICE_UPDATE_PATH, import.meta.env.BASE_URL)}>{t('Compare a supplier price sheet')}</a>
               </div>
             )}
           </aside>
         </div>
       </div>
       {report ? (
-        <report.Results
+        <report.views.Results
           key={`${platform}-${sourceVersion}`}
           result={report.result}
           worker={report.worker}

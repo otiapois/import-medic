@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import type { BomMeta, SupplierMeta } from '../../core/worker/protocol';
 import type { ShopifyMarket } from '../../core/shopify-price-diff/markets';
-import type { LocalFile, PriceMapping, RecipeLoad } from './PriceDiffWorkbench';
+import type { LocalFile, MappingDrafts, PriceMapping, RecipeLoad } from './PriceDiffWorkbench';
 import { PriceDiffIssues } from './PriceDiffIssues';
 import { PriceFileInput } from './PriceFileInput';
 
@@ -149,11 +149,17 @@ export function SupplierFileDetails({ supplier, mapping, recipe, recipeErrors, s
   );
 }
 
+function clearMarketConfirmations(drafts: MappingDrafts): MappingDrafts {
+  return Object.fromEntries(Object.entries(drafts).map(([id, draft]) => [id, {
+    ...draft, selection: { ...draft.selection, confirmed: false, sameCurrencyConfirmed: false, fxRateConfirmed: false },
+  }]));
+}
+
 export function TargetPriceList({ heading, markets, market, onChange }: {
   heading: string;
   markets: readonly ShopifyMarket[];
   market?: ShopifyMarket;
-  onChange: (name: string | undefined) => void;
+  onChange: (name: string | undefined, resetDrafts: typeof clearMarketConfirmations) => void;
 }) {
   const id = heading + '-target';
   const help = id + '-help';
@@ -162,7 +168,7 @@ export function TargetPriceList({ heading, markets, market, onChange }: {
       <div className="price-sheet">
         <label htmlFor={id}>Target price list</label>
         <select id={id} value={market?.name ?? ''} aria-describedby={help}
-          onChange={(event) => onChange(event.currentTarget.value || undefined)}>
+          onChange={(event) => onChange(event.currentTarget.value || undefined, clearMarketConfirmations)}>
           <option value="">Base store (Variant Price)</option>
           {markets.map(({ name, priceHeader }) => <option key={name} value={name}>{priceHeader}</option>)}
         </select>
@@ -188,14 +194,22 @@ export function BomFileDetails({ file, metadata, reading, error, reviewReady, on
   reading: boolean;
   error: string;
   reviewReady: boolean;
-  onLoad: (choices: FileList) => void;
+  onLoad: (file: LocalFile | undefined, error?: string) => void;
   onClear: () => void;
 }) {
   return (
     <>
       <p className="field-help">Required columns are Bundle SKU, Component SKU, and Quantity. Assembly Cost is optional. XLSX needs one visible worksheet.</p>
       <PriceFileInput side="bom" field={BOM_FIELD} showTitle={false} file={file}
-        message={{ reading, error }} onLoad={onLoad} onClear={onClear} clearLabel="Remove Bundle BOM sheet">
+        message={{ reading, error }} onLoad={(choices) => {
+          if (!choices.length) return;
+          const [file] = choices;
+          if (choices.length !== 1 || !/\.(csv|xlsx)$/i.test(file.name)) {
+            onLoad(undefined, 'Choose one Bundle BOM file with a .csv or .xlsx extension.');
+            return;
+          }
+          onLoad({ file, synthetic: false });
+        }} onClear={onClear} clearLabel="Remove Bundle BOM sheet">
         {metadata ? <p className="field-help">
           {metadata.worksheet ? <>Worksheet <strong>{metadata.worksheet}</strong> · </> : null}
           {metadata.rowCount.toLocaleString('en-US')} {metadata.rowCount === 1 ? 'BOM row' : 'BOM rows'}

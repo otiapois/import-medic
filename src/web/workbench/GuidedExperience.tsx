@@ -7,7 +7,7 @@ import { mountSitePath } from '../seo/base-path.mjs';
 import { readGuidedTaskHash } from '../seo/demo-intent';
 import { SHOPIFY_PRICE_UPDATE_PATH, SUPPLIER_MAPPER_HASH } from '../seo/navigation';
 import type { GuidedPageData } from '../seo/routes';
-import './guided-experience.css';
+import { useUiLocale } from '../i18n/useUiLocale';
 
 type Request = { task: GuidedTask; demoHash?: string };
 type StepLabels = readonly [string, string, string];
@@ -34,12 +34,15 @@ export function GuidedTaskLink({ task, className, selected, compactTitle, childr
   task: GuidedTask; className: string; selected?: boolean; compactTitle?: string; children?: ReactNode;
 }) {
   const followTask = useContext(TaskNavigation);
+  const { t } = useUiLocale();
+  const title = task.id === 'salla-zid' ? t('Check Salla / Zid CSV')
+    : task.id === 'order-picklist' ? t('Build Warehouse Pick List') : task.title;
   return (
     <a className={className} href={mountSitePath(`${task.route}#task=${task.id}`, import.meta.env.BASE_URL)}
-      aria-current={selected || undefined} aria-label={compactTitle ? task.title : undefined}
+      aria-current={selected || undefined} aria-label={compactTitle ? title : undefined}
       onClick={(event) => followTask?.(event, task)}>
-      {compactTitle ? <><span className="guided-featured-full">{task.title}</span><span className="guided-featured-compact">{compactTitle}</span></>
-        : children ?? task.title}
+      {compactTitle ? <><span className="guided-featured-full">{title}</span><span className="guided-featured-compact">{compactTitle}</span></>
+        : children ?? title}
     </a>
   );
 }
@@ -48,6 +51,7 @@ const STEPS = ['Add files or try demo', 'Check green/red changes', 'Download saf
 const INITIAL: Progress = deriveGuidedStepState({ status: 'idle' });
 
 export function GuidedExperience({ route, guide, children }: { route: GuidedTask['route']; guide: GuidedPageData; children: ReactNode }) {
+  const { copy, t } = useUiLocale();
   const [request, setRequest] = useState<Request | null>(null);
   const [mapperOpen, setMapperOpen] = useState(false);
   const [group, setGroup] = useState<string>();
@@ -97,6 +101,7 @@ export function GuidedExperience({ route, guide, children }: { route: GuidedTask
 
   const progress = snapshot?.progress ?? INITIAL;
   const currentGroup = guide.groups.find(({ id }) => id === group);
+  const nextAction = copy?.nextAction[progress.status] ?? progress.nextAction;
 
   function followTask(event: MouseEvent<HTMLAnchorElement>, task: GuidedTask) {
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || task.route !== route) return;
@@ -115,17 +120,17 @@ export function GuidedExperience({ route, guide, children }: { route: GuidedTask
       <GuidedSession.Provider value={updates}>
         <section className="guided-launcher" aria-labelledby="guided-task-heading">
           <div className="guided-launcher-heading">
-            <h2 id="guided-task-heading">What do you need to do?</h2>
+            <h2 id="guided-task-heading">{t('What do you need to do?')}</h2>
             <div className="guided-featured-links">
               <GuidedTaskLink className="guided-featured" task={guide.featured} />
-              <GuidedTaskLink className="guided-featured" task={guide.orderPicklist} compactTitle="Pick List" />
+              <GuidedTaskLink className="guided-featured" task={guide.orderPicklist} compactTitle={t('Pick List')} />
             </div>
           </div>
           <div className="guided-pillars">
             {guide.groups.map(({ id, title }) => (
               <button key={id} type="button" aria-expanded={group === id} aria-controls="guided-task-options"
                 onClick={() => setGroup(group === id ? undefined : id)}>
-                <span>{title}</span><span className="guided-disclosure" aria-hidden="true" />
+                <span>{copy?.groupNames[id] ?? title}</span><span className="guided-disclosure" aria-hidden="true" />
               </button>
             ))}
           </div>
@@ -133,9 +138,9 @@ export function GuidedExperience({ route, guide, children }: { route: GuidedTask
             {currentGroup && <Suspense><GuidedTaskOptions tasks={currentGroup.tasks} onFollow={followTask} /></Suspense>}
           </ul>
         </section>
-        <section className="guided-strip" aria-label="Guided progress" data-step={progress.step} data-status={progress.status}>
+        <section className="guided-strip" aria-label={t('Guided progress')} data-step={progress.step} data-status={progress.status}>
           <ol>
-            {(progress.labels ?? STEPS).map((label, index) => {
+            {(progress.labels ?? STEPS.map(label => t(label))).map((label, index) => {
               const step = index + 1;
               return (
                 <li key={label} aria-current={progress.step === step ? 'step' : undefined} data-complete={step < progress.step}>
@@ -145,7 +150,7 @@ export function GuidedExperience({ route, guide, children }: { route: GuidedTask
               );
             })}
           </ol>
-          <p role="status" aria-atomic="true">{progress.nextAction}</p>
+          <p role="status" aria-atomic="true">{nextAction}</p>
         </section>
         {children}
       </GuidedSession.Provider>
@@ -181,7 +186,7 @@ export function guidedProgress({ blocked, pending, ready, checkedWithoutDownload
   };
 }
 
-export function GuidedActions({ taskId, active = true, progress, steps, onDemo, demoDisabled, demoLabel = 'Try Live Demo (No File Needed)', children }: {
+export function GuidedActions({ taskId, active = true, progress, steps, onDemo, demoDisabled, demoLabel, children }: {
   taskId: GuidedTask['id'];
   active?: boolean;
   progress?: GuidedStepInput;
@@ -191,6 +196,7 @@ export function GuidedActions({ taskId, active = true, progress, steps, onDemo, 
   demoLabel?: string;
   children?: ReactNode;
 }) {
+  const { t } = useUiLocale();
   const updates = useContext(GuidedSession);
   const request = useContext(TaskRequest);
   const intake = useRef<HTMLDivElement>(null);
@@ -203,15 +209,15 @@ export function GuidedActions({ taskId, active = true, progress, steps, onDemo, 
   }, [active, demoDisabled, request, taskId, updates]);
   if (!updates || !active) return null;
   return (
-    <div className="guided-actions" role="group" aria-label="Files and examples for this task" tabIndex={-1} ref={intake}>
-      <button className="button button-secondary button-small" type="button" onClick={onDemo} disabled={demoDisabled}>{demoLabel}</button>
+    <div className="guided-actions" role="group" aria-label={t('Files and examples for this task')} tabIndex={-1} ref={intake}>
+      <button className="button button-secondary button-small" type="button" onClick={onDemo} disabled={demoDisabled}>{demoLabel ?? t('Try Live Demo (No File Needed)')}</button>
       {taskId !== updates.featuredId ? (
         <>
           <button className="guided-template" type="button" onClick={async () => {
             const { downloadStarterCsv } = await import('./GuidedTaskOptions');
             await downloadStarterCsv(taskId);
           }}>
-            Download Sample CSV Template
+            {t('Download Sample CSV Template')}
           </button>
           <span className="guided-starter-for">Template for {updates.findTask(taskId)!.starterFor}.</span>
         </>

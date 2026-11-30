@@ -1,7 +1,7 @@
 import type { DiagnosticCategory } from '../diagnostic-summary';
 import { createMenaFactCheck, csvHeader, csvRow, defaultMenaChunkBytes, menaCatalogFilenames, menaCsvEncoder, verifyCsv } from './output';
-import { menaSeverityOrder, scanMenaCatalog, type CatalogRow, type CatalogScan } from './source';
-import type { MenaCatalogCsv, MenaCatalogInput, MenaCatalogPriceChange, MenaCatalogResult } from './types';
+import { menaSeverityOrder, scanMenaCatalog, type CatalogCellEdits, type CatalogRow, type CatalogScan } from './source';
+import type { MenaCatalogCsv, MenaCatalogInput, MenaCatalogPriceChange, MenaCatalogProgress, MenaCatalogResult } from './types';
 
 export { buildMenaCatalogTrapDemo } from './demo';
 export { createMenaCatalogAudit, defaultMenaChunkBytes, menaCatalogFilenames } from './output';
@@ -118,10 +118,18 @@ function buildRollback(
   return verifyCsv(menaCatalogFilenames.rollback, header, headerText, rows, rowText);
 }
 
-export function preflightMenaCatalog(input: MenaCatalogInput): MenaCatalogResult {
+export function preflightMenaCatalog(
+  input: MenaCatalogInput, onProgress?: (progress: MenaCatalogProgress) => void,
+): MenaCatalogResult {
+  return runMenaCatalogPreflight(input, onProgress).result;
+}
+
+export function runMenaCatalogPreflight(
+  input: MenaCatalogInput, onProgress?: (progress: MenaCatalogProgress) => void, edits?: CatalogCellEdits,
+): { result: MenaCatalogResult; current: CatalogScan; previous?: CatalogScan } {
   const { source, baseline, preset, strict = false, maxChunkBytes = defaultMenaChunkBytes,
     maxRowsPerChunk = Number.MAX_SAFE_INTEGER } = input;
-  const current = scanMenaCatalog(source, preset, 'current');
+  const current = scanMenaCatalog(source, preset, 'current', onProgress, edits);
   const previous = baseline && scanMenaCatalog(baseline, preset, 'baseline');
   const compared = previous && comparePrices(current, previous);
   const optionsValid = [maxChunkBytes, maxRowsPerChunk].every(value => Number.isSafeInteger(value) && value > 0);
@@ -175,7 +183,7 @@ export function preflightMenaCatalog(input: MenaCatalogInput): MenaCatalogResult
       }
     }
   }
-  return {
+  const result: MenaCatalogResult = {
     status, parts, rollback, rollbackStatus, diagnostics, factCheck: compared?.factCheck ?? null,
     diagnosticSummary: {
       filename: source.filename, preset, categories,
@@ -197,4 +205,6 @@ export function preflightMenaCatalog(input: MenaCatalogInput): MenaCatalogResult
       omittedDiagnostics: blockers + reviewRequired + safeAutoFixes - diagnostics.length,
     },
   };
+  onProgress?.({ rowsParsed: current.rowCount, percent: 100 });
+  return { result, current, previous };
 }

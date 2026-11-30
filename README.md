@@ -8,12 +8,14 @@ On the Accounting Workbench or Price Update Studio, open **What do you need to d
 
 [Open ImportMedic on GitHub Pages](https://otiapois.github.io/import-medic/)
 
-Use the link above for the hosted demo. Build this v3.6.0 source locally to try the entry pages listed below. In the default local preview, open the same paths without the `/import-medic` prefix. GitHub Pages serves the entry pages once the owner publishes a build that includes them. The CSV viewer and supplier mapping pages first appear in v3.6.0.
+Use the link above for the hosted demo. Build v3.7.0 locally to try the language switcher and catalog repair described here. In the default local preview, open the paths below without the `/import-medic` prefix. GitHub Pages serves these features and entry pages once the owner publishes a build that includes them.
 
 - Salla / Zid CSV import preflight · [English](https://otiapois.github.io/import-medic/salla-zid-csv-import-fix/) · [العربية](https://otiapois.github.io/import-medic/ar/salla-zid-csv-import-fix/)
 - Shopify / WooCommerce CSV repair · [English](https://otiapois.github.io/import-medic/shopify-woocommerce-csv-repair/) · [العربية](https://otiapois.github.io/import-medic/ar/shopify-woocommerce-csv-repair/)
 - CSV viewer and validator · [English](https://otiapois.github.io/import-medic/csv-viewer-and-validator/)
 - Supplier sheet to Salla, Zid, or Shopify · [English](https://otiapois.github.io/import-medic/supplier-csv-to-salla-zid/) · [العربية](https://otiapois.github.io/import-medic/ar/supplier-csv-to-salla-zid/)
+
+Select **English**, **العربية**, or **简体中文** in the workbench footer to change the interface language while keeping your open task and selected files. Arabic displays right-to-left. The CSV headers and values retain their original text.
 
 Use the bundled samples to try the existing Salla catalog preflight and Shopify Products fixer. Your own CSV and XLSX files are local engine inputs. The v3.5.0 before-and-after diagnostic helper summarizes findings and unchanged healthy rows from the current result. A sample result covers only its own input. Network observations, when supplied, identify the window measured. [Diagnostic summary contract](docs/subsystems/commercial-and-seo.md#before-and-after-diagnostic-summary)
 
@@ -82,8 +84,8 @@ Open **Shortcuts (?)** or press `?` outside text entry. Press `/` to focus workb
 ### Check a Salla or Zid catalog CSV
 
 1. Choose **Check Salla / Zid CSV** in **What do you need to do?**. Pick **Salla** or **Zid** and add the new CSV. Optionally add a previous CSV for price comparison, or select **Try 10-Row Realistic Trap Sample**. Use the column names in the matching local profile. [Profile headers and platform guides](docs/subsystems/mena-catalog-preflight.md#local-csv-profiles)
-2. Read the traffic lights. Red blocks the whole batch. Yellow calls for a manual correction, such as recovering `10-Oct` from the original source or deciding what `299.50 ريال` means. Correct both colors in the source and run the check again. Each finding points to the file and physical line, with SKU and variant when available. Green covers safe changes such as trimming space around valid image links, while exact text such as SKU `00419` keeps its leading zeros.
-3. When all rows pass, choose **Download Ready Pack** or save the individual files. Each UTF-8 CSV part includes a BOM and the same headers, and defaults to strictly less than 5,000,000 bytes, including the BOM. The audit includes SHA-256 fingerprints. If you added a previous CSV, open the offline A4/Letter card to review eligible changes and check **Store CSV**, **Product Page**, **Promo Caption**, and **Video Subtitles**. A scoped rollback CSV is available when earlier prices can be restored for eligible rows. Confirm your store's active template, mapping, and import settings before uploading the CSVs yourself. [File scope and hold behavior](docs/subsystems/mena-catalog-preflight.md)
+2. Follow the parsing progress and cancel if you need to replace the file. Red and yellow findings hold browser export. Each finding points to the file and physical line, with SKU and variant when available. For supported current-file findings, review the proposed SKU or image correction, enter a known missing price, or confirm removal of currency text from a price such as `299.50 ريال`. Use undo or redo to review the active edits. Recover ambiguous values such as `10-Oct` from the original source, then check the corrected file again. [Inline repair and hold rules](docs/subsystems/mena-catalog-preflight.md#inline-repair)
+3. When all rows pass, choose **Download Ready Pack** or save the individual files. Each UTF-8 CSV part includes a BOM and the same headers, and defaults to strictly less than 5,000,000 bytes, including the BOM. Review the exact cell edits and original rollback when available. If you added a previous CSV, open the offline A4/Letter card to review eligible changes and check **Store CSV**, **Product Page**, **Promo Caption**, and **Video Subtitles**. The separate price rollback covers eligible historical price changes. Confirm your store's active template, mapping, and import settings before uploading the CSVs yourself. [File scope and SHA-256](docs/subsystems/mena-catalog-preflight.md#prices-rollback-and-sha-256)
 
 ### Audit catalog SKUs and barcodes
 
@@ -337,11 +339,14 @@ Use a separate output directory for each run. Completed explicit modes write `cu
 | `rma-reconcile` | A refund ledger, resellable-only stock delta, damaged and quarantine ledger, JSON audit, and branded offline RMA sign-off for review |
 | `vat-audit` | A VAT/GST filing summary and verified invoice register, JSON audit, and branded offline pre-filing sign-off |
 | `mena-preflight` | Salla or Zid CSV parts, a SHA-256 audit, and an optional offline price check card and scoped rollback |
+| `apply-patches` | Strict Salla or Zid preflight with explicit cell edits, a before-and-after audit, and the checked catalog parts and original rollback on a pass |
 | `supplier-map` | A checked Salla, Zid, or Shopify Products CSV from a local supplier sheet, with column decisions and source-line findings in the JSON audit |
 
 Exit `0` means the local run passed. Exit `2` means a hold, rejected candidate, or reconciliation with exceptions. The available files remain in the batch directory for review. Exit `1` means an argument, input/output, or execution error. The unsigned manifest lists the SHA-256 of the original input bytes and each emitted result. Keep it with the originals and outputs to check for byte changes.
 
 For Salla or Zid, use `--mode mena-preflight --preset <salla|zid> --input <csv>` with an optional `--baseline <csv>` and a fresh `--out-dir <dir>`. Add `--strict` for the same whole-batch yellow hold as the browser. Without it, a run with yellow findings can export a partial set of passing rows. Red always holds the batch. [Preflight commands, split limits, and exit codes](docs/subsystems/cli-automation.md#mena-preflight)
+
+Use `--mode apply-patches` to apply explicit cell edits and run strict preflight. Exit `2` keeps the audit and custody manifest for review. [Patch JSON, runnable example, and file names](docs/subsystems/cli-automation.md#apply-patches)
 
 Use `--mode supplier-map` to map a local supplier file and price it using your rate and rule. Exit `2` retains the audit and custody manifest so you can correct the source or mapping and rerun. [Supplier mapping command and options](docs/subsystems/cli-automation.md#supplier-map)
 
@@ -429,7 +434,7 @@ GitHub CI installs the locked dependencies and runs type checking, unit tests, s
 
 For Cloudflare Pages, build into `dist/` with `SITE_URL` set to the approved HTTPS origin. The build default `https://importmedic.example` is for local use. For GitHub Pages, the manually triggered workflow builds with `VITE_BASE=/import-medic/` and `SITE_URL=https://otiapois.github.io`. Both builds include nine indexable route pages in the sitemap and mark the other 11 route pages `noindex,follow`. [Deployment and indexing contract](docs/subsystems/commercial-and-seo.md#static-routes-and-indexing)
 
-To prepare a source snapshot from a Git checkout, use `npm run export:public -- <targetDir>` with a new or empty destination. The exporter verifies committed `HEAD` files, including the three manuals, the CI and Pages workflows, and production source with names such as `local-settings.ts`. Its public path allowlist keeps research, internal tasks, logs, and scratch material out of the snapshot. Keep the exclusion tokens `local`, `draft`, `scratch`, `temp`, `tmp`, `backup`, `cache`, `research`, `internal`, `private`, `secret`, and `secrets` out of new public fixture filenames. Run `npm run typecheck` from the exported directory with the release dependencies. Release changes are listed in the [changelog](CHANGELOG.md).
+To prepare a source snapshot from a Git checkout, use `npm run export:public -- <targetDir>` with a new or empty destination. The exporter verifies committed `HEAD` files, including the three manuals, the CI and Pages workflows, and production source with names such as `local-settings.ts`. Its public path allowlist keeps research, internal tasks, logs, and scratch material out of the snapshot. Keep the exclusion tokens `local`, `draft`, `scratch`, `temp`, `tmp`, `backup`, `cache`, `research`, `internal`, `private`, `secret`, and `secrets` out of new public fixture filenames. Run `npm run typecheck` and `npm run build` from the exported directory with the locked release dependencies. Release changes are listed in the [changelog](CHANGELOG.md).
 
 ## 中文简介
 

@@ -24,7 +24,7 @@ await build({
   },
 });
 
-const { getClientPage, isSeoLandingPage, isStaticLandingPage, LAUNCH_ROUTES, pages, renderPage, siteBase, SHOPIFY_PRICE_UPDATE_PATH, validateContent } = await import(ssr.href);
+const { getClientPage, isSeoLandingPage, LAUNCH_ROUTES, pages, renderPage, siteBase, SHOPIFY_PRICE_UPDATE_PATH, validateContent } = await import(ssr.href);
 validateContent();
 
 const mounted = siteBase !== '/';
@@ -33,7 +33,6 @@ const template = (await readFile(new URL('index.html', dist), 'utf8')).replace('
 const manifest = JSON.parse(await readFile(new URL('.vite/manifest.json', dist), 'utf8'));
 const repairTemplate = withClientEntry('src/web/repair-entry.tsx');
 const studioTemplate = withClientEntry('src/web/studio-entry.tsx');
-const landingTemplate = withClientEntry('src/web/landing-entry.tsx');
 const staticLandingTemplate = template
   .replace(/^\s*<script type="module" crossorigin src="[^"]+"><\/script>\r?\n/gm, '\n')
   .replace(/^\s*<link rel="modulepreload" crossorigin href="[^"]+">\r?\n/gm, '\n');
@@ -52,10 +51,10 @@ const output = pages.map((page) => {
   ) : [];
   const indexable = LAUNCH_ROUTES.includes(page.path);
   const { head, app } = renderPage(page, canonical, indexable, alternates);
-  const routeTemplate = isStaticLandingPage(page) ? staticLandingTemplate : landing ? landingTemplate : page.path === '/' ? template
+  const routeTemplate = landing ? staticLandingTemplate : page.path === '/' ? template
     : page.path === SHOPIFY_PRICE_UPDATE_PATH ? studioTemplate : repairTemplate;
   const html = routeTemplate
-    .replace(languageSlot, landing ? `<html lang="${page.locale}" dir="${page.direction}">` : languageSlot)
+    .replace(languageSlot, landing ? `<html lang="${page.locale}" dir="${page.direction}">` : '<html lang="en" dir="ltr">')
     .replace(headSlot, () => head)
     .replace(appSlot, () => `<div id="root" data-route="${page.path}">${app}</div>`);
   verifyPage(html, page, canonical, indexable, alternates);
@@ -157,7 +156,7 @@ function verifyPage(html, page, canonical, indexable, alternates) {
   );
   assert.equal(head.match(/<meta name="robots" content="([^"]*)"/)?.[1], indexable ? undefined : 'noindex,follow', `${page.path} robots meta`);
   const pageData = head.match(/<script id="page-data" type="application\/json">([^<]*)<\/script>/)?.[1];
-  if (isStaticLandingPage(page)) {
+  if (isSeoLandingPage(page)) {
     assert.equal(pageData, undefined, `${page.path} needs no hydration data`);
     assert(!/<script\b[^>]*(?:\bsrc=|type="module")|<link\b[^>]*rel="modulepreload"/.test(html),
       `${page.path} requires no client JS assets`);

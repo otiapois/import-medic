@@ -48,7 +48,9 @@ export function hasMalformedCsvQuotes(record: CsvRecord, strictDelimiter?: CsvDe
   return strictDelimiter !== undefined && cursor !== record.raw.length;
 }
 
-export function parseCsv(text: string, delimiter: CsvDelimiter = ','): { records: CsvRecord[]; lineEnding: DetectedLineEnding } {
+export function parseCsv(
+  text: string, delimiter: CsvDelimiter = ',', onBatch?: (recordsParsed: number, charactersParsed: number) => void,
+): { records: CsvRecord[]; lineEnding: DetectedLineEnding } {
   const endings = [...text.matchAll(/\r\n|\n|\r/g)];
   const kinds = new Set<string>();
   const normalized = text.replace(/\r\n|\r/g, '\n');
@@ -86,6 +88,7 @@ export function parseCsv(text: string, delimiter: CsvDelimiter = ','): { records
       });
       cursor = meta.cursor;
       rawCursor = terminated ? lastEnding.index + lastEnding[0].length : rawEnd;
+      if (onBatch && records.length % 256 === 0) onBatch(records.length, rawCursor);
     },
   });
   const lineEnding = kinds.size > 1 || kinds.has('\r') ? 'mixed' : kinds.has('\r\n') ? 'crlf' : 'lf';

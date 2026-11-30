@@ -8,6 +8,7 @@ import { sha256, type RepairCustody } from '../src/core/audit/custody';
 import { cliModes, createCustodyManifest, dispatchCli, importPlatforms, storePlatforms, type CliArtifact, type CliInventorySupplier, type CliRequest, type DeltaSource, type PriceSupplier } from '../src/core/cli/dispatch';
 import { isSafeFileName, isSafeLocalPath } from '../src/core/cli/paths';
 import { PLATFORM_IDS, repairCsvWithBytes } from '../src/core/index';
+import { inlineRepairKinds } from '../src/core/inline-repair/engine';
 import { allocationMethods, dutyBases } from '../src/core/landed-cost/allocator';
 import { maxMenaCatalogSourceBytes } from '../src/core/mena-catalog/engine';
 import { orderPicklistChannels } from '../src/core/order-picklist/types';
@@ -131,6 +132,7 @@ const modeFlags = {
   'vat-audit': ['ledger', 'vat-preset', 'rate-schedule', 'allow-sequence-gaps', 'allow-one-cent-tolerance', 'workspace-profile'],
   'reorder-forecast': ['velocity', 'supplier-lead-time', 'sheet', 'sheet-b64', 'safety-buffer-days', 'target-cover-days', 'workspace-profile'],
   'mena-preflight': ['preset', 'input', 'baseline', 'max-chunk-bytes', 'max-rows-per-chunk', 'strict'],
+  'apply-patches': ['preset', 'input', 'patches', 'baseline', 'max-chunk-bytes', 'max-rows-per-chunk'],
   'order-picklist': ['order', 'stock', 'allow-partial-pick', 'workspace-profile'],
   'supplier-map': ['target', 'input', 'worksheet', 'source-currency', 'target-currency', 'fx-rate', 'markup-multiplier',
     'target-margin', 'rounding', 'map', 'ignore-column'],
@@ -164,6 +166,7 @@ const modeUsage = {
   'vat-audit': `--ledger <csv> (--vat-preset <${vatPresetIds.join('|')}> | --rate-schedule <json>) [--allow-sequence-gaps] [--allow-one-cent-tolerance] [--workspace-profile <json>]`,
   'reorder-forecast': '--velocity <csv> --supplier-lead-time <csv|xlsx> [--sheet <name> | --sheet-b64 <name>] [--safety-buffer-days <integer>] [--target-cover-days <integer>] [--workspace-profile <json>]',
   'mena-preflight': '--preset <salla|zid> --input <csv> [--baseline <csv>] [--max-chunk-bytes <integer>] [--max-rows-per-chunk <integer>] [--strict]',
+  'apply-patches': '--preset <salla|zid> --input <csv> --patches <json> [--baseline <csv>] [--max-chunk-bytes <integer>] [--max-rows-per-chunk <integer>]',
   'order-picklist': `--order <${orderPicklistChannels.join('|')}>=<csv> [--order <channel>=<csv>] … [--stock <csv>] [--allow-partial-pick] [--workspace-profile <json>]`,
   'supplier-map': '--target <salla|zid|shopify> --input <csv|xlsx> [--worksheet <exact visible name>] --source-currency <CNY|USD|EUR> --target-currency <SAR|AED|USD> --fx-rate <decimal> (--markup-multiplier <decimal>|--target-margin <percent>) [--rounding <none|ending-95|ending-99|nearest-whole>] [--map <column=field>]... [--ignore-column <column>]...',
   migrate: '--source-platform <store> --target-platform <store> <input.csv>',
@@ -259,6 +262,13 @@ const rowResolutions = z.partialRecord(z.enum(['1', '2', '3']), z.record(rowNumb
   skip: z.boolean().optional(), confirm: z.boolean().optional(), price: z.string().max(160).optional(),
   compareAtPrice: z.string().max(160).optional(), inventoryQty: z.string().max(160).optional(),
 })));
+const inlinePatches = z.array(z.strictObject({
+  target: z.strictObject({ rowNumber: z.number(), column: z.string() }),
+  kind: z.enum(inlineRepairKinds),
+  before: z.string(),
+  after: z.string(),
+  confirmed: z.boolean().optional(),
+}));
 
 async function explicitMain(args: string[]) {
   const { values, positionals, tokens } = parseArgs({ args, options: allOptions, allowPositionals: true, tokens: true });
@@ -634,19 +644,29 @@ async function explicitMain(args: string[]) {
       request = { mode, orders, stock: optional('stock'), allowPartialPick: flag('allow-partial-pick'), branding: profile?.value.branding };
       break;
     }
-    case 'mena-preflight': {
-      const preset = z.enum(['salla', 'zid']).parse(required('preset'));
+    case 'mena-preflight':
+    case 'apply-patches': {
+      const preset = mode === 'mena-preflight' ? z.enum(['salla', 'zid']).parse(required('preset'))
+        : z.enum(['salla', 'zid', 'salla-v1', 'zid-v1']).parse(required('preset'));
       const baseline = option('baseline');
       const maxChunkBytes = option('max-chunk-bytes');
       const maxRowsPerChunk = option('max-rows-per-chunk');
-      request = {
-        mode, preset: preset === 'salla' ? 'salla-v1' : 'zid-v1',
+      const input = {
+        preset: preset === 'salla' || preset === 'salla-v1' ? 'salla-v1' as const : 'zid-v1' as const,
         source: read('input', option('input'), csv, maxMenaCatalogSourceBytes),
         baseline: baseline === undefined ? undefined : read('baseline', baseline, csv, maxMenaCatalogSourceBytes),
         maxChunkBytes: maxChunkBytes === undefined ? undefined : number(maxChunkBytes),
         maxRowsPerChunk: maxRowsPerChunk === undefined ? undefined : number(maxRowsPerChunk),
-        strict: flag('strict'),
       };
+      if (mode === 'mena-preflight') {
+        request = { mode, ...input, strict: flag('strict') };
+      } else {
+        const { bytes } = read('patches', required('patches'), /\.json$/i, maxMenaCatalogSourceBytes);
+        const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+        const value: unknown = JSON.parse(text);
+        if (hasDuplicateKeys(text)) throw new Error('Patch input contains a duplicate JSON key.');
+        request = { mode, ...input, patches: inlinePatches.parse(value) };
+      }
       break;
     }
     case 'supplier-map': {

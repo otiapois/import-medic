@@ -1,5 +1,6 @@
 import { sha256 } from '../audit/custody';
 import { decodeCsv, hasMalformedCsvQuotes, parseCsv, serializeCsvRecords, type CsvRecord } from '../csv';
+import type { InlineRepairChange, InlineRepairOperation, InlineRepairPatch } from '../inline-repair/engine';
 import { escapeReportText, offlineReportCsp } from '../report-html';
 import type { CatalogRow } from './source';
 import type { MenaCatalogCsv, MenaCatalogFactCheck, MenaCatalogInput, MenaCatalogPriceChange, MenaCatalogResult, MenaCatalogSource } from './types';
@@ -91,7 +92,13 @@ async function fingerprint({ filename, bytes }: MenaCatalogSource) {
   return { filename, bytes: bytes.byteLength, sha256: await sha256(bytes) };
 }
 
-export async function createMenaCatalogAudit(input: MenaCatalogInput, result: MenaCatalogResult): Promise<string> {
+export async function createMenaCatalogAudit(input: MenaCatalogInput, result: MenaCatalogResult, {
+  inlineChanges, inlineArtifacts = [], patchRejection,
+}: {
+  inlineChanges?: readonly InlineRepairChange[];
+  inlineArtifacts?: readonly MenaCatalogSource[];
+  patchRejection?: { patchNumber: number; reason: Extract<InlineRepairOperation, { ok: false }>['reason']; patch: InlineRepairPatch };
+} = {}): Promise<string> {
   const { source, baseline, preset } = input;
   const { status, summary, parts, rollback, rollbackStatus, diagnostics, factCheck } = result;
   const reportFiles = factCheck ? [
@@ -100,7 +107,7 @@ export async function createMenaCatalogAudit(input: MenaCatalogInput, result: Me
   ] : [];
   const [sourceFingerprint, baselineFingerprint, outputs] = await Promise.all([
     fingerprint(source), baseline && fingerprint(baseline),
-    Promise.all([...parts, ...(rollback ? [rollback] : []), ...reportFiles].map(fingerprint)),
+    Promise.all([...parts, ...(rollback ? [rollback] : []), ...reportFiles, ...inlineArtifacts].map(fingerprint)),
   ]);
   return JSON.stringify({
     version: 1, preset, status, summary, diagnostics, rollbackStatus,
@@ -108,6 +115,8 @@ export async function createMenaCatalogAudit(input: MenaCatalogInput, result: Me
     parts: parts.map(({ filename, rowCount }) => ({ filename, rowCount })),
     rollback: rollback && { filename: rollback.filename, rowCount: rollback.rowCount },
     factCheck: factCheck && { complete: factCheck.complete, changes: factCheck.changes.length },
+    ...(inlineChanges?.length ? { inlineChanges } : {}),
+    ...(patchRejection ? { patchRejection } : {}),
     custody: { source: sourceFingerprint, baseline: baselineFingerprint, outputs },
   }, null, 2) + '\n';
 }

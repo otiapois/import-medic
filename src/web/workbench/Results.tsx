@@ -1,7 +1,8 @@
 import { lazy, Suspense, useCallback, useId, useRef, useState } from 'react';
+import { useUiLocale } from '../i18n/useUiLocale';
 import type { WorkbenchWorker } from '../worker/client';
 import type { RepairSummary } from '../../core/worker/protocol';
-import type { RepairIssue } from '../../core/types';
+import type { PlatformId, RepairIssue } from '../../core/types';
 import { BalanceAudit } from './BalanceAudit';
 import { ExportActions, Inquiry } from './downloads';
 import type { RepairDownload } from './downloads';
@@ -21,6 +22,24 @@ const RESULT_TABS = [
 type ResultsTab = (typeof RESULT_TABS)[number]['id'];
 type IssueFilter = 'all' | 'review' | 'fixed';
 
+export function PlatformSuggestion({ suggestions, onConfirm }: {
+  suggestions: RepairSummary['suggestions'];
+  onConfirm: (platform: PlatformId) => void;
+}) {
+  return (
+    <div className="platform-suggestion" role="region" aria-label="Platform suggestion">
+      <p role="status">{suggestions.length > 1 ? 'These headers fit more than one platform. Confirm which format you want to use.'
+        : `The headers look like ${suggestions[0].provider}. Use this suggestion to confirm your platform.`}</p>
+      <div>
+        {suggestions.map(({ platform, provider }) => (
+          <button type="button" key={platform} className="button button-secondary button-small"
+            onClick={() => onConfirm(platform)}>Use {provider}</button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 interface ResultPage {
   worker: WorkbenchWorker;
   result: RepairSummary;
@@ -35,6 +54,7 @@ export function Results({ result, worker, current, busy, guardEnabled, onEdit, o
   onDownload: (format: RepairDownload) => void;
 }) {
   const id = useId();
+  const { t } = useUiLocale();
   const [tab, setTab] = useState<ResultsTab>('issues');
   const [filter, setFilter] = useState<IssueFilter>('all');
   const [saveMessage, setSaveMessage] = useState('');
@@ -51,34 +71,35 @@ export function Results({ result, worker, current, busy, guardEnabled, onEdit, o
       <section className="workbench-results" aria-labelledby={`${id}-heading`}>
         <div className="results-heading">
           <div>
-            <h2 id={`${id}-heading`}>Repair results</h2>
+            <h2 id={`${id}-heading`}>{t('Repair results')}</h2>
             <p className="result-filename">{result.filename}</p>
           </div>
           <p className="result-format">{CSV_ENCODING_LABELS[result.detectedEncoding]} <span aria-hidden="true">/</span> {result.detectedLineEnding === 'mixed' ? 'Mixed line endings' : result.detectedLineEnding.toUpperCase()}</p>
         </div>
         {current ? (
           <dl className="summary-grid repair-summary" aria-live="polite">
-            <div><dt>Total rows</dt><dd>{(result.rowCount + result.removedRowCount).toLocaleString('en-US')}</dd></div>
-            <div><dt>Auto-fixed issues</dt><dd className="count-fixed" data-testid="auto-fixed-count">{result.fixed.toLocaleString('en-US')}</dd></div>
-            <div><dt>Manually edited</dt><dd data-testid="manually-edited-count">{result.manuallyEdited.toLocaleString('en-US')}</dd></div>
-            <div><dt>Needs manual review</dt><dd className={result.needsManualReviewCount ? 'count-review' : ''} data-testid="manual-review-count">{result.needsManualReviewCount.toLocaleString('en-US')}</dd></div>
-            <div><dt>Removed rows</dt><dd>{result.removedRowCount.toLocaleString('en-US')}</dd></div>
+            <div><dt>{t('Total rows')}</dt><dd>{(result.rowCount + result.removedRowCount).toLocaleString('en-US')}</dd></div>
+            <div><dt>{t('Auto-fixed issues')}</dt><dd className="count-fixed" data-testid="auto-fixed-count">{result.fixed.toLocaleString('en-US')}</dd></div>
+            <div><dt>{t('Manually edited')}</dt><dd data-testid="manually-edited-count">{result.manuallyEdited.toLocaleString('en-US')}</dd></div>
+            <div><dt>{t('Needs manual review')}</dt><dd className={result.needsManualReviewCount ? 'count-review' : ''} data-testid="manual-review-count">{result.needsManualReviewCount.toLocaleString('en-US')}</dd></div>
+            <div><dt>{t('Removed rows')}</dt><dd>{result.removedRowCount.toLocaleString('en-US')}</dd></div>
           </dl>
         ) : null}
         {current && (result.balanceChain || result.platform === 'xero-bank') ? <BalanceAudit chain={result.balanceChain} /> : null}
-        <TabBar id={id} label="Repair results views" items={RESULT_TABS} active={tab} onChange={setTab} className="result-tabs" />
+        <TabBar id={id} label={t('Repair results views')} items={RESULT_TABS.map(item => ({ ...item, label: t(item.label) }))}
+          active={tab} onChange={setTab} className="result-tabs" />
         {RESULT_TABS.map((item) => (
           <div key={item.id} role="tabpanel" id={`${id}-${item.id}-panel`} aria-labelledby={`${id}-${item.id}-tab`} tabIndex={0} className="result-panel" hidden={tab !== item.id}>
             {tab === item.id && item.id === 'issues' ? (
               <>
                 <div className="panel-heading">
-                  <h3 ref={reviewHeading} tabIndex={-1}>Inspect each issue</h3>
+                  <h3 ref={reviewHeading} tabIndex={-1}>{t('Inspect each issue')}</h3>
                   <label className="filter-label">
-                    Filter issues
+                    {t('Filter issues')}
                     <select value={filter} onChange={(event) => setFilter(event.currentTarget.value as IssueFilter)}>
-                      <option value="all">All issues</option>
-                      <option value="review">Needs review</option>
-                      <option value="fixed">Auto-fixed</option>
+                      <option value="all">{t('All issues')}</option>
+                      <option value="review">{t('Needs review')}</option>
+                      <option value="fixed">{t('Auto-fixed')}</option>
                     </select>
                   </label>
                 </div>

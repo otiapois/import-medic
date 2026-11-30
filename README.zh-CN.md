@@ -8,18 +8,20 @@
 
 [在 GitHub Pages 打开 ImportMedic](https://otiapois.github.io/import-medic/)
 
-上方链接打开线上演示。本地构建 v3.6.0 源码即可试用下列页面。用默认配置启动本地预览时，打开去掉 `/import-medic` 前缀的同名路径。GitHub Pages 上的入口随包含这些页面的构建发布。CSV 查看与校验、供应商表列映射页面从 v3.6.0 起提供。
+上方链接打开线上演示。本地构建 v3.7.0 源码即可试用语言切换和目录单元格修复。用默认配置启动本地预览时，可打开下列路径并去掉 `/import-medic` 前缀。GitHub Pages 上的功能和页面随包含它们的构建发布。
 
 - Salla / Zid 商品 CSV 导入预检 · [English](https://otiapois.github.io/import-medic/salla-zid-csv-import-fix/) · [العربية](https://otiapois.github.io/import-medic/ar/salla-zid-csv-import-fix/)
 - Shopify / WooCommerce CSV 修复 · [English](https://otiapois.github.io/import-medic/shopify-woocommerce-csv-repair/) · [العربية](https://otiapois.github.io/import-medic/ar/shopify-woocommerce-csv-repair/)
 - CSV 查看与校验 · [English](https://otiapois.github.io/import-medic/csv-viewer-and-validator/)
 - 供应商表列映射至 Salla、Zid 或 Shopify · [English](https://otiapois.github.io/import-medic/supplier-csv-to-salla-zid/) · [العربية](https://otiapois.github.io/import-medic/ar/supplier-csv-to-salla-zid/)
 
+在工作台页脚选择 **English**、**العربية** 或 **简体中文**，当前任务和已选文件会保留。阿语界面从右向左显示。CSV 的表头和单元格值保留原文。
+
 页面内置示例可试用现有的 Salla 目录预检和 Shopify 商品 CSV 修复。你选择的 CSV 和 XLSX 由本地引擎处理。v3.5.0 的前后诊断摘要汇总当次问题，以及检查通过且保持原样的行。示例结果只覆盖该示例的输入。若提供网络观测，报告会注明观测范围。[诊断摘要约定](docs/subsystems/commercial-and-seo.md#before-and-after-diagnostic-summary)
 
 CSV 查看页可打开本地修复示例，查看 Windows-1252 编码和带前导零的 SKU `00123`。
 
-**ImportMedic** 是一款纯浏览器本地运行、零文件上传的跨境电商表格运营与财务对账工作台（配套 21 模式离线命令行工具）。支持 Shopify、Shopify Markets、WooCommerce、传统 BigCommerce、Amazon Seller Central 以及 QuickBooks Online / Stripe / PayPal / Xero / FreshBooks 表格处理。所有文件解析、计算、回滚校验与签字报告生成都在用户本机内存和 Web Worker 中执行，页面启用严格内容安全策略（`Content-Security-Policy: connect-src 'none'`），敏感价格表、成本表和银行流水不会离开你的设备。
+**ImportMedic** 是一款纯浏览器本地运行、零文件上传的跨境电商表格运营与财务对账工作台，配套命令行支持 22 种离线模式。支持 Shopify、Shopify Markets、WooCommerce、传统 BigCommerce、Amazon Seller Central 以及 QuickBooks Online / Stripe / PayPal / Xero / FreshBooks 表格处理。文件解析、计算、回滚校验与报告生成都在本机执行。页面内容安全策略设有 `connect-src 'none'`，价格表、成本表和银行流水都留在你的设备上。
 
 ---
 
@@ -84,8 +86,8 @@ npm run preview -- --port 4173 --strictPort
 ## Salla / Zid 商品目录预检
 
 1. 在 **What do you need to do?** 打开 **Check Salla / Zid CSV**，选择 **Salla（سلة）** 或 **Zid（زد）**，添加新版 CSV。可同时添加旧版 CSV 核对价格，或点 **Try 10-Row Realistic Trap Sample** 试用十行示例。按所选配置准备表头。 [配置表头和平台手册](docs/subsystems/mena-catalog-preflight.md#local-csv-profiles)
-2. 红色会阻断整批，黄色需要人工核对。例如 `10-Oct` 要回原表恢复，`299.50 ريال` 要核实原价和币种。修正后重新检查。每条问题标出来源文件和物理行号，有记录时也标出 SKU 和商品变体。绿色调整只涉及能安全处理的内容，例如清理有效图片链接周围的空格。`00419` 这样的 SKU 保留前导零。
-3. 整批通过后点 **Download Ready Pack**，也可单独保存文件。分卷采用带 BOM 的 UTF-8，每份重复原表头，默认含 BOM 严格小于 5,000,000 字节。审计记录 SHA-256 指纹。如果添加了旧版 CSV，可打开离线价格核对卡，按 A4 或 Letter 打印，逐项核对店铺 CSV、商品页、促销文案和视频字幕。能确认部分 SKU 的原价时，可下载范围受限的价格回滚 CSV。手动上传前，到店铺后台确认当前模板、列映射和导入设置。 [下载文件和阻断规则](docs/subsystems/mena-catalog-preflight.md)
+2. 查看解析进度，需要换文件时可取消。红色和黄色问题都会阻断浏览器导出。每条问题标出来源文件和物理行号，有记录时也标出 SKU 和商品变体。可查看建议的 SKU 或图片分隔符修正，手动填入已知的缺失价格，或确认移除 `299.50 ريال` 中的币种文字。可撤销或重做，核对当前修改。遇到 `10-Oct` 等歧义值，到来源文件核对实际内容，再用改好的文件复检。 [单元格修复和阻断规则](docs/subsystems/mena-catalog-preflight.md#inline-repair)
+3. 整批通过后点 **Download Ready Pack**，也可单独保存文件。分卷采用带 BOM 的 UTF-8，每份重复原表头，默认含 BOM 严格小于 5,000,000 字节。改过单元格时，可核对具体改动并保留原文件回滚副本。如果添加了旧版 CSV，可打开离线价格核对卡，按 A4 或 Letter 打印，逐项核对店铺 CSV、商品页、促销文案和视频字幕。历史价格的回滚另有专用文件，覆盖能核实旧价格的变动项。手动上传前，到店铺后台确认当前模板、列映射和导入设置。 [下载文件和 SHA-256 校验](docs/subsystems/mena-catalog-preflight.md#prices-rollback-and-sha-256)
 
 ## 供应商表列映射与换汇定价
 
@@ -191,7 +193,7 @@ npm run preview -- --port 4173 --strictPort
 
 ## 本地命令行工具（CLI）
 
-无需启动浏览器，直接用 Node 24 离线批处理 21 种模式（`repair`、`price-diff`、`verify`、`promo`、`supplier-delta`、`migrate`、`inventory-sync`、`stock-transfer`、`order-picklist`、`cost-creep`、`purchase-order`、`reorder-forecast`、`categorize`、`wholesale-sheet`、`catalog-hygiene`、`reconcile-payouts`、`landed-cost`、`rma-reconcile`、`vat-audit`、`mena-preflight`、`supplier-map`）。
+用 Node 24 可在浏览器之外运行 22 种离线批处理模式（`repair`、`price-diff`、`verify`、`promo`、`supplier-delta`、`migrate`、`inventory-sync`、`stock-transfer`、`order-picklist`、`cost-creep`、`purchase-order`、`reorder-forecast`、`categorize`、`wholesale-sheet`、`catalog-hygiene`、`reconcile-payouts`、`landed-cost`、`rma-reconcile`、`vat-audit`、`mena-preflight`、`apply-patches`、`supplier-map`）。
 
 ```sh
 # 1) 多仓库存调拨规划（退出 0 生成调拨与回滚包；重复仓/非法箱规退出 2 并扣留原生 CSV）
@@ -230,6 +232,8 @@ npm run --silent repair-cli -- --mode order-picklist --order shopify-orders=fixt
 
 用 `--mode mena-preflight --preset <salla|zid> --input <csv>` 运行 Salla 或 Zid 预检，可选 `--baseline <csv>`，并用 `--out-dir <dir>` 指定新建或空目录。添加 `--strict` 时，黄色和红色问题都阻断整批导出，与浏览器一致。省略 `--strict` 时可以仅导出通过检查的部分行。红色问题始终阻断整批。 [预检命令、分卷上限和退出码](docs/subsystems/cli-automation.md#mena-preflight)
 
+用 `--mode apply-patches` 应用明确提供的单元格修改并执行严格预检。退出码 `2` 时保留审计和文件校验清单，供复核。 [修改清单格式、命令和输出文件](docs/subsystems/cli-automation.md#apply-patches)
+
 用 `--mode supplier-map` 离线映射供应商文件，并按指定汇率与定价规则计算零售价。退出码 `2` 时可从审计和文件校验清单查看待复核项。 [供应商表映射命令和选项](docs/subsystems/cli-automation.md#supplier-map)
 
 `order-picklist` 退出码 `0` 表示生成了拣货单，也包括显式允许的部分拣货。退出码 `2` 表示整批待复核，只保留异常、可核实的缺货明细、审计和文件校验清单。 [拣货命令、选项和阻断示例](docs/subsystems/cli-automation.md#order-picklist)
@@ -250,4 +254,4 @@ npm run test:e2e
 
 构建支持通过 `VITE_BASE` 部署到子路径。GitHub Pages 手动发布工作流使用 `VITE_BASE=/import-medic/` 和 `SITE_URL=https://otiapois.github.io`。站点地图包含 9 个可索引页面，其余 11 个路由页面标记为 `noindex,follow`。 [部署与索引配置](docs/subsystems/commercial-and-seo.md#static-routes-and-indexing)
 
-使用 `npm run export:public -- <targetDir>` 从 Git `HEAD` 导出公开源码，包含三份手册以及 CI 和 Pages 工作流。导出会排除内部研究、任务书与草稿。在目标目录使用锁定的发行依赖运行 `npm run typecheck`。 [变更日志](CHANGELOG.md) · [许可](LICENSE) · [第三方许可声明](THIRD_PARTY_NOTICES.md)
+使用 `npm run export:public -- <targetDir>` 从 Git `HEAD` 导出公开源码，包含三份手册以及 CI 和 Pages 工作流。导出会排除内部研究、任务书与草稿。在目标目录使用锁定的发行依赖运行 `npm run typecheck` 和 `npm run build`。 [变更日志](CHANGELOG.md) · [许可](LICENSE) · [第三方许可声明](THIRD_PARTY_NOTICES.md)

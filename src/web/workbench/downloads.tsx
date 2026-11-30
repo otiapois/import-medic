@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import { useUiLocale } from '../i18n/useUiLocale';
 import { downloadFile } from './downloadFile';
 
 export { downloadFile } from './downloadFile';
@@ -35,6 +36,7 @@ export function ExportActions({ result, current, busy, guardEnabled, onGuard, on
   onDownload: (format: RepairDownload) => void;
 }) {
   const warningId = useId();
+  const { t } = useUiLocale();
   const unresolved = result.needsManualReviewCount + result.warnings;
   const explanation = !result.canDownload
     ? 'CSV export is blocked. Review the flagged issues and settings. Audit reports are available.'
@@ -56,14 +58,14 @@ export function ExportActions({ result, current, busy, guardEnabled, onGuard, on
       <div className="export-buttons">
         <button className="button button-primary" type="button" disabled={!current || busy || !result.canDownload}
           aria-describedby={current && explanation ? warningId : undefined}
-          onClick={() => onDownload('repair-csv')}>Download Repaired CSV</button>
-        <button className="button button-secondary" type="button" disabled={!current || busy} onClick={() => onDownload('repair-audit-json')}>Download Audit Report (.json)</button>
-        <button className="button button-secondary" type="button" disabled={!current || busy} onClick={() => onDownload('repair-audit-txt')}>Download Audit Report (.txt)</button>
+          onClick={() => onDownload('repair-csv')}>{t('Download Repaired CSV')}</button>
+        <button className="button button-secondary" type="button" disabled={!current || busy} onClick={() => onDownload('repair-audit-json')}>{t('Download Audit Report (.json)')}</button>
+        <button className="button button-secondary" type="button" disabled={!current || busy} onClick={() => onDownload('repair-audit-txt')}>{t('Download Audit Report (.txt)')}</button>
         <button className="button button-secondary" type="button" disabled={!current || busy}
           aria-describedby={current && !result.canDownload ? warningId : undefined}
-          onClick={() => onDownload('repair-bookkeeper-html')}>Download Bookkeeper Sign-Off (.html)</button>
+          onClick={() => onDownload('repair-bookkeeper-html')}>{t('Download Bookkeeper Sign-Off (.html)')}</button>
         <button className="button button-secondary" type="button" disabled={!current || busy}
-          onClick={() => onDownload('repair-diagnostic-html')}>Download Before / After Sheet (.html)</button>
+          onClick={() => onDownload('repair-diagnostic-html')}>{t('Download Before / After Sheet (.html)')}</button>
       </div>
       {current ? <RepairFingerprints custody={result.custody} ready={result.canDownload} /> : null}
       <SignoffBrandingDrawer allowProfileLoad />

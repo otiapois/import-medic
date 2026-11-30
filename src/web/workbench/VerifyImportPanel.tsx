@@ -1,4 +1,5 @@
 import { lazy, Suspense, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useUiLocale } from '../i18n/useUiLocale';
 import type { ImportPlatform } from '../../core/verify-import/inspector';
 import type { WorkbenchWorker } from '../worker/client';
 import type { InspectionSummary } from '../../core/worker/protocol';
@@ -41,6 +42,7 @@ export default function VerifyImportPanel({ active, view, onViewChange, ...verif
   view: VerifyView;
   onViewChange: (view: VerifyView) => void;
 }) {
+  const { t } = useUiLocale();
   const id = useId();
   const hygieneSelected = view === 'hygiene';
   const menaSelected = view === 'salla-zid';
@@ -50,17 +52,17 @@ export default function VerifyImportPanel({ active, view, onViewChange, ...verif
   return (
     <>
       <div className="price-section verify-workflow" data-view={view}>
-        <div className="price-platform-toggle" role="group" aria-label="CSV verification view">
+        <div className="price-platform-toggle" role="group" aria-label={t('CSV verification view')}>
           <button type="button" aria-pressed={menaSelected} aria-controls={`${id}-salla-zid`} onClick={() => {
             setMenaVisited(true);
             onViewChange('salla-zid');
-          }}>Salla / Zid Catalog Check</button>
+          }}>{t('Salla / Zid Catalog Check')}</button>
           <button type="button" aria-pressed={view === 'verify'} aria-controls={`${id}-verify`}
-            onClick={() => onViewChange('verify')}>Verify Update / Rollback</button>
+            onClick={() => onViewChange('verify')}>{t('Verify Update / Rollback')}</button>
           <button type="button" aria-pressed={hygieneSelected} aria-controls={`${id}-hygiene`} onClick={() => {
             setHygieneVisited(true);
             onViewChange('hygiene');
-          }}>Catalog &amp; Barcode Hygiene</button>
+          }}>{t('Catalog & Barcode Hygiene')}</button>
         </div>
       </div>
       <div id={`${id}-verify`} hidden={view !== 'verify'}><VerifyUpdatePanel active={active && view === 'verify'} {...verify} /></div>
@@ -73,7 +75,7 @@ export default function VerifyImportPanel({ active, view, onViewChange, ...verif
       </div>
       <div id={`${id}-salla-zid`} hidden={!menaSelected}>
         {menaVisited || menaSelected ? (
-          <Suspense fallback={<p className="price-section" role="status">Opening Salla / Zid Catalog Check…</p>}>
+          <Suspense fallback={<p className="price-section" role="status">{t('Opening Salla / Zid Catalog Check…')}</p>}>
             <MenaCatalogPanel active={active && menaSelected} />
           </Suspense>
         ) : null}

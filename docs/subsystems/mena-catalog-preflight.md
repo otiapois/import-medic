@@ -2,6 +2,8 @@
 
 Open **Check Salla / Zid CSV** from the task launcher or choose **Salla / Zid Catalog Check** under **Verify Update / Rollback CSV** in Price Update Studio. The direct task URL is `/shopify-price-update-diff#task=salla-zid`. Select **Store** and **Choose new CSV**. Use **Choose previous CSV** for an optional price comparison. **Try 10-Row Realistic Trap Sample** loads synthetic current and prior files, including Arabic text, SKU `00419`, and the `XG-120` price change from `299.50` to `289.50` SAR. The browser and CLI process files locally. [CLI command and examples](cli-automation.md#mena-preflight)
 
+Browser preflight parses local files in a dedicated same-origin Worker. The progress display counts parsed data records, and cancel ends the current run. A browser that cannot start the Worker can run the same checks synchronously on the main thread. [Browser and Worker contract](web-ui-seo.md#catalog-worker-and-language)
+
 ## Local CSV profiles
 
 The profiles accept comma-delimited UTF-8 CSV with one header row and an optional UTF-8 BOM. Each input can be up to 25,000,000 bytes and 100,000 data records. Preflight also caps each input at 250,000 physical line breaks and 2,000,000 comma characters before parsing. Use one exact spelling per field. You can mix the listed English and Arabic spellings and keep a different column order. The export preserves the input header names, column order, and extra columns. A missing required header or two aliases for the same field holds the batch. Save the source as UTF-8 before retrying another encoding.
@@ -39,6 +41,19 @@ Each part repeats the original headers and uses UTF-8 with a BOM. Bytes are coun
 
 A batch can emit at most 1,000 current-catalog parts and 50,000,000 bytes across those parts, including each repeated BOM and header. A batch exceeding either limit holds the catalog and rollback CSVs. Use a larger part limit or preflight a smaller source batch.
 
+## Inline repair
+
+Supported findings on current-file records offer a correction inside the review. Each edit matches the exact existing cell at a physical CSV line and literal header. Embedded line breaks in the target cell require source-file correction.
+
+| Patch kind | Supported correction |
+| --- | --- |
+| `missing-price` | Enter the known price as an unsigned decimal using ASCII digits and a period as the decimal separator. An explicitly entered zero is valid. The engine retains the supplied text, including decimal precision. |
+| `duplicate-sku` | Apply an offered suffix to a later duplicate. The first physical row keeps its SKU, and the suffix skips occupied SKUs, including those in a supplied previous file. |
+| `strip-currency` | Confirm removal of the exact `SAR` or `ريال` token from a valid numeric price with no conflicting currency code. The numeric text stays exact. |
+| `image-separator` | Apply an offered comma separator when the links and their boundaries are unambiguous. |
+
+Use the active cell and row counts and undo or redo to review your edits. Preflight rechecks each accepted edit and holds the batch while any red or yellow finding remains. A stale or invalid edit is rejected. Recover ambiguous values from the original source and recheck the CSV. Keep the edit audit with the original CSV. The inline rollback restores that exact input snapshot. The historical price rollback uses the optional earlier catalog to restore eligible prices. [Offline patch command and hold behavior](cli-automation.md#apply-patches)
+
 ## Prices, rollback, and SHA-256
 
 The comparison uses eligible current and prior rows with the same exact SKU, variant, size, weight, and explicit currency. Check the two file names, version labels, and source lines before using the old and new prices. A fact-check card is a historical file comparison. Open the store, campaign, and video separately to complete the checklist. A structurally invalid prior file produces zero matched rows. If both files are structurally valid, independently eligible rows can still match when other rows fail. The comparison discloses incomplete coverage.
@@ -47,6 +62,9 @@ The comparison uses eligible current and prior rows with the same exact SKU, var
 | --- | --- |
 | `salla-v1-part-001.csv` or `zid-v1-part-001.csv`, and subsequent numbered parts | Checked current rows from a full or scoped pass. Every part has the same headers, BOM, and configured limits. |
 | `mena-catalog-rollback.csv` | One UTF-8 BOM CSV with the current checked header and cells for eligible changed rows, with the prior exact text in the Price field. The rollback is omitted on a hold, when there is no eligible change, or when the scoped file exceeds the configured limits. Review the file and select the intended update fields in the store. |
+| `mena-catalog-original-rollback.csv` | Byte-for-byte copy of the current input for a passing inline repair. This snapshot can contain the original findings. Keep it for local recovery. |
+| `mena-catalog-inline-audit.csv` | Exact physical line, column, patch kind, before and after values, and inverse values for active edits. Review it in the browser after making edits or save it from a passing CLI patch run. Use it for local review and recovery. |
+| `importmedic-before-after-diagnostic.html` | Offline diagnostic summary with an audit of active edit values. |
 | `price-change-factcheck.html` and `price-change-factcheck.json` | The offline version comparison is available when a previous CSV is supplied, even with zero eligible changes. The A4/Letter print layout shows up to 12 price changes and can omit cells unsuitable for print. The JSON keeps all eligible comparisons. The card includes four checkboxes (**Store CSV**, **Product Page**, **Promo Caption**, and **Video Subtitles**) and uses a restrictive content security policy with no scripts or external URLs. A held batch can still provide review evidence for matched prices. |
 | `mena-catalog-audit.json` | Available after a completed run, including a hold. Records the preset, findings, counts, and SHA-256 fingerprints for the supplied files and available outputs. |
 | `custody-manifest.json` | The CLI records each exact input and emitted output, including the audit itself, by byte length and SHA-256. |

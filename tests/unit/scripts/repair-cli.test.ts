@@ -8,6 +8,7 @@ import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { repairCsvWithBytes } from '../../../src/core';
 import { decodeCsv, parseCsv } from '../../../src/core/csv';
+import { inlineRepairFilenames } from '../../../src/core/inline-repair/engine';
 import { maxMenaCatalogSourceBytes, menaCatalogFilenames } from '../../../src/core/mena-catalog/engine';
 import { orderPicklistFilenames } from '../../../src/core/order-picklist/engine';
 import { createSupplierRecipe, serializeSupplierRecipe } from '../../../src/core/shopify-price-diff/recipe';
@@ -257,6 +258,59 @@ describe('M33 MENA local CLI', () => {
     expect(run.stderr).toContain('25,000,000 bytes');
     expect(readdirSync(scratch)).not.toContain(out);
   }, testTimeout);
+});
+
+describe('A6 apply-patches local CLI', () => {
+  const spawnTimeout = 75_000;
+  const { audit } = menaCatalogFilenames;
+  const blank = { target: { rowNumber: 2, column: 'Price' }, kind: 'missing-price', before: '', after: '0012.30' };
+
+  it('publishes exact native, rollback, audit and diagnostic files with repeatable custody', () => {
+    const original = '\uFEFFProduct Name,Price,SKU,Currency\r\n"منتج\nجديد",,00007,SAR\rعربي,0010.09 ريال,00008,SAR';
+    const input = content('a6-ready-unsigned.csv', original);
+    const strip = { target: { rowNumber: 4, column: 'Price' }, kind: 'strip-currency', before: '0010.09 ريال', after: '0010.09', confirmed: true };
+    const patches = content('a6-patches.json', JSON.stringify([blank, strip]));
+    const flags = ['--preset', 'salla', '--input', input, '--patches', patches];
+    const first = resolve(scratch, 'a6-apply-first');
+    const repeat = resolve(scratch, 'a6-apply-repeat');
+    const output = ['salla-v1-part-001.csv', inlineRepairFilenames['original-rollback'], inlineRepairFilenames['inline-audit-csv'],
+      'importmedic-before-after-diagnostic.html', audit];
+    verifyReceipt('apply-patches', 0, 'ready', first, flags, { input, patches }, output, undefined, spawnTimeout);
+    verifyReceipt('apply-patches', 0, 'ready', repeat, flags, { input, patches }, output, undefined, spawnTimeout);
+    for (const filename of [...output, 'custody-manifest.json']) {
+      expect(readFileSync(resolve(first, filename))).toEqual(readFileSync(resolve(repeat, filename)));
+    }
+    expect(readFileSync(resolve(first, output[1]))).toEqual(readFileSync(input));
+    expect(parseCsv(decodeCsv(readFileSync(resolve(first, output[0]))).text).records.slice(1).map(row => row.cells)).toEqual([
+      ['منتج\nجديد', '0012.30', '00007', 'SAR'],
+      ['عربي', '0010.09', '00008', 'SAR'],
+    ]);
+    expect(parseCsv(decodeCsv(readFileSync(resolve(first, output[2]))).text).records.at(-1)?.cells)
+      .toEqual(['4', 'Price', 'strip-currency', '0010.09 ريال', '0010.09', '0010.09', '0010.09 ريال']);
+    const html = readFileSync(resolve(first, output[3]), 'utf8');
+    expect(html).toContain('Inline cell repairs');
+    expect(html).toContain('0010.09 ريال');
+    expect(html).toContain(digest(readFileSync(input)));
+    expect(html).toContain("connect-src 'none'");
+  }, 180_000);
+
+  it('holds residual findings, repeated targets and structurally valid files with bad coordinates', () => {
+    const input = content('a6-residual.csv', 'Product Name,Price,SKU\nمنتج,,00007\nمراجعة,+4,00008');
+    const flags = ['--preset', 'salla-v1', '--input', input];
+    const run = (label: string, sequence: unknown[]) => {
+      const patches = content('a6-' + label + '.json', JSON.stringify(sequence));
+      const directory = resolve(scratch, 'a6-' + label);
+      verifyReceipt('apply-patches', 2, 'blocked', directory, [...flags, '--patches', patches], { input, patches }, [audit], undefined, spawnTimeout);
+      return JSON.parse(readFileSync(resolve(directory, audit), 'utf8'));
+    };
+    expect(run('residual', [blank])).toMatchObject({ summary: { blockers: 1, exportedRows: 0, withheldRows: 2 }, custody: { outputs: [] } });
+    expect(run('repeated-target', [blank, blank])).toMatchObject({ patchRejection: { patchNumber: 2, reason: 'stale' }, custody: { outputs: [] } });
+    const target = { rowNumber: 0.5, column: '' };
+    expect(run('invalid-target', [{ ...blank, target }])).toMatchObject({
+      patchRejection: { patchNumber: 1, reason: 'conflict', patch: { target } },
+      custody: { outputs: [] },
+    });
+  }, 250_000);
 });
 
 function content(name: string, value: string | Uint8Array): string {

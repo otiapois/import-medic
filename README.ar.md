@@ -8,18 +8,20 @@
 
 [افتح ImportMedic على GitHub Pages](https://otiapois.github.io/import-medic/)
 
-يفتح الرابط أعلاه النسخة المستضافة. ابنِ شيفرة الإصدار v3.6.0 محليًا لتجربة الصفحات أدناه. في المعاينة المحلية بالإعدادات الافتراضية، افتح المسارات نفسها بعد حذف البادئة `/import-medic`. تصبح عناوين الصفحات على GitHub Pages متاحة بعد أن ينشر مالك المشروع نسخة تتضمّنها. تتوفّر صفحة عرض CSV والنسختان الإنجليزية والعربية من صفحة مطابقة أعمدة المورد بدءًا من الإصدار v3.6.0.
+يفتح الرابط أعلاه النسخة المستضافة. ابنِ شيفرة الإصدار v3.7.0 محليًا لتجربة تبديل لغة الواجهة وإصلاح خلايا الكتالوج. في المعاينة المحلية بالإعدادات الافتراضية، افتح المسارات أدناه بعد حذف البادئة `/import-medic`. تتوفّر هذه الميزات والصفحات على GitHub Pages بعد أن ينشر مالك المشروع نسخة تتضمّنها.
 
 - فحص ملفات CSV قبل استيرادها إلى سلة وزد · [English](https://otiapois.github.io/import-medic/salla-zid-csv-import-fix/) · [العربية](https://otiapois.github.io/import-medic/ar/salla-zid-csv-import-fix/)
 - إصلاح ملفات CSV لمتاجر Shopify وWooCommerce · [English](https://otiapois.github.io/import-medic/shopify-woocommerce-csv-repair/) · [العربية](https://otiapois.github.io/import-medic/ar/shopify-woocommerce-csv-repair/)
 - عرض ملفات CSV والتحقّق منها · [English](https://otiapois.github.io/import-medic/csv-viewer-and-validator/)
 - مطابقة أعمدة المورّد مع سلة أو زد أو Shopify · [English](https://otiapois.github.io/import-medic/supplier-csv-to-salla-zid/) · [العربية](https://otiapois.github.io/import-medic/ar/supplier-csv-to-salla-zid/)
 
+اختر **English** أو **العربية** أو **简体中文** من أسفل واجهة العمل لتبديل اللغة مع إبقاء المهمة والملفات المحدّدة. تظهر الواجهة العربية من اليمين إلى اليسار. تبقى عناوين أعمدة CSV وقيمها بلغتها الأصلية.
+
 تتيح لك الأمثلة المضمّنة تجربة فحص كتالوج سلة وإصلاح ملف منتجات Shopify. تُعالَج ملفات CSV وXLSX التي تختارها محليًا. يلخّص تقرير التشخيص في v3.5.0 نتائج الفحص والصفوف السليمة التي بقيت دون تغيير في التشغيل الحالي. نتائج المثال تخص ملفه، وأي رصد لحركة الشبكة يبيّن الفترة التي شملها، متى توفّر. [مواصفات ملخّص التشخيص](docs/subsystems/commercial-and-seo.md#before-and-after-diagnostic-summary)
 
 تفتح صفحة عرض CSV مثالًا في أداة الإصلاح المحلية، بملف يستخدم ترميز Windows-1252 ويحتوي على رمز SKU يبدأ بصفرين (`00123`).
 
-**ImportMedic** مجموعة أدوات مفتوحة المصدر تعمل محليًا بالكامل داخل المتصفح دون رفع أي ملفات (مع أداة سطر أوامر دون اتصال بـ 21 وضعًا)، ومخصّصة لإصلاح وتحديث ومراجعة جداول CSV وXLSX لمتاجر **Shopify** و**Shopify Markets** و**WooCommerce** و**BigCommerce** (النسخة التقليدية) و**Amazon Seller Central**، إضافة إلى جداول المحاسبة في **QuickBooks Online** و**Stripe** و**PayPal** و**Xero** و**FreshBooks**. تُنفَّذ جميع عمليات التحليل والحساب والتراجع داخل ذاكرة جهازك وWeb Workers المحليين وفق سياسة أمان صارمة (`Content-Security-Policy: connect-src 'none'`).
+**ImportMedic** مجموعة أدوات مفتوحة المصدر تعمل محليًا بالكامل داخل المتصفح دون رفع أي ملفات. تدعم أداة سطر الأوامر 22 وضعًا دون اتصال. تتيح الأدوات إصلاح وتحديث ومراجعة جداول CSV وXLSX لمتاجر **Shopify** و**Shopify Markets** و**WooCommerce** و**BigCommerce** (النسخة التقليدية) و**Amazon Seller Central**، إضافة إلى جداول المحاسبة في **QuickBooks Online** و**Stripe** و**PayPal** و**Xero** و**FreshBooks**. تُنفّذ عمليات التحليل والحساب والتحقّق من التراجع على جهازك وفق سياسة أمان تمنع اتصالات الشبكة من الواجهة (`Content-Security-Policy: connect-src 'none'`).
 
 ---
 
@@ -79,8 +81,8 @@ npm run preview -- --port 4173 --strictPort
 ## فحص كتالوج سلة وزد قبل الاستيراد
 
 1. افتح **Check Salla / Zid CSV** من **What do you need to do?**، واختر **سلة (Salla)** أو **زد (Zid)** وأضف ملف CSV الجديد. يمكنك إضافة الملف السابق لمقارنة الأسعار أو تجربة مثال من عشرة صفوف عبر **Try 10-Row Realistic Trap Sample**. استخدم أسماء الأعمدة المعتمدة في الإعداد الذي اخترته. [الأعمدة وأدلة المنصتين](docs/subsystems/mena-catalog-preflight.md#local-csv-profiles)
-2. النتائج الحمراء توقف الدفعة كاملة، والصفراء تحتاج إلى مراجعة يدوية. ارجع إلى الملف الأصلي لاستعادة مقاس ظهر بصيغة `10-Oct` مثلًا، وتحقّق من السعر والعملة عند ظهور قيمة مثل `299.50 ريال`. صحّح الملف وأعد الفحص. يعرض كل تنبيه اسم الملف ورقم السطر فيه، ورمز SKU ومتغيّر المنتج عند توفرهما. يشير الأخضر إلى تعديلات آمنة، مثل إزالة المسافات حول روابط صور سليمة. تبقى الأصفار في بداية رموز مثل `00419`.
-3. بعد اجتياز الدفعة للفحص، اختر **Download Ready Pack** أو نزّل الملفات كلًا على حدة. كل جزء بترميز UTF-8 مع BOM، ويكرّر العناوين الأصلية. الحدّ الافتراضي لكل جزء أقل من 5,000,000 بايت مع احتساب BOM. يتضمّن سجل التدقيق بصمات SHA-256. إذا أضفت ملف CSV سابقًا، افتح بطاقة المراجعة دون اتصال واطبعها على ورق A4 أو Letter. راجع بها ملف CSV للمتجر وصفحة المنتج ونص العرض الترويجي وترجمة الفيديو. يتاح ملف CSV للتراجع عن تغييرات الأسعار التي أمكن التحقّق من قيمها السابقة. راجع قالب المتجر الحالي وربط الأعمدة وإعدادات الاستيراد قبل رفع الملفات يدويًا. [الملفات وحالات الإيقاف](docs/subsystems/mena-catalog-preflight.md)
+2. تابع تقدّم قراءة الصفوف وألغِ الفحص إذا أردت استبدال الملف. تمنع النتائج الحمراء والصفراء التصدير من المتصفح. يعرض كل تنبيه اسم الملف ورقم السطر فيه، ورمز SKU ومتغيّر المنتج عند توفّرهما. يمكنك مراجعة التصحيح المقترح لرمز SKU أو لفاصل روابط الصور، وإدخال سعر مفقود تعرفه، أو تأكيد حذف نص العملة من قيمة مثل `299.50 ريال`. استخدم التراجع وإعادة التطبيق لمراجعة التعديلات الحالية. لاستعادة قيمة ملتبسة مثل `10-Oct`، ارجع إلى المصدر ثم أعد الفحص بعد التصحيح. [إصلاح الخلايا وحالات الإيقاف](docs/subsystems/mena-catalog-preflight.md#inline-repair)
+3. بعد اجتياز الدفعة للفحص، اختر **Download Ready Pack** أو نزّل الملفات كلًا على حدة. كل جزء بترميز UTF-8 مع BOM، ويكرّر العناوين الأصلية. الحدّ الافتراضي لكل جزء أقل من 5,000,000 بايت مع احتساب BOM. راجع قيم الخلايا المعدّلة ونسخة الملف الأصلي المتاحة للتراجع. إذا أضفت ملف CSV سابقًا، افتح بطاقة المراجعة دون اتصال واطبعها على ورق A4 أو Letter. راجع بها ملف CSV للمتجر وصفحة المنتج ونص العرض الترويجي وترجمة الفيديو. ملف التراجع عن الأسعار منفصل ويشمل التغييرات التي أمكن التحقّق من أسعارها السابقة. راجع قالب المتجر وربط الأعمدة وإعدادات الاستيراد قبل الرفع اليدوي. [الملفات وبصمات SHA-256](docs/subsystems/mena-catalog-preflight.md#prices-rollback-and-sha-256)
 
 ## مطابقة أعمدة المورد وتحويل أسعار التجزئة
 
@@ -148,7 +150,7 @@ npm run preview -- --port 4173 --strictPort
 
 ## التشغيل من سطر الأوامر (CLI)
 
-يدعم `repair-cli` 21 وضعًا دون اتصال بالإنترنت (`repair` و`price-diff` و`verify` و`promo` و`supplier-delta` و`migrate` و`inventory-sync` و`stock-transfer` و`order-picklist` و`cost-creep` و`purchase-order` و`reorder-forecast` و`categorize` و`wholesale-sheet` و`catalog-hygiene` و`reconcile-payouts` و`landed-cost` و`rma-reconcile` و`vat-audit` و`mena-preflight` و`supplier-map`).
+يدعم `repair-cli` 22 وضعًا دون اتصال بالإنترنت (`repair` و`price-diff` و`verify` و`promo` و`supplier-delta` و`migrate` و`inventory-sync` و`stock-transfer` و`order-picklist` و`cost-creep` و`purchase-order` و`reorder-forecast` و`categorize` و`wholesale-sheet` و`catalog-hygiene` و`reconcile-payouts` و`landed-cost` و`rma-reconcile` و`vat-audit` و`mena-preflight` و`apply-patches` و`supplier-map`).
 
 ```sh
 npm run --silent repair-cli -- --mode stock-transfer \
@@ -175,6 +177,8 @@ npm run --silent repair-cli -- --mode order-picklist --order shopify-orders=fixt
 
 لفحص ملف سلة أو زد، استخدم `--mode mena-preflight --preset <salla|zid> --input <csv>`، وأضف `--baseline <csv>` إن كان لديك ملف سابق. استخدم `--out-dir <dir>` لتحديد مجلد جديد أو فارغ. مع `--strict` توقف النتائج الصفراء والحمراء تصدير الدفعة، كما في المتصفح. وبغياب هذا الخيار، يمكن تصدير الصفوف التي اجتازت الفحص فقط. وتوقف النتائج الحمراء الدفعة في الحالتين. [أوامر الفحص وحدود التقسيم وحالات الخروج](docs/subsystems/cli-automation.md#mena-preflight)
 
+استخدم `--mode apply-patches` لتطبيق تعديلات خلايا تحدّدها صراحةً وإجراء فحص صارم. عند الخروج بالحالة `2`، يبقى سجل التدقيق وملف بصمات الدفعة للمراجعة. [بنية ملف التعديلات والأمر والملفات الناتجة](docs/subsystems/cli-automation.md#apply-patches)
+
 استخدم `--mode supplier-map` لمطابقة أعمدة ملف المورّد وحساب أسعار التجزئة وفق سعر الصرف وقاعدة التسعير اللذين تحدّدهما. تعني حالة الخروج `2` أن الدفعة تحتاج إلى مراجعة. يبقى سجل التدقيق وملف البصمات. [أمر مطابقة الأعمدة وخياراته](docs/subsystems/cli-automation.md#supplier-map)
 
 تعني حالة الخروج `0` في وضع `order-picklist` أن قائمة التجهيز متاحة، وقد تقتصر على الأصناف المتوفرة عند السماح بذلك صراحةً. تعني الحالة `2` أن الدفعة متوقفة، وتبقى ملفات الاستثناءات والنواقص التي أمكن التحقق منها والتدقيق وبصمات الملفات. [أوامر تجهيز الطلبات وخياراتها وحالات الخروج](docs/subsystems/cli-automation.md#order-picklist)
@@ -195,4 +199,4 @@ npm run test:e2e
 
 يدعم البناء النشر في مجلد فرعي عبر `VITE_BASE`. يستخدم سير عمل GitHub Pages اليدوي `VITE_BASE=/import-medic/` و`SITE_URL=https://otiapois.github.io`. تضمّ خريطة الموقع تسع صفحات قابلة للفهرسة، وتحمل الصفحات الإحدى عشرة المتبقية توجيه `noindex,follow`. [إعدادات النشر والفهرسة](docs/subsystems/commercial-and-seo.md#static-routes-and-indexing)
 
-استخدم `npm run export:public -- <targetDir>` لتصدير الشيفرة من آخر التزام في Git مع الأدلة الثلاثة وسيرَي عمل CI وPages. شغّل `npm run typecheck` من المجلد الناتج بعد توفير التبعيات المحدَّدة للإصدار. [سجل التغييرات](CHANGELOG.md) · [الترخيص](LICENSE) · [إشعارات الجهات الخارجية](THIRD_PARTY_NOTICES.md)
+استخدم `npm run export:public -- <targetDir>` لتصدير الشيفرة من آخر التزام في Git مع الأدلة الثلاثة وسيرَي عمل CI وPages. يستبعد التصدير الأبحاث الداخلية وملفات المهام والمسودّات. وفّر التبعيات المحدّدة للإصدار ثم شغّل `npm run typecheck` و`npm run build` من المجلد الناتج. [سجل التغييرات](CHANGELOG.md) · [الترخيص](LICENSE) · [إشعارات الجهات الخارجية](THIRD_PARTY_NOTICES.md)

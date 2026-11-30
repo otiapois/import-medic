@@ -11,14 +11,14 @@ const reviewLabels = {
 
 export function SiteHeader({ page }: { page: WorkbenchPage }) {
   return (
-    <div className="site-header-inner">
+    <>
       <a className="site-brand" href={mountSitePath('/', import.meta.env.BASE_URL)} aria-label="ImportMedic">ImportMedic</a>
       <nav className="site-nav" aria-label="CSV fixers">
         {Object.values(platformNavLinks).map(({ path, label }) => (
           <a href={mountSitePath(path, import.meta.env.BASE_URL)} key={path} aria-current={page.path === path ? 'page' : undefined}>{label}</a>
         ))}
       </nav>
-    </div>
+    </>
   );
 }
 

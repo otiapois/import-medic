@@ -1,3 +1,4 @@
+import type { InlineRepairChange } from './inline-repair/engine';
 import { custodyFooter, escapeReportText, offlineReportCsp } from './report-html';
 
 export interface DiagnosticNetworkEvidence {
@@ -43,6 +44,7 @@ export interface DiagnosticSummary {
   readonly status: 'ready' | 'partial' | 'blocked';
   readonly rows: DiagnosticRowEvidence;
   readonly categories: readonly DiagnosticCategory[];
+  readonly inlineChanges?: readonly InlineRepairChange[];
   readonly custody: readonly DiagnosticCustodyEntry[];
   readonly processing: 'browser-local-capable';
   readonly networkEvidence: DiagnosticNetworkEvidence | null;
@@ -107,7 +109,7 @@ const DIAGNOSTIC_REPORT_CSS =
   '@media print{body{padding:0;background:#fff;font-size:11pt}main{border:0;padding:0;border-radius:0}.meta-grid div,.kpi-grid div,.net-grid div,thead th,tbody tr:nth-child(even){background:#fff}.meta-grid div,.kpi-grid div,.net-grid div,tr{break-inside:avoid}thead{display:table-header-group}}';
 
 function diagnosticHtml(summary: DiagnosticSummary): string {
-  const { filename, profile, status, rows, categories, custody, networkEvidence } = summary;
+  const { filename, profile, status, rows, categories, inlineChanges, custody, networkEvidence } = summary;
   const text = (value: string | number | null) => escapeReportText(String(value ?? 'Unknown')).replaceAll('//', '&#47;/');
   const item = (label: string, value: string | number | null) => '<div><dt>' + label + '</dt><dd>' + text(value) + '</dd></div>';
   const list = (className: string, ...items: string[]) => '<dl class="' + className + '">' + items.join('') + '</dl>';
@@ -119,6 +121,9 @@ function diagnosticHtml(summary: DiagnosticSummary): string {
       '</td><td class="num">' + text(entry.applied) + '</td><td class="num">' + text(entry.remaining) + '</td></tr>';
   });
   const fingerprints = custody.length ? custodyFooter(custody.map(entry => [entry.role + ': ' + entry.filename, entry.sha256])).replaceAll('//', '&#47;/') : '';
+  const inline = inlineChanges?.map(({ target, kind, before, after }) => '<tr><th scope="row">' + text(target.rowNumber) +
+    '</th><td><bdi>' + text(target.column) + '</bdi></td><td>' + text(kind) + '</td><td><bdi>' + text(before) +
+    '</bdi></td><td><bdi>' + text(after) + '</bdi></td></tr>').join('');
   const network = networkEvidence ? list(
     'net-grid',
     item('Observation scope', networkEvidence.scope),
@@ -148,6 +153,9 @@ function diagnosticHtml(summary: DiagnosticSummary): string {
         '</tr></thead><tbody>' + counts.join('') + '</tbody></table></div>'
       : '<p class="note">No diagnostic findings were recorded for this file.</p>') +
     '</section>' +
+    (inline ? '<section><h2>Inline cell repairs</h2><div class="table-wrap"><table><thead><tr>' +
+      '<th scope="col">Physical line</th><th scope="col">Column</th><th scope="col">Repair</th>' +
+      '<th scope="col">Before</th><th scope="col">After</th></tr></thead><tbody>' + inline + '</tbody></table></div></section>' : '') +
     '<section><h2>Processing and network evidence</h2><p class="note">ImportMedic supports browser-local processing.</p>' + network +
     '</section>' + fingerprints + '</main></body></html>\n';
 }

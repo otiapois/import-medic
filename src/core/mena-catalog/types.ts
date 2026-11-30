@@ -16,6 +16,11 @@ export interface MenaCatalogInput {
   strict?: boolean;
 }
 
+export interface MenaCatalogProgress {
+  rowsParsed: number;
+  percent: number;
+}
+
 export type MenaCatalogSeverity = 'BLOCKER' | 'REVIEW_REQUIRED' | 'SAFE_AUTO_FIX';
 
 export interface MenaCatalogDiagnostic {

@@ -5,7 +5,6 @@ import type { StorePlatform, WorkspaceProfile } from '../../core/shopify-price-d
 import type { ImportPlatform } from '../../core/verify-import/inspector';
 import type { WorkbenchWorker } from '../worker/client';
 import type { BaselineMeta, BomMeta, SupplierMeta } from '../../core/worker/protocol';
-import { kitDemoBaselineName } from './fileDisplay';
 import { GuidedActions, guidedProgress, useGuidedRequest } from './GuidedExperience';
 import type { VerifyView } from './VerifyImportPanel';
 import { ModeNavigation } from './ModeNavigation';
@@ -14,6 +13,7 @@ import type { MappingField } from './supplierRecipe';
 import { TabBar } from './TabBar';
 import { useWorkerSession, WorkerStatus } from './workerSession';
 import { PRICE_UPDATE_PLATFORMS, WorkspaceProfileControls } from './WorkspaceProfile';
+import { useUiLocale } from '../i18n/useUiLocale';
 
 const loadPriceFileDetails = () => import('./PriceFileDetails');
 const ConfirmPlatformChange = lazy(() => loadPriceFileDetails().then(({ ConfirmPlatformChange }) => ({ default: ConfirmPlatformChange })));
@@ -53,17 +53,17 @@ const FILE_FIELDS = {
     accept: '.csv,.xlsx',
     extension: /\.(csv|xlsx)$/i,
     invalid: 'Choose one supplier file with a .csv or .xlsx extension.',
-  },
+  } as const,
 };
 
 const DEMO_LABELS = {
   shopify: 'Load Synthetic Agency Demo',
   woocommerce: 'Load Synthetic WooCommerce Demo',
   bigcommerce: 'Load Synthetic BigCommerce Demo',
-};
+} as const;
 
 type FileSide = keyof typeof FILE_FIELDS;
-export type LocalFile = { file: File; synthetic: boolean };
+export type LocalFile = { file: File; synthetic: boolean; kitDemo?: true };
 export type SupplierInput = { file?: LocalFile; recipeFile?: File; sheetChoice?: string; error?: string };
 export type LoadedSupplier = { file: File; sheetName: string | undefined; firstVisibleSheet?: true; meta: SupplierMeta };
 
@@ -136,6 +136,7 @@ const PRIMARY = 'primary';
 export function PriceDiffWorkbench({ characterKeys }: { characterKeys: boolean }) {
   const heading = useId();
   const request = useGuidedRequest();
+  const { locale, t } = useUiLocale();
   const [mode, setMode] = useState<StudioMode>('build');
   const [verifyVisited, setVerifyVisited] = useState(false);
   const [verifyView, setVerifyView] = useState<VerifyView>('verify');
@@ -188,7 +189,7 @@ export function PriceDiffWorkbench({ characterKeys }: { characterKeys: boolean }
   const platformLabel = PRICE_UPDATE_PLATFORMS[buildPlatform];
   const woo = platform === 'woocommerce';
   const bigCommerce = platform === 'bigcommerce';
-  const usingKitDemo = baselineFile?.synthetic && baselineFile.file.name === kitDemoBaselineName(platform);
+  const usingKitDemo = baselineFile?.kitDemo;
   const markets = active?.baseline?.markets;
   const market = markets?.find(({ name }) => name === marketName);
 
@@ -258,16 +259,6 @@ export function PriceDiffWorkbench({ characterKeys }: { characterKeys: boolean }
     clearPriceReport(true);
     setBomFile(file);
     setBomError(error);
-  }
-
-  function loadBom(choices: FileList) {
-    if (!choices.length) return;
-    const file = choices[0];
-    if (choices.length !== 1 || !FILE_FIELDS.supplier.extension.test(file.name)) {
-      replaceBom(undefined, 'Choose one Bundle BOM file with a .csv or .xlsx extension.');
-      return;
-    }
-    replaceBom({ file, synthetic: false });
   }
 
   function resetBatch() {
@@ -377,13 +368,11 @@ export function PriceDiffWorkbench({ characterKeys }: { characterKeys: boolean }
   const profileSelection = drafts[order[0]]?.selection ?? reviewSources?.[0].mapping.selection;
   const targetSelector = markets?.length ? (
     <Suspense>
-      <TargetPriceList heading={heading} markets={markets} market={market} onChange={(name) => {
+      <TargetPriceList heading={heading} markets={markets} market={market} onChange={(name, clearMarketConfirmations) => {
         clearPriceReport(false);
         setTargetChanged(true);
         setMarketName(name);
-        setDrafts((previous) => Object.fromEntries(Object.entries(previous).map(([id, draft]) => [id, {
-          ...draft, selection: { ...draft.selection, confirmed: false, sameCurrencyConfirmed: false, fxRateConfirmed: false },
-        }])));
+        setDrafts(clearMarketConfirmations);
       }} />
     </Suspense>
   ) : null;
@@ -422,24 +411,24 @@ export function PriceDiffWorkbench({ characterKeys }: { characterKeys: boolean }
   }
 
   const pairSource = pairMode === 'campaign' ? campaignPair : buildPair;
-  const workbenchLabel = {
-    build: `${platformLabel} Safe Price Update workbench`, verify: 'Verify Before Import workbench', campaign: 'Sale Campaign Pack workbench',
+  const workbenchLabels = {
+    build: '{platform} Safe Price Update workbench', verify: 'Verify Before Import workbench', campaign: 'Sale Campaign Pack workbench',
     delta: 'Supplier Delta workbench', migrate: 'Catalog migration workbench',
     'inventory-sync': 'Inventory Sync workbench',
-  }[mode];
+  } as const;
 
   return (
-    <section className="workbench price-workbench" aria-label={workbenchLabel}>
+    <section className="workbench price-workbench" aria-label={t(workbenchLabels[mode], { platform: platformLabel })}>
       <div className="workbench-input price-studio-top">
         <ModeNavigation current="price" />
-        <TabBar id={heading} label="Price Update Studio mode" items={STUDIO_MODES} active={mode} className="price-studio-tabs"
+        <TabBar id={heading} label={t('Price Update Studio mode')} items={STUDIO_MODES.map(item => ({ ...item, label: t(item.label) }))} active={mode} className="price-studio-tabs"
           onChange={changeMode} />
       </div>
       <div id={`${heading}-build-panel`} role="tabpanel" aria-labelledby={`${heading}-build-tab`} hidden={mode !== 'build'}>
         <div className="workbench-input price-studio-pane">
           <div className="price-section price-build-platform">
             <div className="price-store-platform">
-              <span id={`${heading}-platform`}>Store platform</span>
+              <span id={`${heading}-platform`}>{t('Store platform')}</span>
               <div className="price-platform-toggle" role="group" aria-labelledby={`${heading}-platform`} ref={platformControls}>
                 {(Object.keys(PRICE_UPDATE_PLATFORMS) as ImportPlatform[]).map((option) => (
                   <button key={option} type="button" data-platform={option} aria-pressed={buildPlatform === option}
@@ -463,12 +452,12 @@ export function PriceDiffWorkbench({ characterKeys }: { characterKeys: boolean }
           {!amazon ? <div className="price-section price-build-files">
             <div className="price-heading">
               <div>
-                <h2 id={heading} tabIndex={-1}>{multiple ? `Add your ${platformLabel} baseline and supplier sheets` : 'Add your two price files'}</h2>
+                <h2 id={heading} tabIndex={-1}>{multiple ? t('Add your {platform} baseline and supplier sheets', { platform: platformLabel }) : t('Add your two price files')}</h2>
                 <p className="field-help">{multiple
                   ? 'Add up to three supplier sheets. The order applies when you prefer the first or last supplier. Files stay in this browser.'
                   : `Use a current ${platformLabel} product export and a supplier price sheet. Both files stay in this browser.`}</p>
               </div>
-              <button type="button" className="button button-secondary" onClick={() => void loadDemo()}>{DEMO_LABELS[platform]}</button>
+              <button type="button" className="button button-secondary" onClick={() => void loadDemo()}>{t(DEMO_LABELS[platform])}</button>
             </div>
             <GuidedActions taskId="price-update" active={mode === 'build'} onDemo={() => void loadDemo(true)}
               progress={reviewSources ? undefined : guidedProgress({
@@ -481,14 +470,18 @@ export function PriceDiffWorkbench({ characterKeys }: { characterKeys: boolean }
               })}>
               {buildPair && !busy ? <button className="button button-primary button-small guided-ready" type="button"
                 onClick={() => document.querySelector<HTMLElement>('[data-guided-price-export]:not([hidden] *)')?.focus()}>
-                Review update and rollback files
+                {t('Review update and rollback files')}
               </button> : null}
             </GuidedActions>
             {woo || bigCommerce ? <Suspense>
               <PricePlatformNotes platform={woo ? 'woocommerce' : 'bigcommerce'} synthetic={Boolean(!usingKitDemo && baselineFile?.synthetic && supplierInputs[PRIMARY]?.file?.synthetic)} />
             </Suspense> : null}
             <div className="price-files" data-multiple={multiple} role="group" aria-labelledby={heading}>
-              <PriceFileInput side="baseline" field={baselineField} file={baselineFile}
+              <PriceFileInput side="baseline" field={locale === 'en' ? baselineField : {
+                ...baselineField, title: t('{platform} baseline export', { platform: platformLabel }),
+                label: t('Choose {platform} baseline CSV', { platform: platformLabel }),
+                formats: t('Drop a {platform} product CSV', { platform: platformLabel }),
+              }} file={baselineFile}
                 message={{ reading: Boolean(progress && baselineFile && !active), error: baselineError }}
                 onLoad={(choices) => load('baseline', choices)} onClear={() => { setBaselineError(''); replaceBaseline(undefined); }} />
               <div className="price-supplier-area">
@@ -508,7 +501,9 @@ export function PriceDiffWorkbench({ characterKeys }: { characterKeys: boolean }
                     ) : undefined;
                     return (
                       <li key={supplierId}>
-                        <PriceFileInput side="supplier" field={FILE_FIELDS.supplier} position={multiple ? position : undefined} file={file}
+                        <PriceFileInput side="supplier" field={{
+                          ...FILE_FIELDS.supplier, title: t(FILE_FIELDS.supplier.title), label: t(FILE_FIELDS.supplier.label), formats: t(FILE_FIELDS.supplier.formats),
+                        }} position={multiple ? position : undefined} file={file}
                           message={{ reading: Boolean(progress && file && !active), error }}
                           onLoad={(choices) => load('supplier', choices, supplierId)}
                           onClear={multiple ? undefined : () => clearSupplier(supplierId)} worksheet={worksheet}>
@@ -531,14 +526,14 @@ export function PriceDiffWorkbench({ characterKeys }: { characterKeys: boolean }
                   })}
                 </ol>
                 <button type="button" className="button button-secondary button-small" disabled={order.length >= 3}
-                  onClick={addSupplier}>+ Add another supplier sheet</button>
+                  onClick={addSupplier}>{t('+ Add another supplier sheet')}</button>
                 <div className="bom-entry">
                   <details className="bom-input" ref={bomDisclosure} onToggle={(event) => setBomOpen(event.currentTarget.open)}>
                     <summary>Bundle BOM sheet (optional){bomFile ? <span className="bom-attached" aria-hidden="true">Attached</span> : null}</summary>
                     {bomOpen ? (
                       <Suspense>
                         <BomFileDetails file={bomFile} metadata={active?.bom} reading={Boolean(progress && bomFile && !active)}
-                          error={bomError} reviewReady={Boolean(reviewSources)} onLoad={loadBom} onClear={() => replaceBom(undefined)} />
+                          error={bomError} reviewReady={Boolean(reviewSources)} onLoad={replaceBom} onClear={() => replaceBom(undefined)} />
                       </Suspense>
                     ) : null}
                   </details>

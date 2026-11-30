@@ -58,6 +58,10 @@ The browser worker hashes the original source bytes before decoding and the exac
 
 The current result can also feed the pure before-and-after diagnostic summary. Its counts carry their input and network evidence scope. [Diagnostic summary contract](commercial-and-seo.md#before-and-after-diagnostic-summary)
 
+## Salla and Zid cell patches
+
+The catalog preflight uses the separate [inline repair engine](../../src/core/inline-repair/engine.ts) for explicit changes to current-file data cells. Each patch addresses the physical record-start line and exact source header. The supplied `before` must equal the current cell text. Applying, undoing or redoing a patch creates a new ledger state. Active counts describe distinct cells and rows whose values differ from the original. Each accepted edit reruns strict preflight and the native part roundtrip checks. The original input remains the custody source, and the edit audit records the inverse values needed to restore each active cell. [Supported changes and rollback scope](mena-catalog-preflight.md#inline-repair)
+
 ## Verification commands
 
 ```text

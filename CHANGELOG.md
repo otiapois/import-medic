@@ -1,5 +1,11 @@
 # Changelog
 
+## v3.7.0 (A6-Infra)
+
+- Run Salla / Zid catalog preflight in a local Web Worker. Follow parsing progress by record count and cancel a run. Browsers without a working Worker can run the same checks locally on the main thread. [Catalog preflight](docs/subsystems/mena-catalog-preflight.md)
+- Repair supported findings in the catalog review. Enter a missing price yourself, confirm currency text removal, or review an offered SKU or image separator correction. Undo or redo edits, then review the exact before and after values in the audit. Passing runs with edits can download the original CSV and checked catalog parts. The offline CLI offers the same strict checks with `repair-cli --mode apply-patches`. [Inline repair](docs/subsystems/mena-catalog-preflight.md#inline-repair) · [CLI contract](docs/subsystems/cli-automation.md#apply-patches)
+- Switch between English, Arabic, and Simplified Chinese in the workbench. Arabic switches the document to right-to-left. The seven search landing pages are served as static HTML with ordinary links to the tools. [Workbench and routes](docs/subsystems/web-ui-seo.md)
+
 ## v3.6.0 (A4-Infra)
 
 - Prepare a local catalog CSV for Salla, Zid, or Shopify Products from a supplier sheet. Review Chinese, Arabic, or English header matches, duplicate SKU and title findings, and vendor tag cleanup before export. The ten-row synthetic 1688 sample includes SKU `00881`.

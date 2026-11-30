@@ -9,21 +9,11 @@ import { normalizeSiteBase, unmountSitePath } from './src/web/seo/base-path.mjs'
 const base = normalizeSiteBase(process.env.VITE_BASE);
 const rawLimit = 260_000;
 const gzipLimit = 82_000;
-const staticChunkImports = new Map<string, readonly string[]>();
 
 function clientBundleBudget(): Plugin {
   return {
     name: 'client-bundle-budget',
     apply: (_config, env) => env.command === 'build' && !env.isSsrBuild,
-    generateBundle: {
-      order: 'pre',
-      handler(_options, bundle) {
-        staticChunkImports.clear();
-        for (const chunk of Object.values(bundle)) {
-          if (chunk.type === 'chunk') staticChunkImports.set(chunk.fileName, chunk.imports);
-        }
-      },
-    },
     writeBundle: {
       order: 'post',
       handler(options, bundle) {
@@ -70,8 +60,8 @@ function clientBundleBudget(): Plugin {
             measured.add(name);
             pending.push(...chunk.imports);
             const deferredModule = Object.keys(chunk.modules).find(id =>
-              /[/\\](?:node_modules[/\\](?:fast-xml-parser|zod)|src[/\\]core[/\\](?:xlsx|supplier-mapper))[/\\]/.test(id) ||
-              /[/\\]src[/\\]web[/\\](?:workbench[/\\]SupplierMapperPanel\.tsx|seo[/\\]static-landings\.ts)$/.test(id));
+              /[/\\](?:node_modules[/\\](?:fast-xml-parser|zod)|src[/\\]core[/\\](?:xlsx|supplier-mapper|inline-repair))[/\\]/.test(id) ||
+              /[/\\]src[/\\]web[/\\](?:workbench[/\\]SupplierMapperPanel\.tsx|seo[/\\]static-landings\.ts|i18n[/\\](?:ar|zh-CN)\.ts|workers[/\\]catalogSession\.ts)$/.test(id));
             if (deferredModule) this.error('Client entry ' + entry.fileName + ' eagerly imports ' + deferredModule);
             let cost = costs.get(name);
             if (!cost) {
@@ -101,22 +91,15 @@ export default defineConfig(({ isPreview, isSsrBuild }) => ({
   build: isSsrBuild ? {} : {
     manifest: true,
     modulePreload: {
-      resolveDependencies(_filename, dependencies, { hostId, hostType }) {
+      resolveDependencies(_filename, dependencies, { hostType }) {
         if (hostType === 'html') return dependencies;
-        // A dynamic import runs only after its host and the host's static dependencies have evaluated.
-        const loaded = new Set<string>();
-        const pending = [hostId];
-        while (pending.length) {
-          const name = pending.pop()!;
-          if (loaded.has(name)) continue;
-          loaded.add(name);
-          pending.push(...(staticChunkImports.get(name) ?? []));
-        }
-        return dependencies.filter(name => !loaded.has(name));
+        // Native imports fetch their own JS dependencies. Keep CSS preloads so
+        // a lazy workbench still waits for its stylesheet before it renders.
+        return dependencies.filter(name => name.endsWith('.css'));
       },
     },
     rollupOptions: {
-      input: ['index.html', 'src/web/repair-entry.tsx', 'src/web/studio-entry.tsx', 'src/web/landing-entry.tsx'],
+      input: ['index.html', 'src/web/repair-entry.tsx', 'src/web/studio-entry.tsx'],
     },
   },
   plugins: [

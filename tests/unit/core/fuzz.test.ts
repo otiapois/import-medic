@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { menaCatalogHeaders, preflightMenaCatalog } from '../../../src/core/mena-catalog/engine';
+import { menaCatalogHeaders, preflightMenaCatalog, type MenaCatalogProgress } from '../../../src/core/mena-catalog/engine';
 import { readFileSync } from 'node:fs';
 import fc from 'fast-check';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
@@ -25,6 +25,7 @@ import { isSafeFileName, isSafeLocalPath } from '../../../src/core/cli/paths';
 import { buildCostCreep } from '../../../src/core/cost-creep/engine';
 import { decodeCsv, parseCsv, serializeCsv, serializeCsvRecords } from '../../../src/core/csv';
 import { guardSpreadsheetCell } from '../../../src/core/formula-guard';
+import { createInlineRepairLedger } from '../../../src/core/inline-repair/engine';
 import { buildInventorySync } from '../../../src/core/inventory-sync/engine';
 import { buildOrderPicklist, orderPicklistChannels, type OrderPicklistChannel } from '../../../src/core/order-picklist/engine';
 import { inventoryIdentity, readInventoryBaseline } from '../../../src/core/inventory-sync/source';
@@ -3768,7 +3769,101 @@ describe('A4 seeded supplier mapper', () => {
   }, 120_000);
 });
 
-it('accounts for all 75,860 seeded executions without skips', () => {
-  expect(fuzzExecutions).toEqual({ accepted: 75_860, discarded: 0, properties: 128 });
+describe('A6 seeded inline catalog repair and progress', () => {
+  it('retains exact source bytes, physical coordinates and immutable edit history', () => {
+    checkFuzz(fc.property(
+      fc.constantFrom('salla-v1', 'zid-v1'), fc.nat(999_999), fc.nat(9999),
+      fc.constantFrom('قميص', 'عباءة', 'كتاب', 'أحذية'), fc.constantFrom('', '\r', '\n', '\r\n'), fc.boolean(),
+      (preset, identifier, fractional, title, embeddedLine, bom) => {
+        const sku = String(identifier).padStart(8, '0');
+        const after = '000' + identifier + '.' + String(fractional).padStart(4, '0');
+        const sourceText = (bom ? '\uFEFF' : '') + serializeCsvRecords([
+          [menaCatalogHeaders[preset].name[1], 'السعر', menaCatalogHeaders[preset].sku[1]],
+          [title + (embeddedLine ? embeddedLine + 'نسخة' : ''), '0001.00', sku],
+          [title + ' جديد', '', sku + '-ب'],
+        ], 'mena-catalog');
+        const source = { filename: 'catalog.csv', bytes: bytes(sourceText) };
+        const start = createInlineRepairLedger({ preset, source });
+        const target = { rowNumber: embeddedLine ? 4 : 3, column: 'السعر' };
+        const patch = { target, kind: 'missing-price', before: '', after } as const;
+        const applied = start.apply(patch);
+        if (!applied.ok) throw new Error(applied.reason);
+        const { ledger } = applied;
+        const oldLine = target.rowNumber;
+        target.rowNumber = 1;
+        expect(start.changes).toEqual([]);
+        expect(ledger.changes[0]).toEqual({ ...patch, target: { rowNumber: oldLine, column: 'السعر' } });
+        expect(ledger.summary).toEqual({ changedCells: 1, changedRows: 1, canUndo: true, canRedo: false });
+        expect(ledger.artifact('original-rollback').bytes).toEqual(source.bytes);
+        expect(ledger.apply({ ...patch, target: { ...target, rowNumber: oldLine } })).toEqual({ ok: false, reason: 'stale' });
+        const [, first, second] = parseCsv(decodeCsv(ledger.result.parts[0].bytes).text).records;
+        expect(first.cells).toEqual([title + (embeddedLine ? embeddedLine + 'نسخة' : ''), '0001.00', sku]);
+        expect(second.cells).toEqual([title + ' جديد', after, sku + '-ب']);
+        const undone = ledger.undo();
+        if (!undone.ok) throw new Error(undone.reason);
+        expect(undone.ledger.result).toEqual(start.result);
+        const replayed = undone.ledger.redo();
+        if (!replayed.ok) throw new Error(replayed.reason);
+        expect(replayed.ledger.result).toEqual(ledger.result);
+      },
+    ), { seed: seed + 3700, numRuns: 1_000 });
+  });
+
+  it('rejects malformed records, unsupported price strings and unproven URL separators', () => {
+    checkFuzz(fc.property(
+      fc.nat(999_999), fc.constantFrom('SAR', 'ريال'),
+      fc.constantFrom(';', '|', '،', '；', '，'),
+      fc.constantFrom('ambiguous-query', 'invalid-https', 'empty-url', 'structure', 'ambiguous-price', 'conflicting-currency'),
+      (number, unit, separator, hazard) => {
+        const amount = '000' + number + '.00';
+        const address = 'https://example.test/' + number;
+        const images = hazard === 'ambiguous-query' ? address + '?next=ref' + separator + address
+          : hazard === 'invalid-https' ? address + separator + 'https://user@host.test/x'
+            : hazard === 'empty-url' ? address + separator : '';
+        const price = hazard === 'conflicting-currency' ? amount + ' ' + unit
+          : hazard === 'ambiguous-price' ? amount.replace('.', ',') : images ? amount : '';
+        const row = ['منتج', price, '000' + number, images, hazard === 'conflicting-currency' ? 'USD' : 'SAR'];
+        if (hazard === 'structure') row.push('extra');
+        const source = { filename: 'input.csv', bytes: csvBytes(['Product Name', 'Price', 'SKU', 'Images', 'Currency'], [row]) };
+        const ledger = createInlineRepairLedger({ preset: 'salla-v1', source });
+        expect(ledger.result.status).toBe('blocked');
+        expect(ledger.result.parts).toEqual([]);
+        expect(ledger.result.diagnostics.every(issue => ledger.suggestionFor(issue) === undefined)).toBe(true);
+        const patch = images
+          ? { target: { rowNumber: 2, column: 'Images' }, kind: 'image-separator', before: images, after: address + ',' + address } as const
+          : { target: { rowNumber: 2, column: 'Price' }, kind: hazard === 'conflicting-currency' ? 'strip-currency' : 'missing-price',
+            before: price, after: amount, confirmed: true } as const;
+        expect(ledger.apply(patch)).toEqual({ ok: false, reason: 'conflict' });
+      },
+    ), { seed: seed + 3701, numRuns: 850 });
+  });
+
+  it('replays exactly with or without progress across varied row endings and local profile results', () => {
+    checkFuzz(fc.property(
+      fc.integer({ min: 1, max: 280 }), fc.nat(999_999), fc.constantFrom('\r\n', '\n', '\r'),
+      fc.constantFrom('salla-v1', 'zid-v1'), fc.boolean(), fc.boolean(),
+      (rowCount, start, newline, preset, bom, held) => {
+        const header = [menaCatalogHeaders[preset].name[0], 'Price', 'SKU', 'Images'];
+        const rows = Array.from({ length: rowCount }, (_, index) => [
+          index % 11 === 0 ? 'منتج\r\nصغير' : 'منتج ' + index,
+          held && index === rowCount - 1 ? '' : '0008.070', String(start + index).padStart(8, '0'),
+          'https://example.test/catalog-' + index,
+        ]);
+        const text = (bom ? '\uFEFF' : '') + [header, ...rows].map(row => serializeCsvRecords([row], 'mena-catalog')).join(newline);
+        const input = { preset, source: { filename: 'catalog.csv', bytes: bytes(text) }, strict: true, maxRowsPerChunk: 37 };
+        const progress: MenaCatalogProgress[] = [];
+        const streamed = preflightMenaCatalog(input, entry => progress.push(entry));
+        expect(streamed).toEqual(preflightMenaCatalog(input));
+        expect(progress.at(-1)).toEqual({ rowsParsed: rowCount, percent: 100 });
+        expect(progress.length).toBe(rowCount >= 255 ? 2 : 1);
+        if (rowCount >= 255) expect(progress[0]).toMatchObject({ rowsParsed: 255, percent: expect.any(Number) });
+        expect(streamed.status).toBe(held ? 'blocked' : 'ready');
+      },
+    ), { seed: seed + 3702, numRuns: 700 });
+  }, 120_000);
+});
+
+it('accounts for all 78,410 seeded executions without skips', () => {
+  expect(fuzzExecutions).toEqual({ accepted: 78_410, discarded: 0, properties: 131 });
   console.info(`Deterministic fuzz: ${fuzzExecutions.accepted} accepted, ${fuzzExecutions.discarded} discarded across ${fuzzExecutions.properties} properties.`);
 });

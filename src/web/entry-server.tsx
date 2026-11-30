@@ -12,7 +12,7 @@ import type { Page } from './seo/routes';
 import { SiteGuidance, SiteHeader, SiteIntro } from './seo/SiteGuidance';
 import { PriceDiffWorkbench } from './workbench/PriceDiffWorkbench';
 
-export { getClientPage, isSeoLandingPage, isStaticLandingPage, LAUNCH_ROUTES, pages, SHOPIFY_PRICE_UPDATE_PATH } from './seo/routes';
+export { getClientPage, isSeoLandingPage, LAUNCH_ROUTES, pages, SHOPIFY_PRICE_UPDATE_PATH } from './seo/routes';
 export const siteBase = import.meta.env.BASE_URL;
 
 const workbenches = { accounting: AccountingWorkbench, studio: PriceDiffWorkbench, repair: RepairSettingsWorkbench };
@@ -38,8 +38,8 @@ function JsonLd({ data }: { data: object }) {
 }
 
 export function renderPage(page: Page, canonical: string, indexable: boolean, alternates: readonly [string, string][] = []) {
-  const language = isSeoLandingPage(page) ? { inLanguage: page.locale } : {};
-  const staticLanding = isStaticLandingPage(page);
+  const landing = isSeoLandingPage(page);
+  const language = landing ? { inLanguage: page.locale } : {};
   const kind = getInitialWorkbenchKind(page);
   const faq = {
     '@context': 'https://schema.org',
@@ -72,15 +72,13 @@ export function renderPage(page: Page, canonical: string, indexable: boolean, al
         {!indexable && <meta name="robots" content="noindex,follow" />}
         <JsonLd data={faq} />
         <JsonLd data={software} />
-        {!staticLanding && <script id="page-data" type="application/json" dangerouslySetInnerHTML={{ __html: inlineJson(getClientPage(page)) }} />}
+        {!landing && <script id="page-data" type="application/json" dangerouslySetInnerHTML={{ __html: inlineJson(getClientPage(page)) }} />}
       </>,
     ).replaceAll('<link rel="alternate" hrefLang=', '<link rel="alternate" hreflang='),
-    app: staticLanding ? renderToStaticMarkup(page.tool === 'viewer'
-      ? <CsvViewerLandingShell page={page} />
-      : <SupplierMapperLandingShell page={page} />)
-      : renderToString(isSeoLandingPage(page)
-      ? <SeoLandingShell page={page} />
-      : <App page={page} workbench={workbenches[kind!]} staticContent={{
+    app: landing ? renderToStaticMarkup(isStaticLandingPage(page)
+      ? page.tool === 'viewer' ? <CsvViewerLandingShell page={page} /> : <SupplierMapperLandingShell page={page} />
+      : <SeoLandingShell page={page} />)
+      : renderToString(<App page={page} workbench={workbenches[kind!]} staticContent={{
         header: <SiteHeader page={page} />,
         intro: <SiteIntro page={page} />,
         guidance: <SiteGuidance page={page} />,

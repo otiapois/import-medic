@@ -3,6 +3,7 @@
 @import './pages/seo-landing.css';
 @import './components/a1-ui.css';
 @import './workbench/supplier-mapper.css';
+@import './components/a6-ui.css';
 @source inline('sr-only');
 
 :root {

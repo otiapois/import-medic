@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useId, useLayoutEffect, useState } from 'react';
 import type { PlatformId } from '../core/types';
 import type { CommercialTier } from './commercial-config';
+import { useUiLocale } from './i18n/useUiLocale';
 import { Workbench } from './Workbench';
 import { ModeNavigation } from './workbench/ModeNavigation';
 import { useGuidedRequest } from './workbench/GuidedExperience';
@@ -12,6 +13,7 @@ const PricingActionModal = lazy(() => import('./components/PricingActionModal'))
 
 export function AccountingWorkbench({ initialPlatform }: { initialPlatform: PlatformId }) {
   const id = useId();
+  const { t } = useUiLocale();
   const [workflow, setWorkflow] = useState<'repair' | 'payouts' | 'rma' | 'vat'>('repair');
   const [reconcilerVisited, setReconcilerVisited] = useState(false);
   const [rmaVisited, setRmaVisited] = useState(false);
@@ -46,18 +48,18 @@ export function AccountingWorkbench({ initialPlatform }: { initialPlatform: Plat
   }, [request]);
 
   return (
-    <section className="workbench accounting-workbench" aria-label="Accounting Workbench">
+    <section className="workbench accounting-workbench" aria-label={t('Accounting Workbench')}>
       <div className="workbench-input accounting-switcher" data-open={workflow !== 'repair'}>
         <ModeNavigation current="repair" />
-        <div className="accounting-workflow" role="group" aria-label="Accounting workflow">
+        <div className="accounting-workflow" role="group" aria-label={t('Accounting workflow')}>
           <button type="button" className="button button-secondary" aria-pressed={workflow === 'vat'}
-            aria-controls={`${id}-vat`} onClick={() => selectWorkflow('vat')}>VAT &amp; Invoice Sequence Auditor</button>
+            aria-controls={`${id}-vat`} onClick={() => selectWorkflow('vat')}>{t('VAT & Invoice Sequence Auditor')}</button>
           <button type="button" className="button button-secondary" aria-pressed={workflow === 'repair'}
-            aria-controls={`${id}-single-file`} onClick={() => selectWorkflow('repair')}>Single-File Bank Repair</button>
+            aria-controls={`${id}-single-file`} onClick={() => selectWorkflow('repair')}>{t('Single-File Bank Repair')}</button>
           <button type="button" className="button button-secondary" aria-pressed={workflow === 'payouts'}
-            aria-controls={`${id}-payouts`} onClick={() => selectWorkflow('payouts')}>Payout vs Bank Reconciler</button>
+            aria-controls={`${id}-payouts`} onClick={() => selectWorkflow('payouts')}>{t('Payout vs Bank Reconciler')}</button>
           <button type="button" className="button button-secondary" aria-pressed={workflow === 'rma'}
-            aria-controls={`${id}-rma`} onClick={() => selectWorkflow('rma')}>RMA Returns Reconciler</button>
+            aria-controls={`${id}-rma`} onClick={() => selectWorkflow('rma')}>{t('RMA Returns Reconciler')}</button>
         </div>
         <div id={`${id}-payouts`} hidden={workflow !== 'payouts'}>
           {reconcilerVisited ? (

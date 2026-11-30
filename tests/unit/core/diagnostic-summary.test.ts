@@ -7,7 +7,7 @@ import { preflightMenaCatalog } from '../../../src/core/mena-catalog/engine';
 import { createRepairDiagnosticSummary } from '../../../src/core/repair/diagnostic-summary';
 import { offlineReportCsp } from '../../../src/core/report-html';
 import type { WorkerDownload } from '../../../src/core/worker/protocol';
-import type { CatalogMessage, CatalogReply } from '../../../src/web/workbench/mena-catalog/menaCatalogWorker';
+import type { CatalogMessage, CatalogReply } from '../../../src/web/workers/catalogProtocol';
 
 const encode = (csv: string) => new TextEncoder().encode(csv);
 const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
@@ -87,17 +87,20 @@ describe('before and after diagnostic summaries', () => {
 
   it('uses the selected MENA worker files and withheld custody without invented network observations', async () => {
     let task = 0;
-    let resolveReply: (reply: CatalogReply) => void;
+    type TerminalReply = Extract<CatalogReply, { value: unknown } | { error: string }>;
+    let resolveReply: (reply: TerminalReply) => void;
     const worker = {
       onmessage: (_event: Pick<MessageEvent<CatalogMessage>, 'data'>) => {},
-      postMessage: (reply: CatalogReply, transfer?: Transferable[]) => resolveReply(structuredClone(reply, { transfer })),
+      postMessage: (reply: CatalogReply, transfer?: Transferable[]) => {
+        if ('value' in reply || 'error' in reply) resolveReply(structuredClone(reply, { transfer }));
+      },
     };
     vi.stubGlobal('self', worker);
     try {
-      await import('../../../src/web/workbench/mena-catalog/mena-catalog.worker');
-      const request = (request: CatalogMessage['request']) => new Promise<CatalogReply>((resolve) => {
+      await import('../../../src/web/workers/catalog-worker');
+      const request = (request: CatalogMessage['request']) => new Promise<TerminalReply>((resolve) => {
         resolveReply = resolve;
-        worker.onmessage({ data: { id: ++task, request } });
+        worker.onmessage({ data: { jobId: 1, id: ++task, request } });
       }).then(reply => {
         if ('error' in reply) throw new Error(reply.error);
         return reply.value;

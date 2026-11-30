@@ -7,6 +7,9 @@ import { GuidedExperience } from './workbench/GuidedExperience';
 import { mountSitePath } from './seo/base-path.mjs';
 import { SHOPIFY_PRICE_UPDATE_PATH } from './seo/navigation';
 import type { WorkbenchClientPage } from './seo/routes';
+import { LocaleSwitcherSlot } from './components/LocaleSwitcherSlot';
+import { UiLocaleContext } from './i18n/ui-locale';
+import { useUiLocaleSelection } from './i18n/useUiLocale';
 
 const ShortcutsDialog = lazy(() => import('./ShortcutsDialog'));
 
@@ -21,6 +24,8 @@ export function App({ page, workbench: Workbench, staticContent, staticHtml }: {
 }) {
   const priceStudio = page.path === SHOPIFY_PRICE_UPDATE_PATH;
   const { guide } = page;
+  const ui = useUiLocaleSelection();
+  const intro = guide && ui.copy?.intro[priceStudio ? 'studio' : 'repair'];
   const shortcutsButton = useRef<HTMLButtonElement>(null);
   const [shortcutOrigin, setShortcutOrigin] = useState<HTMLElement>();
   const [characterKeys, setCharacterKeys] = useState(true);
@@ -51,10 +56,20 @@ export function App({ page, workbench: Workbench, staticContent, staticHtml }: {
     return () => document.removeEventListener('keydown', handleShortcut);
   }, [characterKeys, shortcutOrigin]);
   return (
-    <>
-      <header className="site-header" {...region('header')} />
+    <UiLocaleContext.Provider value={ui}>
+      <header className="site-header">
+        <div className="site-header-inner">
+          <div className="site-header-main" {...region('header')} />
+          <LocaleSwitcherSlot />
+        </div>
+      </header>
       <main className={guide ? 'site-content guided-entry' : 'site-content'}>
-        <div className="site-intro" {...region('intro')} />
+        {intro ? (
+          <div className="site-intro">
+            <h1>{intro[0]}</h1>
+            <p>{intro[1]}</p>
+          </div>
+        ) : <div className="site-intro" {...region('intro')} />}
         <SignoffBrandingProvider>
           {guide ? (
             <GuidedExperience route={priceStudio ? SHOPIFY_PRICE_UPDATE_PATH : '/'} guide={guide}>
@@ -66,13 +81,14 @@ export function App({ page, workbench: Workbench, staticContent, staticHtml }: {
         <div className="site-guidance" {...region('guidance')} />
       </main>
       <footer className="site-footer">
-        <span>ImportMedic · Local CSV repair</span>
+        <span>{ui.t('ImportMedic · Local CSV repair')}</span>
         <button ref={shortcutsButton} type="button" className="text-button" data-testid="shortcuts-open"
           aria-haspopup="dialog" aria-keyshortcuts={characterKeys ? '?' : undefined}
-          onClick={(event) => setShortcutOrigin(event.currentTarget)}>Shortcuts (?)</button>
+          onClick={(event) => setShortcutOrigin(event.currentTarget)}>{ui.t('Shortcuts (?)')}</button>
         {page.footerLinks?.map(({ path, label }) => (
           <a href={mountSitePath(path, import.meta.env.BASE_URL)} key={path}>{label}</a>
         ))}
+        <LocaleSwitcherSlot compact />
       </footer>
       {shortcutOrigin ? (
         <Suspense>
@@ -84,6 +100,6 @@ export function App({ page, workbench: Workbench, staticContent, staticHtml }: {
             }} />
         </Suspense>
       ) : null}
-    </>
+    </UiLocaleContext.Provider>
   );
 }

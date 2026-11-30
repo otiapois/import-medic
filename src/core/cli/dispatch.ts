@@ -8,7 +8,10 @@ import { parseBom } from '../bom/rollup';
 import { auditCatalogHygiene, type CatalogHygieneOptions, type CatalogHygieneSource } from '../catalog-hygiene/engine';
 import { buildCatalogMigration } from '../catalog-migrator/engine';
 import { buildCostCreep, costCreepFilenames, type CostCreepOptions, type CostCreepPeriod } from '../cost-creep/engine';
+import { serializeDiagnosticSummary, type DiagnosticCustodyEntry } from '../diagnostic-summary';
+import { createInlineRepairLedger, type InlineRepairPatch } from '../inline-repair/engine';
 import { allocateLandedCost, landedCostFilenames, type LandedCostOptions, type LandedCostSource } from '../landed-cost/allocator';
+import { createMenaDiagnosticSummary } from '../mena-catalog/diagnostic-summary';
 import { createMenaCatalogAudit, menaCatalogFilenames, preflightMenaCatalog, type MenaCatalogInput } from '../mena-catalog/engine';
 import { buildOrderPicklist, orderPicklistFilenames, type OrderPicklistInput } from '../order-picklist/engine';
 import { buildPromoCampaign, type PromoCampaignOptions } from '../promo-campaign';
@@ -33,7 +36,7 @@ import { runPriceComparison } from '../whatif/simulator';
 import type { SignoffBrand } from '../branding/signoff-brand';
 import { buildWholesalePriceList, type WholesaleOptions } from '../wholesale-pricelist/engine';
 
-export const cliModes = ['repair', 'price-diff', 'verify', 'promo', 'supplier-delta', 'migrate', 'inventory-sync', 'cost-creep', 'purchase-order', 'categorize', 'wholesale-sheet', 'catalog-hygiene', 'reconcile-payouts', 'landed-cost', 'stock-transfer', 'rma-reconcile', 'vat-audit', 'reorder-forecast', 'mena-preflight', 'order-picklist', 'supplier-map'] as const;
+export const cliModes = ['repair', 'price-diff', 'verify', 'promo', 'supplier-delta', 'migrate', 'inventory-sync', 'cost-creep', 'purchase-order', 'categorize', 'wholesale-sheet', 'catalog-hygiene', 'reconcile-payouts', 'landed-cost', 'stock-transfer', 'rma-reconcile', 'vat-audit', 'reorder-forecast', 'mena-preflight', 'order-picklist', 'supplier-map', 'apply-patches'] as const;
 export const storePlatforms = ['shopify', 'woocommerce', 'bigcommerce'] as const satisfies readonly StorePlatform[];
 export const importPlatforms = [...storePlatforms, 'amazon'] as const satisfies readonly ImportPlatform[];
 export type CliMode = typeof cliModes[number];
@@ -90,6 +93,7 @@ export type CliRequest =
   | ({ mode: 'vat-audit' } & VatInput)
   | ({ mode: 'reorder-forecast' } & ReorderForecastInput)
   | ({ mode: 'mena-preflight' } & MenaCatalogInput)
+  | ({ mode: 'apply-patches'; patches: readonly InlineRepairPatch[] } & Omit<MenaCatalogInput, 'strict'>)
   | ({ mode: 'order-picklist' } & OrderPicklistInput)
   | ({ mode: 'supplier-map' } & SupplierMapperInput)
   | ({ mode: 'categorize' } & CategorizationInput)
@@ -368,6 +372,51 @@ export async function dispatchCli(request: CliRequest): Promise<CliResult> {
         artifact('audit-json', menaCatalogFilenames.audit, await createMenaCatalogAudit(request, checked)),
       ];
       return { ...result(status), artifacts };
+    }
+    case 'apply-patches': {
+      const input = { ...request, strict: true };
+      let ledger = createInlineRepairLedger(input);
+      let patchRejection: NonNullable<Parameters<typeof createMenaCatalogAudit>[2]>['patchRejection'];
+      for (const [index, patch] of request.patches.entries()) {
+        const applied = ledger.apply(patch);
+        if (!applied.ok) {
+          patchRejection = { patchNumber: index + 1, reason: applied.reason, patch };
+          break;
+        }
+        ledger = applied.ledger;
+      }
+      const checked = ledger.result;
+      const inlineChanges = ledger.changes;
+      if (patchRejection || checked.status !== 'ready') {
+        const held = {
+          ...checked, status: 'blocked' as const, parts: [], rollback: null, factCheck: null,
+          rollbackStatus: request.baseline ? 'held' as const : 'no-baseline' as const,
+          summary: { ...checked.summary, exportedRows: 0, withheldRows: checked.summary.rows },
+          diagnostics: checked.diagnostics.map(issue => issue.applied ? { ...issue, applied: false } : issue),
+        };
+        return result('blocked', artifact('audit-json', menaCatalogFilenames.audit,
+          await createMenaCatalogAudit(input, held, { inlineChanges, patchRejection })));
+      }
+      const custodyFile = async (role: DiagnosticCustodyEntry['role'], { filename, bytes }: CliFile): Promise<DiagnosticCustodyEntry> =>
+        ({ role, filename, sha256: await sha256(bytes) });
+      const custody = await Promise.all([
+        custodyFile('source', request.source),
+        ...(request.baseline ? [custodyFile('baseline', request.baseline)] : []),
+        ...checked.parts.map(part => custodyFile('output', part)),
+      ]);
+      const diagnostic = serializeDiagnosticSummary(createMenaDiagnosticSummary(checked, { custody, inlineChanges }), 'html');
+      const original = ledger.artifact('original-rollback');
+      const inlineAudit = ledger.artifact('inline-audit-csv');
+      const native = checked.parts.map(({ filename, bytes }, index) => artifact('catalog-part-' + (index + 1) + '-csv', filename, bytes));
+      const { rollback, factCheck } = checked;
+      return result('ready', ...native, artifact('original-rollback-csv', original.filename, original.bytes),
+        artifact('inline-audit-csv', inlineAudit.filename, inlineAudit.bytes), artifact('diagnostic-html', diagnostic.filename, diagnostic.bytes),
+        ...(rollback ? [artifact('price-rollback-csv', rollback.filename, rollback.bytes)] : []),
+        ...(factCheck ? [artifact('fact-check-html', menaCatalogFilenames.factCheckHtml, factCheck.html),
+          artifact('fact-check-json', menaCatalogFilenames.factCheckJson, factCheck.json)] : []),
+        artifact('audit-json', menaCatalogFilenames.audit, await createMenaCatalogAudit(input, checked, {
+          inlineChanges, inlineArtifacts: [original, inlineAudit, diagnostic],
+        })));
     }
     case 'supplier-delta': return supplierDelta(request.previous, request.next);
     case 'supplier-map': {

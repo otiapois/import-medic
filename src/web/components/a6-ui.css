@@ -1,0 +1,863 @@
+/* Stage A6-UI: Live EN / العربية / 简体中文 Switcher, Full RTL Polish,
+ * Calm Web Worker Progress Strip & Inline 1-Click Cell-Repair Workbench.
+ * Imported via styles.css -> +0 B entry JS and zero lazy CSS requests during processing.
+ */
+
+/* ==========================================================================
+   1. Top Header & Footer Live 3-Language Switcher
+   ========================================================================== */
+
+.site-header-main {
+  display: contents;
+}
+
+.site-brand {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+.a6-locale-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--control-line);
+  border-radius: 999px;
+  background: #edf4f2;
+  flex-shrink: 0;
+}
+
+.a6-locale-pill button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #243f3d;
+  font-size: 0.8rem;
+  font-weight: 680;
+  line-height: 1.15;
+  white-space: nowrap;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.a6-locale-pill button:hover:not([aria-pressed='true']) {
+  background: #dcebe7;
+  color: var(--ink);
+}
+
+.a6-locale-pill button[aria-pressed='true'] {
+  background: var(--teal-strong);
+  color: #ffffff;
+  box-shadow: 0 1px 3px #064d4a36;
+}
+
+.a6-locale-pill button:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.a6-locale-footer {
+  display: inline-flex;
+  align-items: center;
+}
+
+.a6-locale-footer select {
+  min-height: 34px;
+  padding: 4px 10px;
+  border: 1px solid var(--control-line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.82rem;
+  font-weight: 640;
+}
+
+/* ==========================================================================
+   2. Full Live RTL (Arabic) & Simplified Chinese (zh-CN) Workbench Polish
+   ========================================================================== */
+
+:root[dir='rtl'] .site-brand,
+:root[dir='rtl'] .site-intro h1,
+:root[dir='rtl'] .workbench h2,
+:root[dir='rtl'] .site-guidance h2,
+:root[dir='rtl'] .drop-zone p,
+:root[dir='rtl'] .pricing-section h2,
+:root[dir='rtl'] .pricing-price,
+:root[dir='rtl'] .batch-impact > h3 {
+  letter-spacing: 0;
+}
+
+:root[dir='rtl'] .site-intro h1 {
+  line-height: 1.24;
+}
+
+:root[dir='rtl'] .site-intro p,
+:root[dir='rtl'] .field-help,
+:root[dir='rtl'] .privacy-note {
+  line-height: 1.64;
+}
+
+:root[dir='rtl'] .summary-grid > div + div {
+  border-left: 0;
+  border-inline-start: 1px solid var(--line);
+}
+
+:root[dir='rtl'] .balance-break {
+  border-left: 0;
+  border-inline-start: 3px solid #a63e31;
+}
+
+:root[dir='rtl'] .export-warning {
+  border-left: 0;
+  border-inline-start: 3px solid #bd7d1b;
+}
+
+:root[dir='rtl'] .what-if-metrics dd {
+  text-align: end;
+}
+
+:root[dir='rtl'] .table-scroll th,
+:root[dir='rtl'] .table-scroll td {
+  border-width: 0 0 1px 1px;
+}
+
+:root[dir='rtl'] .table-scroll tr > :first-child {
+  border-inline-start: 0;
+}
+
+:root[dir='rtl'] .table-scroll tr > :last-child {
+  border-inline-end: 0;
+}
+
+:root[lang='zh-CN'] {
+  font-family: 'Microsoft YaHei UI', 'PingFang SC', 'Noto Sans SC', 'Segoe UI', system-ui, sans-serif;
+}
+
+:root[lang='zh-CN'] .site-intro h1,
+:root[lang='zh-CN'] .workbench h2,
+:root[lang='zh-CN'] .site-guidance h2,
+:root[lang='zh-CN'] .mena-catalog h2,
+:root[lang='zh-CN'] .mena-catalog h3 {
+  letter-spacing: -0.01em;
+  line-height: 1.26;
+}
+
+:root[lang='zh-CN'] .field-help,
+:root[lang='zh-CN'] .site-intro p {
+  line-height: 1.62;
+}
+
+/* ==========================================================================
+   3. Calm Non-Blocking Web Worker Progress & Cancel Strip
+   ========================================================================== */
+
+.a6-worker-strip {
+  display: grid;
+  gap: 10px;
+  margin-top: 2px;
+  padding: 13px 16px;
+  border: 1px solid #9ec8be;
+  border-inline-start: 4px solid var(--teal);
+  border-radius: 12px;
+  background: linear-gradient(180deg, #f3faf7 0%, #ffffff 100%);
+  box-shadow: 0 4px 14px #0767630d;
+}
+
+.a6-worker-strip[data-state='cancelled'] {
+  border-color: #d8be90;
+  border-inline-start-color: #b46c0a;
+  background: #fffaf0;
+}
+
+.a6-worker-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+
+.a6-worker-privacy {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--teal-strong);
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.a6-worker-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: var(--teal);
+  box-shadow: 0 0 0 3px #c8eae0;
+  flex-shrink: 0;
+}
+
+.a6-worker-pct {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--teal-soft);
+  color: var(--teal-strong);
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  font-weight: 760;
+  font-variant-numeric: tabular-nums;
+}
+
+.a6-worker-bar-row {
+  display: grid;
+  grid-template-columns: minmax(140px, 1fr) auto auto;
+  align-items: center;
+  gap: 10px 14px;
+}
+
+.a6-worker-cancelled-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.a6-worker-cancelled-note {
+  margin: 0;
+  color: var(--amber);
+  font-size: 0.86rem;
+  font-weight: 660;
+}
+
+.a6-worker-progress {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  min-width: 0;
+  height: 10px;
+  border: 0;
+  border-radius: 999px;
+  background: #dcece7;
+  overflow: hidden;
+  accent-color: var(--teal);
+}
+
+.a6-worker-progress::-webkit-progress-bar {
+  background: #dcece7;
+  border-radius: 999px;
+}
+
+.a6-worker-progress::-webkit-progress-value {
+  background: linear-gradient(90deg, var(--teal) 0%, #0b8a7d 100%);
+  border-radius: 999px;
+  transition: width 160ms ease;
+}
+
+.a6-worker-progress::-moz-progress-bar {
+  background: linear-gradient(90deg, var(--teal) 0%, #0b8a7d 100%);
+  border-radius: 999px;
+}
+
+.a6-worker-rows {
+  color: var(--ink);
+  font-size: 0.83rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.a6-worker-action {
+  white-space: nowrap;
+}
+
+/* ==========================================================================
+   4. Elevated Salla / Zid Status Banner, Traffic KPI Cards & Section Frames
+   ========================================================================== */
+
+.mena-catalog .mena-status {
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid #bfd7d1;
+  border-inline-start: 4px solid var(--teal);
+  border-radius: 10px;
+  background: #f3faf8;
+  color: var(--teal-strong);
+  font-size: 0.9rem;
+  font-weight: 720;
+}
+
+.mena-catalog .mena-status[data-state='idle'] {
+  border-color: var(--line);
+  border-inline-start-color: var(--control-line);
+  background: #f7faf9;
+  color: var(--ink);
+}
+
+.mena-catalog .mena-status[data-state='ready'] {
+  border-color: #9ec8be;
+  border-inline-start-color: #0d7552;
+  background: #eaf8f2;
+  color: #0b533b;
+}
+
+.mena-catalog .mena-status[data-state='held'] {
+  border-color: #dfb2ab;
+  border-inline-start-color: #a13929;
+  background: #fff5f3;
+  color: #7c2419;
+}
+
+.mena-catalog .mena-traffic {
+  gap: 10px;
+}
+
+.mena-catalog .mena-traffic > li[data-tone] {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-top-width: 3px;
+  border-radius: 11px;
+  box-shadow: 0 2px 8px #14363506;
+}
+
+.mena-catalog .mena-traffic > li[data-tone='red'] {
+  border-color: #e6c2bc;
+  border-top-color: #b3352b;
+  background: #fff8f7;
+  color: #7c2419;
+}
+
+.mena-catalog .mena-traffic > li[data-tone='yellow'] {
+  border-color: #e6cf9b;
+  border-top-color: #b46c0a;
+  background: #fffbf0;
+  color: #663f04;
+}
+
+.mena-catalog .mena-traffic > li[data-tone='green'] {
+  border-color: #b2dbc9;
+  border-top-color: #0d7552;
+  background: #f3fbf7;
+  color: #0f563d;
+}
+
+.mena-catalog .mena-count {
+  font-size: 1.55rem;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.mena-catalog .mena-downloads,
+.mena-catalog .mena-factcheck,
+.mena-catalog .mena-issues {
+  gap: 11px;
+  padding: 15px 17px;
+  border-radius: 13px;
+  background: var(--surface);
+  box-shadow: 0 4px 16px #14363507;
+}
+
+.mena-catalog .mena-price-change {
+  margin: 0;
+  padding: 9px 12px;
+  border: 1px solid #c5ddd6;
+  border-radius: 9px;
+  background: #f5faf8;
+  font-size: 0.9rem;
+}
+
+.mena-catalog .mena-price-change bdi {
+  unicode-bidi: isolate;
+}
+
+/* ==========================================================================
+   5. Dead-Simple Inline 1-Click Cell-Repair Workbench
+   ========================================================================== */
+
+.a6-repair-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding-bottom: 11px;
+  border-bottom: 1px solid var(--line);
+}
+
+.a6-repair-title-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-width: 0;
+}
+
+.a6-repair-title-group h3 {
+  margin: 0;
+  font-size: 1.04rem;
+  font-weight: 740;
+  color: var(--ink);
+}
+
+.a6-diff-pill {
+  display: inline-flex;
+  align-items: center;
+  margin: 0;
+  padding: 4px 11px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #f2f7f6;
+  color: #2f4947;
+  font-size: 0.8rem;
+  font-weight: 710;
+  font-variant-numeric: tabular-nums;
+}
+
+.a6-diff-pill[data-has-edits='true'] {
+  border-color: #88bfb1;
+  background: var(--teal-soft);
+  color: var(--teal-strong);
+}
+
+.a6-toolbar-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+
+.a6-history-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.a6-history-btn {
+  gap: 6px;
+  min-height: 36px;
+  padding: 5px 11px;
+  font-size: 0.82rem;
+}
+
+.a6-btn-icon {
+  font-size: 0.95em;
+  line-height: 1;
+}
+
+.mena-issues .a6-filter-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  width: auto;
+  margin: 0;
+  color: #2c4644;
+  font-size: 0.82rem;
+  font-weight: 680;
+  white-space: nowrap;
+}
+
+.mena-issues .a6-filter-label select {
+  width: auto;
+  min-width: 158px;
+  min-height: 36px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  font-size: 0.82rem;
+}
+
+/* Table Shell */
+.a6-repair-table-wrap {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--surface);
+}
+
+.a6-repair-thead {
+  display: grid;
+  grid-template-columns: minmax(220px, 1.35fr) minmax(145px, 0.9fr) minmax(240px, 1.45fr);
+  gap: 14px;
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--line);
+  background: #f0f6f4;
+  color: var(--teal-strong);
+  font-size: 0.76rem;
+  font-weight: 750;
+  letter-spacing: 0.02em;
+}
+
+.mena-catalog .a6-repair-list {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mena-catalog .mena-issue.a6-repair-row[data-tone] {
+  display: grid;
+  grid-template-columns: minmax(220px, 1.35fr) minmax(145px, 0.9fr) minmax(240px, 1.45fr);
+  align-items: start;
+  gap: 10px 14px;
+  padding: 13px 14px;
+  border: 0;
+  border-bottom: 1px solid #e4ecea;
+  border-inline-start: 4px solid var(--control-line);
+  border-radius: 0;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.875rem;
+}
+
+.mena-catalog .mena-issue.a6-repair-row[data-tone]:last-child {
+  border-bottom: 0;
+}
+
+.mena-catalog .mena-issue.a6-repair-row[data-tone='red'] {
+  border-inline-start-color: #b3352b;
+  background: #fffdfb;
+}
+
+.mena-catalog .mena-issue.a6-repair-row[data-tone='yellow'] {
+  border-inline-start-color: #b46c0a;
+  background: #fffef9;
+}
+
+.mena-catalog .mena-issue.a6-repair-row[data-tone='green'] {
+  border-inline-start-color: #0d7552;
+  background: #fbfefd;
+}
+
+.a6-col-meta,
+.a6-col-before,
+.a6-col-after {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  align-content: start;
+}
+
+.a6-row-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.a6-severity-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 760;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.a6-repair-row[data-tone='red'] .a6-severity-pill {
+  background: #fdeae7;
+  color: #82221c;
+}
+
+.a6-repair-row[data-tone='yellow'] .a6-severity-pill {
+  background: #fff1cc;
+  color: #663f04;
+}
+
+.a6-repair-row[data-tone='green'] .a6-severity-pill {
+  background: #dff4ea;
+  color: #0f563d;
+}
+
+.a6-meta-line {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.a6-meta-line bdi {
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  font-weight: 680;
+  unicode-bidi: isolate;
+}
+
+.a6-issue-msg {
+  margin: 0;
+  color: #243e3c;
+  font-size: 0.86rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+:root[dir='rtl'] .a6-issue-msg {
+  text-align: right;
+}
+
+.a6-cell-block {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.77rem;
+  font-weight: 650;
+}
+
+.a6-before-del {
+  text-decoration: line-through;
+  text-decoration-color: #a13929b0;
+  text-decoration-thickness: 1.4px;
+  color: #7a2923;
+  max-width: 100%;
+}
+
+.a6-val-chip {
+  display: inline-block;
+  max-width: 100%;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  font-weight: 700;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  unicode-bidi: isolate;
+}
+
+.a6-val-before {
+  border: 1px solid #ecc6c0;
+  background: #fdf2f0;
+  color: #7a2923;
+}
+
+.a6-val-after,
+.a6-val-safe {
+  border: 1px solid #a8d6c7;
+  background: #e6f6f0;
+  color: var(--teal-strong);
+}
+
+.a6-empty-dash {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+/* Inline Cell Repair Form */
+.a6-inline-form {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 9px 11px;
+  border: 1px solid #c9dfd9;
+  border-radius: 9px;
+  background: #f5fbf9;
+}
+
+.a6-inline-form[data-kind='strip-currency'] {
+  border-color: #e4c68c;
+  background: #fffcf3;
+}
+
+.a6-proposal-chip {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.77rem;
+  font-weight: 660;
+}
+
+.a6-price-input-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.a6-price-field {
+  display: grid;
+  gap: 4px;
+  flex: 1 1 130px;
+  min-width: 0;
+  color: #243f3d;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.a6-price-field input {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 5px 9px;
+  border: 1px solid var(--control-line);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 0.88rem;
+  font-weight: 680;
+  font-variant-numeric: tabular-nums;
+  direction: ltr;
+  text-align: start;
+}
+
+.a6-confirm-check {
+  align-items: flex-start;
+  gap: 9px;
+  min-height: 28px;
+  color: var(--ink);
+  font-size: 0.8rem;
+  font-weight: 620;
+  line-height: 1.42;
+}
+
+.a6-confirm-check input {
+  margin-top: 2px;
+}
+
+.a6-apply-btn {
+  justify-self: start;
+  min-height: 36px;
+  padding: 6px 13px;
+  font-size: 0.82rem;
+  font-weight: 720;
+}
+
+/* ==========================================================================
+   6. Responsive Breakpoints (Tablet & 390px Mobile — Zero Overflow!)
+   ========================================================================== */
+
+@media (max-width: 900px) {
+  .a6-repair-thead {
+    display: none;
+  }
+
+  .mena-catalog .mena-issue.a6-repair-row[data-tone] {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 9px;
+  }
+
+  .a6-worker-bar-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .a6-worker-progress {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 600px) {
+  .a6-repair-toolbar {
+    align-items: stretch;
+  }
+
+  .a6-toolbar-controls {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .mena-issues .a6-filter-label {
+    flex: 1 1 100%;
+    display: grid;
+    gap: 4px;
+    width: 100%;
+    white-space: normal;
+  }
+
+  .mena-issues .a6-filter-label select {
+    width: 100%;
+    min-width: 0;
+  }
+}
+
+@media (max-width: 490px) {
+  /* Keep header brand + compact language pill on Row 1 -> +0px added height on 390px mobile! */
+  .site-header-inner {
+    column-gap: 8px;
+    row-gap: 3px;
+  }
+
+  .site-brand {
+    order: 1;
+    font-size: 1.06rem;
+    gap: 6px;
+  }
+
+  .site-brand::before {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    font-size: 19px;
+  }
+
+  .a6-locale-pill {
+    order: 2;
+    padding: 2px;
+    gap: 1px;
+  }
+
+  .a6-locale-pill button {
+    min-height: 26px;
+    padding: 3px 6px;
+    font-size: 0.71rem;
+  }
+
+  .site-nav {
+    order: 3;
+    width: 100%;
+    margin-top: 2px;
+  }
+
+  .mena-setup .price-sheet {
+    white-space: nowrap;
+  }
+
+  :root[dir='rtl'] .summary-grid > div:nth-child(odd) {
+    border-inline-start: 0;
+  }
+
+  .mena-catalog .mena-downloads,
+  .mena-catalog .mena-factcheck,
+  .mena-catalog .mena-issues {
+    padding: 11px 12px;
+  }
+
+  .mena-catalog .mena-issue.a6-repair-row[data-tone] {
+    padding: 11px 10px;
+  }
+
+  .a6-history-actions {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .a6-history-btn {
+    width: 100%;
+    padding-inline: 6px;
+    font-size: 0.76rem;
+  }
+
+  .a6-apply-btn {
+    width: 100%;
+  }
+
+  .a6-worker-bar-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .a6-worker-action {
+    width: 100%;
+  }
+}

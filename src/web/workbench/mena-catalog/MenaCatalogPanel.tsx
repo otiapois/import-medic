@@ -1,13 +1,17 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useId, useMemo, useState } from 'react';
 import { buildMenaCatalogTrapDemo } from '../../../core/mena-catalog/demo';
 import type { MenaCatalogPreset } from '../../../core/mena-catalog/engine';
 import { maxMenaCatalogSourceBytes } from '../../../core/mena-catalog/source';
+import { useUiLocale } from '../../i18n/useUiLocale';
+import { useCatalogWorker } from '../../workers/useCatalogWorker';
+import type { CatalogArtifact, CatalogCheck, CatalogSessionClient } from '../../workers/catalogProtocol';
 import { downloadFile } from '../downloads';
 import { GuidedActions, guidedProgress } from '../GuidedExperience';
 import { PriceFileInput } from '../PriceFileInput';
 import { MenaCatalogReview } from './MenaCatalogReview';
-import { MenaCatalogWorker, type CatalogArtifact, type CatalogCheck, type CatalogSummary } from './menaCatalogWorker';
 import './mena-catalog.css';
+
+const WorkerProgressBarSlot = lazy(() => import('../../components/WorkerProgressBarSlot'));
 
 const FIELDS = {
   source: { title: 'New catalog', label: 'Choose new CSV', formats: 'Drop new catalog here', accept: '.csv,text/csv' },
@@ -16,56 +20,31 @@ const FIELDS = {
 const STEPS = ['Pick store and add CSV', 'Read red, yellow and green', 'Download ready files'] as const;
 
 type Source = keyof typeof FIELDS;
-type Selection = { file?: File; synthetic?: boolean; error?: string };
+type Selection = { file?: File; synthetic?: boolean; error?: 'extension' | 'size' };
 type Draft = { preset: MenaCatalogPreset } & Partial<Record<Source, Selection>>;
-type Completion = { job: CatalogCheck } & ({ worker: MenaCatalogWorker; result: CatalogSummary; error?: never }
-  | { worker?: never; result?: never; error: string });
 
 export default function MenaCatalogPanel({ active }: { active: boolean }) {
   const id = useId();
+  const { locale, t } = useUiLocale();
   const [draft, setDraft] = useState<Draft>({ preset: 'salla-v1' });
-  const [completion, setCompletion] = useState<Completion>();
-  const [download, setDownload] = useState<{ worker: MenaCatalogWorker; pending?: boolean; error?: string }>();
-  const workerRef = useRef<MenaCatalogWorker>(undefined);
+  const [download, setDownload] = useState<{ worker: CatalogSessionClient; pending?: boolean; error?: boolean }>();
   const { preset, source, baseline } = draft;
   const job = useMemo<CatalogCheck | undefined>(() => active && source?.file && !source.error && !baseline?.error
     ? { type: 'check', preset, source: source.file, baseline: baseline?.file }
     : undefined, [active, preset, source?.file, source?.error, baseline?.file, baseline?.error]);
-  const current = job && completion?.job === job ? completion : undefined;
+  const { current, cancel, restart, mutate, invalidate, isCurrent } = useCatalogWorker(job);
   const result = current?.result;
-  const worker = current?.worker;
+  const worker = current?.client;
   const downloadState = download?.worker === worker ? download : undefined;
   const held = Boolean(result && result.status !== 'ready');
   const ready = result?.status === 'ready' && result.parts.length > 0;
-  const pending = Boolean(job && !current);
-  const error = source?.error ?? baseline?.error ?? current?.error;
-
-  useEffect(() => {
-    if (!job) return;
-    const error = 'The catalog check could not finish. Choose the files again to retry.';
-    let worker: MenaCatalogWorker;
-    try {
-      worker = new MenaCatalogWorker();
-    } catch {
-      setCompletion({ job, error });
-      return;
-    }
-    workerRef.current = worker;
-    void worker.request(job).then((result) => {
-      if (workerRef.current === worker) setCompletion({ worker, job, result });
-    }, () => {
-      if (workerRef.current === worker) setCompletion({ job, error });
-    });
-    return () => {
-      if (workerRef.current === worker) workerRef.current = undefined;
-      worker.terminate();
-    };
-  }, [job]);
+  const pending = Boolean(job && !result && !current?.failed && !current?.cancelled);
+  const error = selectionError(source?.error ?? baseline?.error)
+    ?? (current?.failed ? t('The catalog check could not finish. Choose the files again to retry.') : undefined);
+  const steps = useMemo(() => STEPS.map(step => t(step)) as [string, string, string], [t]);
 
   function update(changes: Partial<Draft>) {
-    workerRef.current?.terminate();
-    workerRef.current = undefined;
-    setCompletion(undefined);
+    invalidate();
     setDownload(undefined);
     setDraft((previous) => ({ ...previous, ...changes }));
   }
@@ -77,9 +56,15 @@ export default function MenaCatalogPanel({ active }: { active: boolean }) {
     }
     const [file] = files;
     if (!file) return;
-    const error = files.length !== 1 || !/\.csv$/i.test(file.name) ? 'Choose one file with a .csv extension.'
-      : file.size > maxMenaCatalogSourceBytes ? `Choose a CSV of ${maxMenaCatalogSourceBytes.toLocaleString('en-US')} bytes or less.` : undefined;
+    const error = files.length !== 1 || !/\.csv$/i.test(file.name) ? 'extension'
+      : file.size > maxMenaCatalogSourceBytes ? 'size' : undefined;
     update({ [role]: { file, error } });
+  }
+
+  function selectionError(kind: Selection['error']) {
+    return kind === 'extension' ? t('Choose one file with a .csv extension.')
+      : kind === 'size' ? t('Choose a CSV of {count} bytes or less.', { count: maxMenaCatalogSourceBytes.toLocaleString(locale) })
+        : undefined;
   }
 
   function loadDemo() {
@@ -90,41 +75,43 @@ export default function MenaCatalogPanel({ active }: { active: boolean }) {
   }
 
   async function save(artifact: CatalogArtifact) {
-    if (!worker || workerRef.current !== worker || downloadState?.pending) return;
+    if (!worker || !isCurrent(worker) || downloadState?.pending || current?.editing) return;
     setDownload({ worker, pending: true });
     try {
       const file = await worker.request({ type: 'download', artifact });
-      if (workerRef.current === worker) {
+      if (isCurrent(worker)) {
         downloadFile(file.filename, file.bytes, file.mime);
         setDownload({ worker });
       }
     } catch {
-      if (workerRef.current === worker) setDownload({ worker, error: 'This file could not be downloaded. Try again.' });
+      if (isCurrent(worker)) setDownload({ worker, error: true });
     }
   }
 
-  const setup = 'Choose your store and add the new catalog, or try the 10-row sample.';
+  const setup = t('Choose your store and add the new catalog, or try the 10-row sample.');
   const holdReason = result?.summary.blockers
-    ? 'Fix the red items in your CSV and check it again before importing.'
-    : 'Resolve the yellow items in your CSV and check it again before importing.';
-  const status = pending ? 'Checking your catalog on this device…'
-    : ready ? 'Ready to download.'
-      : held ? (result?.summary.blockers ? 'Upload blocked. Fix the red items first.' : 'Review required before upload.')
-        : error ? 'Check the selected files.' : setup;
+    ? t('Fix the red items in your CSV and check it again before importing.')
+    : t('Resolve the yellow items in your CSV and check it again before importing.');
+  const status = current?.cancelled ? t('Catalog check canceled. Run it again with the selected files.')
+    : current?.editing ? t('Rechecking the catalog after the edit…')
+      : pending ? t(current?.fallback ? 'Checking locally without a background worker…' : 'Checking your catalog on this device…')
+        : ready ? t('Ready to download.')
+          : held ? t(result?.summary.blockers ? 'Upload blocked. Fix the red items first.' : 'Review required before upload.')
+            : error ? t('Check the selected files.') : setup;
 
   return (
     <section className="price-section mena-catalog" aria-labelledby={id} data-testid="mena-catalog-panel">
       <div>
-        <h2 id={id}>Salla / Zid Catalog Check</h2>
-        <p className="field-help">Check your product CSV before uploading. Your files stay on this device.</p>
+        <h2 id={id}>{t('Salla / Zid Catalog Check')}</h2>
+        <p className="field-help">{t('Check your product CSV before uploading. Your files stay on this device.')}</p>
       </div>
       <div className="mena-setup">
-        <GuidedActions taskId="salla-zid" active={active} steps={STEPS}
-          onDemo={loadDemo} demoLabel="Try 10-Row Realistic Trap Sample"
-          progress={guidedProgress({ pending, ready, blocked: held || Boolean(error), setupHint: setup,
+        <GuidedActions taskId="salla-zid" active={active} steps={steps}
+          onDemo={loadDemo} demoLabel={t('Try 10-Row Realistic Trap Sample')}
+          progress={guidedProgress({ pending: pending || current?.editing, ready, blocked: held || Boolean(error), setupHint: setup,
             holdReason: error ?? holdReason, downloadLabel: 'the Ready Pack' })} />
         <label className="price-sheet">
-          Store
+          {t('Store')}
           <select value={preset} onChange={(event) => {
             const next = event.currentTarget.value === 'zid-v1' ? 'zid-v1' : 'salla-v1';
             if (next !== preset) update({ preset: next });
@@ -134,22 +121,31 @@ export default function MenaCatalogPanel({ active }: { active: boolean }) {
           </select>
         </label>
       </div>
-      <div className="price-files mena-files" role="group" aria-label="Catalog files">
+      <div className="price-files mena-files" role="group" aria-label={t('Catalog files')}>
         {(Object.keys(FIELDS) as Source[]).map((role) => {
           const selection = draft[role];
+          const { title, label, formats, accept } = FIELDS[role];
           return (
-            <PriceFileInput key={role} side={`mena-${role}`} field={FIELDS[role]} showTitle={false} inputTestId={`mena-${role}-file`}
+            <PriceFileInput key={role} side={`mena-${role}`} field={{ title: t(title), label: t(label), formats: t(formats), accept }}
+              showTitle={false} inputTestId={`mena-${role}-file`}
               file={selection?.file ? { file: selection.file, synthetic: selection.synthetic } : undefined}
-              message={{ error: selection?.error }} onLoad={(files) => loadFile(role, files)}
-              onClear={() => loadFile(role)} clearLabel={role === 'source' ? 'Clear new CSV' : 'Clear previous CSV'} />
+              message={{ error: selectionError(selection?.error) }} onLoad={(files) => loadFile(role, files)}
+              onClear={() => loadFile(role)} clearLabel={t(role === 'source' ? 'Clear new CSV' : 'Clear previous CSV')} />
           );
         })}
       </div>
       <p className="mena-status" role="status" data-testid="mena-catalog-status"
-        data-state={ready ? 'ready' : held || error ? 'held' : pending ? 'checking' : 'idle'}>{status}</p>
-      {current?.error ? <p className="file-message file-error" role="alert">{current.error}</p> : null}
-      {result && worker ? <MenaCatalogReview result={result} worker={worker} busy={downloadState?.pending} save={save} /> : null}
-      {downloadState?.error ? <p className="file-message file-error" role="alert">{downloadState.error}</p> : null}
+        data-state={pending || current?.editing ? 'checking' : ready ? 'ready' : held || error ? 'held' : 'idle'}
+        data-execution={current?.fallback === undefined ? undefined : current.fallback ? 'fallback' : 'worker'}>{status}</p>
+      {pending || current?.cancelled ? (
+        <Suspense>
+          <WorkerProgressBarSlot progress={current?.progress} cancelled={current?.cancelled} onCancel={cancel} onRestart={restart} />
+        </Suspense>
+      ) : null}
+      {current?.failed ? <p className="file-message file-error" role="alert">{error}</p> : null}
+      {result && worker ? <MenaCatalogReview result={result} worker={worker} busy={downloadState?.pending || current?.editing}
+        save={save} mutate={mutate} editError={current?.editError} /> : null}
+      {downloadState?.error ? <p className="file-message file-error" role="alert">{t('This file could not be downloaded. Try again.')}</p> : null}
     </section>
   );
 }

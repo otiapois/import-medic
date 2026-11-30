@@ -443,6 +443,35 @@ npm run --silent repair-cli -- --mode mena-preflight --preset zid --input fixtur
 
 The Salla example exits `0` and writes two numbered CSV parts, the audit, the price comparison, and a scoped rollback. The Zid trap example exits `2` and leaves the audit, custody manifest, and historical price comparison for review. A red blocker in either input always holds the catalog and rollback files. Without `--strict`, `partial` with exit `0` means the CLI emitted a checked subset and excluded every current row that still needs review. If all current rows are held, the exit is `2`. Read the audit before acting on a partial output. [File names, SHA-256, and rollback scope](mena-catalog-preflight.md#prices-rollback-and-sha-256)
 
+## apply-patches
+
+Provide `--preset <salla|zid>`, `--input <csv>`, `--patches <json>`, and `--out-dir <dir>`. The preset also accepts `salla-v1` or `zid-v1`. Optional `--baseline <csv>`, `--max-chunk-bytes <integer>`, and `--max-rows-per-chunk <integer>` work as in `mena-preflight`. The command always uses strict preflight. [Supported cell repairs and source constraints](mena-catalog-preflight.md#inline-repair)
+
+Save this UTF-8 text as `catalog.csv`.
+
+```csv
+Product Name,Price,SKU,Currency
+Blue Tray,,00419,SAR
+صينية صغيرة,299.50 ريال,00420,SAR
+```
+
+Save a JSON array of explicit changes as `edits.json`. Use the exact CSV header and the 1-based physical line where the record begins. `before` must match the cell exactly. JSON strings preserve price precision and SKU formatting. `confirmed: true` records the operator's approval to remove an eligible currency token.
+
+```json
+[
+  {"target":{"rowNumber":2,"column":"Price"},"kind":"missing-price","before":"","after":"12.50"},
+  {"target":{"rowNumber":3,"column":"Price"},"kind":"strip-currency","before":"299.50 ريال","after":"299.50","confirmed":true}
+]
+```
+
+```sh
+npm run --silent repair-cli -- --mode apply-patches --preset salla --input catalog.csv --patches edits.json --out-dir ./batches/apply-patches-demo
+```
+
+This example exits `0` and writes `salla-v1-part-001.csv`, `mena-catalog-original-rollback.csv`, `mena-catalog-inline-audit.csv`, `importmedic-before-after-diagnostic.html`, `mena-catalog-audit.json`, and `custody-manifest.json`. An optional baseline can add its price comparison and eligible price rollback. The original rollback is byte-for-byte identical to `catalog.csv`. The inline audit includes the exact before and after values and inverse values for each active edit.
+
+A rejected patch stops the sequence and records its 1-based position, reason, and supplied values in the audit. A rejected patch or a remaining red or yellow finding exits `2` and leaves only `mena-catalog-audit.json` and `custody-manifest.json`. To reproduce a hold, change the first patch's `before` to `"0"` and use a fresh output directory. [Review and file scope](mena-catalog-preflight.md#prices-rollback-and-sha-256)
+
 ## supplier-map
 
 Save the following UTF-8 CSV as `supplier.csv`.
