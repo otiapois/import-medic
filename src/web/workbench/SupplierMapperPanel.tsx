@@ -1,8 +1,11 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import type { SupplierMapperColumn, SupplierMapperInput, SupplierMapperResult } from '../../core/supplier-mapper/engine';
 import { mountSitePath } from '../seo/base-path.mjs';
 import { SHOPIFY_PRICE_UPDATE_PATH } from '../seo/navigation';
 import { downloadFile } from './downloadFile';
+import { SourceLabel } from './SourceLabel';
+
+const SupplierPresetSlot = lazy(() => import('./SupplierPresetSlot'));
 
 type Engine = typeof import('../../core/supplier-mapper/engine');
 type Pricing = SupplierMapperInput['pricing'];
@@ -12,12 +15,6 @@ const initialPricing: Pricing = {
   sourceCurrency: 'CNY', targetCurrency: 'SAR', fxRate: '',
   rule: { mode: 'multiplier', multiplier: '' }, rounding: 'none',
 };
-
-function SourceLabel({ text }: { text: string }) {
-  return <bdi>{text.match(/.{1,24}/gsu)?.map((part, index) => (
-    <Fragment key={index}>{index > 0 && <wbr />}{part}</Fragment>
-  ))}</bdi>;
-}
 
 function columnTone(column: SupplierMapperColumn): 'exact' | 'alias' | 'review' | 'excluded' {
   if (column.disposition === 'ignored') return 'excluded';
@@ -90,6 +87,7 @@ export default function SupplierMapperPanel() {
   const [checked, setChecked] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [presetsVisited, setPresetsVisited] = useState(false);
   const output = checked ? result?.output : undefined;
   const choices = loaded?.engine.supplierMapperFields(target);
   const rule = pricing.rule;
@@ -423,6 +421,29 @@ export default function SupplierMapperPanel() {
             </ul>
           </fieldset>
         )}
+
+        <details className="sm-preset-drawer" onToggle={(event) => { if (event.currentTarget.open) setPresetsVisited(true); }}>
+          <summary>Supplier mapping presets</summary>
+          {presetsVisited && (
+            <Suspense fallback={<p role="status">Opening supplier presets…</p>}>
+              <SupplierPresetSlot
+                source={source && (!/\.xlsx$/i.test(source.filename) || source.worksheet) ? source : undefined}
+                target={target}
+                pricing={pricing}
+                columns={output ? result?.columns : undefined}
+                onApply={({ target: nextTarget, pricing: nextPricing, overrides: nextOverrides }) => {
+                  if (!loaded || !source) return;
+                  const next = loaded.engine.mapSupplierCatalog({ source, target: nextTarget, pricing: nextPricing, overrides: nextOverrides });
+                  setTarget(nextTarget);
+                  setPricing(nextPricing);
+                  setOverrides(nextOverrides);
+                  setResult(next);
+                  setChecked(true);
+                }}
+              />
+            </Suspense>
+          )}
+        </details>
 
         <div className="sm-build-bar">
           <button type="button" className="button button-primary sm-build-btn" disabled={!source || loading} onClick={runMapper}>

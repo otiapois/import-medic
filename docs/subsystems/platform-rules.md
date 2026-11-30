@@ -23,6 +23,16 @@ The separate supplier comparison accepts opt-in nonnegative whole-number quantit
 - Description controls and repeated spacing are normalized. When an unresolved amount cannot be represented in the selected layout, export is blocked until it is repaired or the layout changes.
 - `Balance` or `Running Balance` triggers the [local running-balance check](csv-engine.md#running-balance-chain) before projection. Both QuickBooks output layouts omit that column.
 
+### QuickBooks Online bank CSV preflight
+
+The [QBO preflight](../../src/core/qbo/qbo-preflight.ts) uses the bank profile for a local bank or payout CSV. Prepare one source for one account and one currency. The preflight checks the whole source before producing any CSV parts, including source balance and tax checks when applicable. In `auto` date mode, `03/04/2026` needs an explicit `MDY` or `DMY` choice even when another line suggests one order. Output uses `MM/DD/YYYY` by default and `DD/MM/YYYY` when `DMY` is selected. `Credit` and `Debit` source headings need the source convention confirmed. Set `bank` for Credit as money in or `intuit` for Debit as money in.
+
+The three-column file uses one signed amount in exact integer cents. The four-column file uses a positive magnitude with `Credit` for payments or `Debit` for deposits. Repeated normalized date, description, and signed amount combinations block export and retain physical line evidence. Review these combinations against the source before removing or correcting any transaction. The audit records original source bytes and the available output files by SHA-256. [CLI flags, output names, and blocked behavior](cli-automation.md#qbo-preflight)
+
+Each passing part repeats the header and contains at most 1,000 transactions and 350,000 UTF-8 bytes, including the header. A row too large to fit in one part holds the export. In QuickBooks Online, use **Bank Transactions**, choose the bank or credit card account, and confirm the date and money-in/money-out mapping before manually importing the CSV parts. Intuit lists native `.qbo` as a separate file format. [Intuit bank import steps and guidance](https://quickbooks.intuit.com/learn-support/en-us/help-article/import-transactions/manually-upload-transactions-quickbooks-online/L0rE9OXBz_US_en_US)
+
+Recognized journal entry headings hold the bank preflight. For general ledger journal entries, use QuickBooks' separate **Import Data > Journal Entries** setup with its own file and account mappings. The journal file needs `Journal No.`, `Journal Date`, `Account Name`, a description, and the debit and credit lines for the intended accounts. [Intuit journal entry import setup](https://quickbooks.intuit.com/learn-support/en-us/help-article/import-export-data-files/import-journal-entries-quickbooks-online/L4tQBwbs7_US_en_US)
+
 ## Xero bank statements
 
 - `xero-bank` uses a single signed transaction amount per row. It accepts starred and unstarred Date and Amount headers. Output uses `*Date` and `*Amount` and includes `Payee`, `Description`, `Reference`, and `Check Number` when their source fields are present. Xero requires mappings for the transaction date and amount. Optional field labels can vary by region. [Xero bank statement CSV guidance](https://central.xero.com/0/article/Import-a-CSV-bank-statement)

@@ -4,6 +4,7 @@
 @import './components/a1-ui.css';
 @import './workbench/supplier-mapper.css';
 @import './components/a6-ui.css';
+@import './workbench/a8-ui.css';
 @source inline('sr-only');
 
 :root {

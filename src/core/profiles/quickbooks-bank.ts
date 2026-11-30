@@ -19,7 +19,7 @@ export const quickBooksAliases = headerAliases({
 });
 
 export const QUICKBOOKS_3COL = ['Date', 'Description', 'Amount'];
-const QUICKBOOKS_4COL = ['Date', 'Description', 'Credit', 'Debit'];
+export const QUICKBOOKS_4COL = ['Date', 'Description', 'Credit', 'Debit'];
 const preamble = new Set(['account number', 'statement period', 'opening balance']);
 const footer = new Set(['total', 'ending balance', 'closing balance']);
 const recordLabel = (record: CsvRecord): string => record.cells[0]?.trim().toLowerCase() ?? '';
@@ -81,14 +81,17 @@ function sourceAmount(table: Table, journal: Journal, options: RepairOptions): S
   return undefined;
 }
 
-function convertAmounts(row: WorkingRow, source: SourceAmount, splitTarget: boolean, journal: Journal, currencyCode?: string): string[] {
+function convertAmounts(row: WorkingRow, source: SourceAmount, splitTarget: boolean, journal: Journal, currencyCode?: string,
+  strictPreflight = false): string[] {
   const line = row.source.line;
+  const fractionDigits = strictPreflight ? 2 : undefined;
   if ('signed' in source) {
     const raw = row.cells[source.signed.index];
     const { value, valid } = repairAmount(raw, line, source.signed.name, journal, {
-      blockInvalid: splitTarget || currencyCode !== undefined,
+      blockInvalid: strictPreflight || splitTarget || currencyCode !== undefined,
       nonzero: true,
       currencyCode,
+      fractionDigits,
     });
     if (!splitTarget) return [value];
     if (!valid) return ['', ''];
@@ -100,14 +103,15 @@ function convertAmounts(row: WorkingRow, source: SourceAmount, splitTarget: bool
 
   const rawSpent = row.cells[source.spent.index];
   const rawReceived = row.cells[source.received.index];
-  const splitOptions = { unsigned: true, required: false, currencyCode };
+  const splitOptions = { unsigned: true, required: false, currencyCode, fractionDigits };
   const spent = repairAmount(rawSpent, line, source.spent.name, journal, splitOptions);
   const received = repairAmount(rawReceived, line, source.received.name, journal, splitOptions);
   if (!spent.valid || !received.valid) return splitTarget ? [spent.value, received.value] : [''];
   let payment = spent.value;
   let deposit = received.value;
   if (payment === '' && deposit === '') {
-    journal.issue('missing-amount', line, source.spent.name, rawSpent, 'Enter the amount in the payment or deposit column.', { editable: true, block: !splitTarget });
+    journal.issue('missing-amount', line, source.spent.name, rawSpent, 'Enter the amount in the payment or deposit column.',
+      { editable: true, block: strictPreflight || !splitTarget });
   } else if (payment !== '' && deposit !== '') {
     if (isZeroAmount(payment) === isZeroAmount(deposit)) {
       const first = source.spent.index < source.received.index ? source.spent : source.received;
@@ -132,7 +136,8 @@ function convertAmounts(row: WorkingRow, source: SourceAmount, splitTarget: bool
   return [signed];
 }
 
-export function repairQuickBooks(table: Table, journal: Journal, options: RepairOptions): { headers: string[]; dateOrder: Exclude<DateOrder, 'auto'> } {
+export function repairQuickBooks(table: Table, journal: Journal, options: RepairOptions, strictPreflight = false):
+{ headers: string[]; dateOrder: Exclude<DateOrder, 'auto'> } {
   auditTaxReconciliation(table, journal);
   const date = requireColumn(table, 'Date', journal);
   const description = requireColumn(table, 'Description', journal);
@@ -152,8 +157,9 @@ export function repairQuickBooks(table: Table, journal: Journal, options: Repair
     if (balance !== undefined) columns.push({ index: balance, name: 'Balance' });
     reviewAmountSymbols(rows, columns, journal, balance !== undefined);
   }
-  const currencyCodes = currency === undefined ? undefined : reviewCurrencies(rows, currency, journal, true, balance !== undefined);
-  const sourceOrder = inferDateOrder(rows.map(({ cells }) => cells[date]), options.dateOrder);
+  const currencyCodes = currency === undefined ? undefined : reviewCurrencies(rows, currency, journal, true, strictPreflight || balance !== undefined);
+  const sourceOrder = strictPreflight && (options.dateOrder === undefined || options.dateOrder === 'auto')
+    ? undefined : inferDateOrder(rows.map(({ cells }) => cells[date]), options.dateOrder);
   const outputOrder = dateOrder;
   const split = options.qboLayout === '4col';
   const headers = split ? QUICKBOOKS_4COL : QUICKBOOKS_3COL;
@@ -169,10 +175,14 @@ export function repairQuickBooks(table: Table, journal: Journal, options: Repair
   for (const row of rows) {
     const line = row.source.line;
     const currencyCode = currencyCodes?.get(row);
-    const dateValue = repairDate(row.cells[date], journal, { row: line, column: 'Date' }, sourceOrder, outputOrder, { blockInvalid: balance !== undefined });
+    const dateValue = repairDate(row.cells[date], journal, { row: line, column: 'Date' }, sourceOrder, outputOrder,
+      { blockInvalid: strictPreflight || balance !== undefined, allowTimestamp: strictPreflight });
     const descriptionValue = normalizeDescription(row.cells[description], journal, line);
+    if (strictPreflight && !descriptionValue) {
+      journal.issue('missing-description', line, 'Description', row.cells[description], 'Enter the source transaction description or payout reference.', { block: true });
+    }
     const existingIssues = journal.issues.length;
-    const amounts = convertAmounts(row, amount, split, journal, currencyCode);
+    const amounts = convertAmounts(row, amount, split, journal, currencyCode, strictPreflight);
     if (journal.bookkeeperAmounts || balance !== undefined) {
       const [payment, deposit] = amounts;
       const value = split ? payment ? `-${payment}` : deposit : payment;
@@ -180,7 +190,7 @@ export function repairQuickBooks(table: Table, journal: Journal, options: Repair
       journal.bookkeeperAmounts?.push({ row: line, currency: currencyCode ?? null, amounts: valid ? { amount: value } : {} });
       if (valid && duplicateAudit) {
         const sourceAmount = 'signed' in amount ? amount.signed : value.startsWith('-') ? amount.spent : amount.received;
-        duplicateAudit.record(row, dateValue.iso, value, row.cells[sourceAmount.index], currencyCode);
+        duplicateAudit.record(row, dateValue.iso, value, row.cells[sourceAmount.index], currencyCode, strictPreflight ? descriptionValue : undefined);
       }
       if (balance !== undefined) {
         const amountColumn = 'signed' in amount ? amount.signed.name : value.startsWith('-') ? amount.spent.name : amount.received.name;

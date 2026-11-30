@@ -62,6 +62,14 @@ The current result can also feed the pure before-and-after diagnostic summary. I
 
 The catalog preflight uses the separate [inline repair engine](../../src/core/inline-repair/engine.ts) for explicit changes to current-file data cells. Each patch addresses the physical record-start line and exact source header. The supplied `before` must equal the current cell text. Applying, undoing or redoing a patch creates a new ledger state. Active counts describe distinct cells and rows whose values differ from the original. Each accepted edit reruns strict preflight and the native part roundtrip checks. The original input remains the custody source, and the edit audit records the inverse values needed to restore each active cell. [Supported changes and rollback scope](mena-catalog-preflight.md#inline-repair)
 
+## Multi-file merge
+
+The [merge engine](../../src/core/merge/multi-file-merger.ts) takes 2–10 UTF-8 CSV files or visible worksheet selections from XLSX files, in input order. Give each source a header row, at least one data row, and one recognizable SKU heading such as `SKU`, `Variant SKU`, or `Item Code`. Ambiguous aligned headers, invalid data records, and missing or nontext SKUs require review. Store Excel SKUs as text before export to retain their leading zeros and full identity. `00123` and `123` are different keys. SKU comparison also preserves case and whitespace.
+
+- `union` is the default. It keeps all aligned columns and fills missing cells with empty text. `intersection` keeps the headers present in every selected sheet and records the omitted source columns. Recognized SKU aliases become `SKU`. Other headings align case-insensitively after trimming outer whitespace. All retained headings follow first appearance and use the first spelling for non-SKU headings.
+- The default `flag-conflict` keeps the first row when an exact SKU repeats with identical values in all retained columns. Differing retained values block output. Explicit `keep-first` or `keep-last` selects the corresponding complete aligned row in source then row order. It records every contender, conflicting column, and selected source line. The optional `_source_file` column records each retained row's input filename and is excluded from duplicate comparison.
+- The audit reports parsed input rows, duplicate rows, output rows, and actual removals, with the exact worksheet or CSV physical record-start lines. A held result withholds the output CSV. A ready run re-parses `merged-files.csv` and checks exact cells, then records SHA-256 for the original inputs and the emitted UTF-8 BOM CSV. Keep the entire XLSX workbook for source hash verification. [CLI options and custody manifest](cli-automation.md#merge-files)
+
 ## Verification commands
 
 ```text

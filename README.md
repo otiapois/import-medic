@@ -8,12 +8,14 @@ On the Accounting Workbench or Price Update Studio, open **What do you need to d
 
 [Open ImportMedic on GitHub Pages](https://otiapois.github.io/import-medic/)
 
-Use the link above for the hosted demo. Build v3.7.0 locally to try the language switcher and catalog repair described here. In the default local preview, open the paths below without the `/import-medic` prefix. GitHub Pages serves these features and entry pages once the owner publishes a build that includes them.
+Use the link above for the hosted demo. Build v3.8.0 locally to try the merger, bank CSV preflight, and supplier presets. In the default local preview, open the paths below without the `/import-medic` prefix. GitHub Pages serves these features and entry pages once the owner publishes a build that includes them.
 
 - Salla / Zid CSV import preflight · [English](https://otiapois.github.io/import-medic/salla-zid-csv-import-fix/) · [العربية](https://otiapois.github.io/import-medic/ar/salla-zid-csv-import-fix/)
 - Shopify / WooCommerce CSV repair · [English](https://otiapois.github.io/import-medic/shopify-woocommerce-csv-repair/) · [العربية](https://otiapois.github.io/import-medic/ar/shopify-woocommerce-csv-repair/)
 - CSV viewer and validator · [English](https://otiapois.github.io/import-medic/csv-viewer-and-validator/)
 - Supplier sheet to Salla, Zid, or Shopify · [English](https://otiapois.github.io/import-medic/supplier-csv-to-salla-zid/) · [العربية](https://otiapois.github.io/import-medic/ar/supplier-csv-to-salla-zid/)
+- Merge Excel and CSV files · [English](https://otiapois.github.io/import-medic/merge-excel-csv-files/)
+- Prepare a CSV for QuickBooks Online Bank Transactions · [English](https://otiapois.github.io/import-medic/import-csv-to-qbo/)
 
 Select **English**, **العربية**, or **简体中文** in the workbench footer to change the interface language while keeping your open task and selected files. Arabic displays right-to-left. The CSV headers and values retain their original text.
 
@@ -86,6 +88,12 @@ Open **Shortcuts (?)** or press `?` outside text entry. Press `/` to focus workb
 1. Choose **Check Salla / Zid CSV** in **What do you need to do?**. Pick **Salla** or **Zid** and add the new CSV. Optionally add a previous CSV for price comparison, or select **Try 10-Row Realistic Trap Sample**. Use the column names in the matching local profile. [Profile headers and platform guides](docs/subsystems/mena-catalog-preflight.md#local-csv-profiles)
 2. Follow the parsing progress and cancel if you need to replace the file. Red and yellow findings hold browser export. Each finding points to the file and physical line, with SKU and variant when available. For supported current-file findings, review the proposed SKU or image correction, enter a known missing price, or confirm removal of currency text from a price such as `299.50 ريال`. Use undo or redo to review the active edits. Recover ambiguous values such as `10-Oct` from the original source, then check the corrected file again. [Inline repair and hold rules](docs/subsystems/mena-catalog-preflight.md#inline-repair)
 3. When all rows pass, choose **Download Ready Pack** or save the individual files. Each UTF-8 CSV part includes a BOM and the same headers, and defaults to strictly less than 5,000,000 bytes, including the BOM. Review the exact cell edits and original rollback when available. If you added a previous CSV, open the offline A4/Letter card to review eligible changes and check **Store CSV**, **Product Page**, **Promo Caption**, and **Video Subtitles**. The separate price rollback covers eligible historical price changes. Confirm your store's active template, mapping, and import settings before uploading the CSVs yourself. [File scope and SHA-256](docs/subsystems/mena-catalog-preflight.md#prices-rollback-and-sha-256)
+
+### Merge Excel and CSV files by SKU
+
+1. Open **Multi-File Merger** from its guide or the home workbench. Add 2–10 CSV or XLSX files and pick a visible worksheet for each Excel file. Store all SKU cells as text, including `00123`. Check the recognized SKU column in every sheet.
+2. Use **Union** to keep all columns, filling gaps with empty cells, or **Intersection** to keep only shared columns. Review the omitted columns before using the result. The default duplicate policy keeps one identical row and holds export when rows for the same exact SKU disagree in a retained column. **Keep first** and **Keep last** use the displayed input order and original row order.
+3. Review input and output counts and duplicate source lines. Add `_source_file` to trace each kept row to its file. Save the checked UTF-8 BOM CSV, audit, and SHA-256 custody manifest with the originals. A held batch keeps the review evidence and withholds the merged CSV. [Merge contract](docs/subsystems/csv-engine.md#multi-file-merge)
 
 ### Audit catalog SKUs and barcodes
 
@@ -239,6 +247,10 @@ When any supplier has stock mapped, both native CSVs include **Variant Inventory
 
 ### Reuse a supplier mapping
 
+In the cross-border supplier mapper, open **Supplier mapping presets** and save a named preset after checking the column decisions, destination, currencies, rate, pricing rule, and rounding. When processing the next sheet, select and apply the preset yourself. Resolve missing or repeated headers and reconfirm the rate before building the catalog CSV. Presets stay in the current browser's local storage. Export or import their validated JSON to move the settings between browsers. The preset contains column names and settings only. [Saved supplier mapping presets](docs/subsystems/supplier-mapper.md#saved-local-presets)
+
+For **Build Update**, use a Supplier Recipe file.
+
 Once the columns are confirmed, enter a supplier label and select **Save Supplier Recipe (.json)**. A recipe holds the supplier's column names, price thresholds, and formula guard setting. Explicitly choosing a worksheet saves its exact name in a v6 recipe. Versions 1–5 still load. They support direct pricing, other pricing adjustments, manual FX or automatic compare-at, optional inventory or supplier conflict settings, and tiered pricing according to their version.
 
 For the next batch, choose fresh files, select **Load Supplier Recipe (.json)** for the supplier, and verify the mapped fields before selecting **Confirm columns**. Remap any missing header or worksheet. Verify or replace a carried FX rate and confirm it again. Confirm a carried preference or store currency when prompted. Row overrides, skips, and confirmations apply to one batch.
@@ -256,6 +268,12 @@ Save the Workspace Profile JSON to reuse the branding after navigating away. In 
 ### Guard spreadsheet formulas
 
 **Guard spreadsheet formulas (=, +, -, @)** is optional in most single-file repairs and always applied for Xero bank CSVs. The guard prefixes an apostrophe to formula-like text in the exported cells, preserves signed decimal values such as `-12.50`, and records each changed cell in the audit. The Shopify price workbench blocks the native pair if guarding would change a value carried into it. The audit remains available.
+
+### Prepare a QuickBooks Online bank CSV
+
+1. Open **QuickBooks Online Bank Preflight** from its guide or the home Accounting Workbench. Select a bank or payout CSV for one account and currency. If `03/04/2026` could mean March 4 or April 3, select the source's date order. Confirm which source column means money in when the source has bare `Credit` and `Debit` headings.
+2. For `Date,Description,Amount`, deposits are positive and payments are negative. Parentheses such as `(125.50)` become `-125.50`. For `Date,Description,Credit,Debit`, the output follows Intuit's example. Payments use `Credit`, deposits use `Debit`, and the other cell stays blank. Review matching date, description, and signed amount lines before exporting. Resolve duplicates in the source and rerun.
+3. Save the passing CSV parts and use **Download bank preflight audit** to keep their file fingerprints. Each part has at most 1,000 transactions and 350,000 bytes. In QuickBooks, select the intended bank or credit card account and verify the date and money-in/money-out mapping before importing each part. The download is a `.csv` file for Bank Transactions. Journal Entries use a separate import with journal numbers, account names, and debit and credit mappings. [Bank CSV preflight](docs/subsystems/platform-rules.md#quickbooks-online-bank-csv-preflight)
 
 ### Prepare Xero bank statements and FreshBooks expenses
 
@@ -341,6 +359,8 @@ Use a separate output directory for each run. Completed explicit modes write `cu
 | `mena-preflight` | Salla or Zid CSV parts, a SHA-256 audit, and an optional offline price check card and scoped rollback |
 | `apply-patches` | Strict Salla or Zid preflight with explicit cell edits, a before-and-after audit, and the checked catalog parts and original rollback on a pass |
 | `supplier-map` | A checked Salla, Zid, or Shopify Products CSV from a local supplier sheet, with column decisions and source-line findings in the JSON audit |
+| `merge-files` | One merged CSV from 2–10 sources, an audit of the header and duplicate decisions, and file custody |
+| `qbo-preflight` | Checked QuickBooks Online bank CSV parts, a transaction review audit, and file custody |
 
 Exit `0` means the local run passed. Exit `2` means a hold, rejected candidate, or reconciliation with exceptions. The available files remain in the batch directory for review. Exit `1` means an argument, input/output, or execution error. The unsigned manifest lists the SHA-256 of the original input bytes and each emitted result. Keep it with the originals and outputs to check for byte changes.
 
@@ -349,6 +369,8 @@ For Salla or Zid, use `--mode mena-preflight --preset <salla|zid> --input <csv>`
 Use `--mode apply-patches` to apply explicit cell edits and run strict preflight. Exit `2` keeps the audit and custody manifest for review. [Patch JSON, runnable example, and file names](docs/subsystems/cli-automation.md#apply-patches)
 
 Use `--mode supplier-map` to map a local supplier file and price it using your rate and rule. Exit `2` retains the audit and custody manifest so you can correct the source or mapping and rerun. [Supplier mapping command and options](docs/subsystems/cli-automation.md#supplier-map)
+
+Use `--mode merge-files` with repeated `--source` flags, and `--mode qbo-preflight` with `--input` for one bank or payout CSV. Both modes keep the audit and manifest on exit `2`. [Merger command](docs/subsystems/cli-automation.md#merge-files) · [Bank preflight command](docs/subsystems/cli-automation.md#qbo-preflight)
 
 Pass a saved Supplier Recipe JSON to `price-diff` with its supplier file. Review the current mapping, worksheet, and any currency or conflict settings before confirming them for this batch. For earlier single-file scripts, omitting `--mode` preserves `--platform`, the CSV stream on stdout or `--output`, and the optional `--audit` JSON. [CLI commands, options, and exit codes](docs/subsystems/cli-automation.md)
 
@@ -418,7 +440,7 @@ flowchart LR
   P --> Q[Target creation CSV, migration audit, and offline sign-off]
 ```
 
-Vite bundles and prerenders 20 route pages. The browser reads file bytes and builds downloads in memory. React provides the workbench, Papa Parse handles CSV, and fflate with fast-xml-parser reads XLSX worksheet data. [Subsystem contracts](docs/subsystems/README.md)
+Vite bundles and prerenders 22 route pages. Nine public landing pages render without a JavaScript entry. The browser reads file bytes and builds downloads in memory. React provides the workbench, Papa Parse handles CSV, and fflate with fast-xml-parser reads XLSX worksheet data. [Subsystem contracts](docs/subsystems/README.md)
 
 ## Build and checks
 
@@ -432,7 +454,7 @@ npm run test:e2e
 
 GitHub CI installs the locked dependencies and runs type checking, unit tests, seeded fuzz tests, and the build on pushes and pull requests. It also exports the committed public source and typechecks from that directory. The browser suite runs against the local production preview with installed Microsoft Edge. Use `npm run dev` for development.
 
-For Cloudflare Pages, build into `dist/` with `SITE_URL` set to the approved HTTPS origin. The build default `https://importmedic.example` is for local use. For GitHub Pages, the manually triggered workflow builds with `VITE_BASE=/import-medic/` and `SITE_URL=https://otiapois.github.io`. Both builds include nine indexable route pages in the sitemap and mark the other 11 route pages `noindex,follow`. [Deployment and indexing contract](docs/subsystems/commercial-and-seo.md#static-routes-and-indexing)
+For Cloudflare Pages, build into `dist/` with `SITE_URL` set to the approved HTTPS origin. The build default `https://importmedic.example` is for local use. For GitHub Pages, the manually triggered workflow builds with `VITE_BASE=/import-medic/` and `SITE_URL=https://otiapois.github.io`. Both builds include 11 indexable route pages in the sitemap and mark the other 11 route pages `noindex,follow`. [Deployment and indexing contract](docs/subsystems/commercial-and-seo.md#static-routes-and-indexing)
 
 To prepare a source snapshot from a Git checkout, use `npm run export:public -- <targetDir>` with a new or empty destination. The exporter verifies committed `HEAD` files, including the three manuals, the CI and Pages workflows, and production source with names such as `local-settings.ts`. Its public path allowlist keeps research, internal tasks, logs, and scratch material out of the snapshot. Keep the exclusion tokens `local`, `draft`, `scratch`, `temp`, `tmp`, `backup`, `cache`, `research`, `internal`, `private`, `secret`, and `secrets` out of new public fixture filenames. Run `npm run typecheck` and `npm run build` from the exported directory with the locked release dependencies. Release changes are listed in the [changelog](CHANGELOG.md).
 

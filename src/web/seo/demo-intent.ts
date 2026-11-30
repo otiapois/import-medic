@@ -3,6 +3,8 @@ import { SHOPIFY_PRICE_UPDATE_PATH } from './navigation';
 
 const demoRoutes = {
   repair: '/',
+  'merge-files': '/',
+  'qbo-preflight': '/',
   'salla-zid': SHOPIFY_PRICE_UPDATE_PATH,
 } as const satisfies Partial<Record<GuidedTask['id'], GuidedTask['route']>>;
 

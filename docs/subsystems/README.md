@@ -5,6 +5,8 @@ Read the owning subsystem contract before changing code, and update it in the sa
 | Subsystem | Scope | Contract |
 | --- | --- | --- |
 | Core CSV Repair Engine | Byte decoding, Papa Parse, cell-level diffs, fail-closed review, formula guard, CSV roundtrip, balance, tax and duplicate checks, file fingerprints, and offline bookkeeper sign-off | [csv-engine.md](csv-engine.md) |
+| Multi-File Merger | Deterministic header alignment, exact SKU deduplication, source-line review, optional file provenance, and byte custody | [csv-engine.md](csv-engine.md#multi-file-merge) |
+| QuickBooks Online Bank CSV Preflight | Explicit ambiguous-date and direction handling, exact cents, duplicate transaction holds, and size-checked bank CSV parts | [platform-rules.md](platform-rules.md#quickbooks-online-bank-csv-preflight) |
 | Bookkeeper Categorization | Reusable rule packs, literal transaction matching, signed inclusive-tax splits, per-currency account totals, and branded offline sign-off | [categorization.md](categorization.md) |
 | Payout vs Bank Reconciliation | Exact per-currency payout matches, directional settlement windows, connected tie groups, discrepancy and source evidence, and offline month-end sign-off | [payout-reconciliation.md](payout-reconciliation.md) |
 | RMA Returns Reconciler | Original order refund caps, grade-gated restock deltas, physical source evidence, and offline sign-off | [rma-reconcile.md](rma-reconcile.md) |
@@ -24,7 +26,7 @@ Read the owning subsystem contract before changing code, and update it in the sa
 | Bundle and Kit Cost Rollup | Optional BOM sheet, nested component costs, kit retail and margin, source diagnostics, and verified native price updates | [shopify-price-diff.md](shopify-price-diff.md#bundle-and-kit-cost-rollup) |
 | Cross-Platform Catalog Migrator | Creation CSVs between Shopify, WooCommerce, and BigCommerce, exact price and variant mapping, unmapped-field disclosure, and local migration audit and sign-off | [catalog-migrator.md](catalog-migrator.md) |
 | Supplier Delta | Previous and new supplier pricebooks, visible worksheet selection, cost and SKU delta review, and audited CSV and offline HTML reports | [supplier-delta.md](supplier-delta.md) |
-| Supplier Mapper | Chinese, Arabic, and English header suggestions, explicit column decisions, local cost-to-retail conversion, and catalog CSV checks | [supplier-mapper.md](supplier-mapper.md) |
+| Supplier Mapper | Chinese, Arabic, and English header suggestions, explicit column decisions, named local presets, cost-to-retail conversion, and catalog CSV checks | [supplier-mapper.md](supplier-mapper.md) |
 | Multi-Period Supplier Cost Creep | Chronological supplier pricebooks, exact cumulative cost shifts, SKU lifecycle, optional margin review, history and audit downloads, and an offline Vendor Negotiation Brief | [cost-creep.md](cost-creep.md) |
 | Sale Campaign Pack | One catalog baseline, discount and minimum retail rules, price-only native launch and revert, local replay, and offline sign-off | [promo-campaign.md](promo-campaign.md) |
 | Wholesale B2B Line-Sheet | One catalog, per-SKU floor and quantity inputs, exact tier pricing, a Shopify catalog CSV for one tier, buyer downloads, and internal margin review | [wholesale-pricelist.md](wholesale-pricelist.md) |

@@ -3,7 +3,7 @@ const studio = '/shopify-price-update-diff';
 
 type Destination =
   | { route: typeof accounting; mode: 'repair'; subMode?: 'categorize' }
-  | { route: typeof accounting; mode: 'payouts' | 'rma' | 'vat'; subMode?: never }
+  | { route: typeof accounting; mode: 'payouts' | 'rma' | 'vat' | 'merge-files' | 'qbo-preflight'; subMode?: never }
   | { route: typeof studio; mode: 'build'; subMode: 'shopify' | 'amazon' }
   | { route: typeof studio; mode: 'campaign'; subMode: 'retail' | 'wholesale' }
   | { route: typeof studio; mode: 'inventory-sync'; subMode: 'update' | 'po' | 'landed-cost' | 'stock-transfer' | 'order-picklist' }
@@ -33,6 +33,8 @@ const groups = [
         formats: 'CSV', route: accounting, mode: 'rma', starterFor: 'original order lines' },
       { id: 'vat', title: 'Check Tax & Invoice Numbers', outcome: 'Check the tax amounts and find missing or repeated invoice numbers before filing.',
         formats: 'CSV', route: accounting, mode: 'vat', starterFor: 'invoice ledger' },
+      { id: 'qbo-preflight', title: 'Check a QuickBooks Bank CSV', outcome: 'Review dates, amounts, and duplicates before uploading bank transactions to QuickBooks Online.',
+        formats: 'CSV', route: accounting, mode: 'qbo-preflight', starterFor: 'bank transactions' },
     ],
   },
   {
@@ -77,6 +79,9 @@ const groups = [
         formats: 'CSV or XLSX', route: studio, mode: 'delta', subMode: 'delta', starterFor: 'supplier price list' },
       { id: 'migration', title: 'Move a Catalog to Another Platform', outcome: 'Prepare a catalog for your next platform and see which fields need separate attention.',
         formats: 'CSV', route: studio, mode: 'migrate', starterFor: 'Shopify source catalog' },
+      { id: 'merge-files', title: 'Merge Excel & CSV Catalogs', outcome: 'Combine sheets by SKU and review duplicate rows while keeping leading zeros.',
+        formats: 'CSV or XLSX', route: accounting, mode: 'merge-files', starterFor: 'a source catalog',
+        formatNote: 'Add two to ten files and select a visible worksheet for each XLSX file.' },
     ],
   },
 ] as const satisfies readonly { id: string; title: string; tasks: readonly TaskDetails[] }[];

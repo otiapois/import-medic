@@ -22,9 +22,14 @@ Render a configured billing label with its price label so the billed total and c
 | View a CSV and spot encoding or leading-zero problems | `/csv-viewer-and-validator` | |
 | Map a supplier sheet for a store catalog | `/supplier-csv-to-salla-zid` | `/ar/supplier-csv-to-salla-zid` |
 
-A4 adds two search intents across three URLs, including the Arabic supplier page. The build emits 20 prerendered route documents. The sitemap contains `/`, `/shopify-price-update-diff`, the four A1 paths and the three A4 paths. The other 11 route documents retain `noindex,follow` and remain crawlable so a crawler can read the directive. Mounted builds also emit a separate `noindex,follow` fallback for unknown paths.
+| A8 search intent | English (`lang="en"`, `dir="ltr"`) | Workbench demo |
+| --- | --- | --- |
+| Merge Excel or CSV files by SKU | `/merge-excel-csv-files` | `/#task=merge-files&demo=1` |
+| Prepare a bank CSV for QuickBooks Online | `/import-csv-to-qbo` | `/#task=qbo-preflight&demo=1` |
 
-Each landing document has one absolute self-canonical. Bilingual pairs have reciprocal `hreflang="en"` and `hreflang="ar"` alternates. Their `hreflang="x-default"` points to the English canonical for that pair. The English-only CSV viewer has no language alternates. Locale sets `lang` and `dir` on the document root. The title, description, H1, visible FAQs, and `inLanguage` in both JSON-LD objects match the landing locale. `FAQPage` repeats the visible questions and answers. `SoftwareApplication.url` uses the canonical URL. Structured data omits ratings and review counts. The seven landing pages ship static HTML without a client entry or module preload. The workbench language selection affects the open tool and keeps the landing metadata and alternate URLs intact.
+The build emits 22 prerendered route documents. The sitemap contains `/`, `/shopify-price-update-diff`, and the nine landing URLs above. The other 11 route documents retain `noindex,follow` and remain crawlable so a crawler can read the directive. Mounted builds also emit a separate `noindex,follow` fallback for unknown paths.
+
+Each landing document has one absolute self-canonical. Bilingual pairs have reciprocal `hreflang="en"` and `hreflang="ar"` alternates. Their `hreflang="x-default"` points to the English canonical for that pair. The CSV viewer and both A8 guides have English self-canonicals without language alternates. Locale sets `lang` and `dir` on the document root. The title, description, H1, visible FAQs, and `inLanguage` in both JSON-LD objects match the landing locale. `FAQPage` repeats the visible questions and answers. `SoftwareApplication.url` uses the canonical URL. Structured data omits ratings and review counts. The nine landing pages ship static HTML without a client entry or module preload. The workbench language selection affects the open tool and keeps the landing metadata and alternate URLs intact.
 
 [`base-path.mjs`](../../src/web/seo/base-path.mjs) resolves page URLs against the `SITE_URL` origin and normalized `VITE_BASE`. At `/`, the root canonical ends in `/` and a non-root canonical uses its route as written in the table. Mounted paths end in `/`, including alternate URLs and sitemap entries. For example, the Arabic Salla canonical is `https://otiapois.github.io/import-medic/ar/salla-zid-csv-import-fix/` with `VITE_BASE=/import-medic/`. With `VITE_BASE=/tools/import-medic/`, the same path becomes `/tools/import-medic/ar/salla-zid-csv-import-fix/` at the configured origin. Use the same base for preview. See the [workbench and static host contract](web-ui-seo.md#static-routes).
 
@@ -37,6 +42,8 @@ Each landing document has one absolute self-canonical. Bilingual pairs have reci
 Stage A1-UI will use these inputs for the Gemini-designed landing pages, Studio and Home presentation, and comparison and diagnostic slots. Preserve the typed actions, base-aware links, local report semantics, and SSR metadata when changing presentation. Visual acceptance and publication follow in Stage A1-QA.
 
 The A4 landing shells are prerendered semantic HTML. The viewer action opens `/#task=repair&demo=leading-zero` to run a Windows-1252 sample in the existing Repair workbench. The supplier action opens `/shopify-price-update-diff#task=supplier-mapper` in Price Update Studio. The mapper loads when selected and processes local files or the bundled synthetic 1688 sheet. [Supplier mapping and CLI contract](supplier-mapper.md)
+
+The A8 guide actions use ordinary same-origin anchors into the home workbench at the mounted paths shown in the table. The merge and bank CSV preflight panels load on selection. Their local sample files stay separate from the landing page's initial payload. [Workbench contract](web-ui-seo.md#a8-workbench-tools)
 
 ## Before and after diagnostic summary
 

@@ -15,10 +15,18 @@ if (import.meta.env.DEV) {
       document.documentElement.dir = page.direction;
       if (isStaticLandingPage(page)) {
         const StaticLanding = lazy(async () => {
+          if (page.tool === 'merge-files') {
+            const { MergeLandingShell } = await import('./pages/MergeLandingShell');
+            return { default: () => <MergeLandingShell page={page} /> };
+          }
+          if (page.tool === 'qbo-preflight') {
+            const { QboLandingShell } = await import('./pages/QboLandingShell');
+            return { default: () => <QboLandingShell page={page} /> };
+          }
           const { CsvViewerLandingShell, SupplierMapperLandingShell } = await import('./pages/CsvViewerLandingShell');
           return { default: () => page.tool === 'viewer'
             ? <CsvViewerLandingShell page={page} />
-            : <SupplierMapperLandingShell page={page} /> };
+            : page.tool === 'supplier-mapper' ? <SupplierMapperLandingShell page={page} /> : null };
         });
         createRoot(root).render(<Suspense><StaticLanding /></Suspense>);
         return;

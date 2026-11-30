@@ -1,5 +1,5 @@
 import type { Faq } from './catalog';
-import { CSV_VIEWER_PATH, SUPPLIER_MAPPER_LANDING_PATH } from './navigation';
+import { CSV_VIEWER_PATH, MERGE_LANDING_PATH, QBO_LANDING_PATH, SUPPLIER_MAPPER_LANDING_PATH } from './navigation';
 
 type Locale = 'en' | 'ar';
 type Alternates = Readonly<Record<Locale | 'x-default', string>>;
@@ -29,7 +29,14 @@ export type SupplierMapperLandingPage = StaticLanding & {
   alternates: Alternates;
 } & ({ locale: 'en'; direction: 'ltr' } | { locale: 'ar'; direction: 'rtl' });
 
-export type StaticLandingPage = CsvViewerPage | SupplierMapperLandingPage;
+export type WorkflowLandingPage<Tool extends 'merge-files' | 'qbo-preflight' = 'merge-files' | 'qbo-preflight'> = StaticLanding & {
+  tool: Tool;
+  locale: 'en';
+  direction: 'ltr';
+  alternates?: undefined;
+};
+
+export type StaticLandingPage = CsvViewerPage | SupplierMapperLandingPage | WorkflowLandingPage<'merge-files'> | WorkflowLandingPage<'qbo-preflight'>;
 
 const viewerCopy: LandingCopy = {
   heading: 'CSV viewer and validator',
@@ -98,6 +105,46 @@ const alternates = {
   'x-default': SUPPLIER_MAPPER_LANDING_PATH,
 };
 
+const mergeCopy: LandingCopy = {
+  heading: 'Merge Excel and CSV files',
+  description: 'Combine two to ten CSV or Excel sheets in your browser. Align columns, preserve text SKUs such as 00123, and review duplicates before exporting a merged CSV.',
+  actionLabel: 'Try the multi-file merger with sample files',
+  faq: [
+    {
+      question: 'How do I combine multiple Excel or CSV files?',
+      answer: 'Add two to ten CSV and XLSX files. Choose a visible worksheet for each workbook. Use Union to keep all columns or Intersection to keep only shared columns.',
+    },
+    {
+      question: 'How does the merger handle duplicate SKUs?',
+      answer: 'The default policy holds conflicting rows for the same SKU and collapses identical aligned rows. Choose Keep first or Keep last to resolve duplicates in file order.',
+    },
+    {
+      question: 'Will the merged CSV keep leading zeros?',
+      answer: 'Text SKUs such as 00123 stay distinct from 123. If Excel already removed a zero from the underlying identifier, check the original source before merging.',
+    },
+  ],
+};
+
+const qboCopy: LandingCopy = {
+  heading: 'Prepare a CSV for QuickBooks Online bank upload',
+  description: 'Check dates, signed amounts, and duplicate transactions locally. Download a three- or four-column bank CSV for QuickBooks Online.',
+  actionLabel: 'Try QuickBooks bank preflight with a sample',
+  faq: [
+    {
+      question: 'Which CSV layouts can I download for a QuickBooks bank upload?',
+      answer: 'Choose Date, Description, and Amount or Date, Description, Credit, and Debit. The four-column CSV separates money spent and received.',
+    },
+    {
+      question: 'How do I prevent a date such as 03/04/2026 from flipping?',
+      answer: 'Choose the source date order yourself when it is ambiguous. Check duplicate or invalid rows flagged in the review and correct them in the source before exporting.',
+    },
+    {
+      question: 'Does this tool handle journal-entry CSV or .qbo files?',
+      answer: 'This workflow prepares bank-upload CSVs. Journal-entry imports require a different schema with accounts and balanced lines. The download is CSV.',
+    },
+  ],
+};
+
 export const staticLandingPages: readonly StaticLandingPage[] = [
   {
     ...viewerCopy, kind: 'static', tool: 'viewer', path: CSV_VIEWER_PATH,
@@ -110,5 +157,13 @@ export const staticLandingPages: readonly StaticLandingPage[] = [
   {
     ...supplierCopy.ar, kind: 'static', tool: 'supplier-mapper', path: alternates.ar, alternates,
     title: `${supplierCopy.ar.heading} | ImportMedic`, locale: 'ar', direction: 'rtl',
+  },
+  {
+    ...mergeCopy, kind: 'static', tool: 'merge-files', path: MERGE_LANDING_PATH,
+    title: `${mergeCopy.heading} | ImportMedic`, locale: 'en', direction: 'ltr',
+  },
+  {
+    ...qboCopy, kind: 'static', tool: 'qbo-preflight', path: QBO_LANDING_PATH,
+    title: `${qboCopy.heading} | ImportMedic`, locale: 'en', direction: 'ltr',
   },
 ];

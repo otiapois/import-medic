@@ -11,6 +11,7 @@ import { PLATFORM_IDS, repairCsvWithBytes } from '../src/core/index';
 import { inlineRepairKinds } from '../src/core/inline-repair/engine';
 import { allocationMethods, dutyBases } from '../src/core/landed-cost/allocator';
 import { maxMenaCatalogSourceBytes } from '../src/core/mena-catalog/engine';
+import { mergeAlignments, mergeDuplicatePolicies } from '../src/core/merge/multi-file-merger';
 import { orderPicklistChannels } from '../src/core/order-picklist/types';
 import { purchaseOrderPolicies } from '../src/core/purchase-order/engine';
 import { hasDuplicateKeys, profileText } from '../src/core/shopify-price-diff/settings-validation';
@@ -96,6 +97,7 @@ const repairFlags = ['date-order', 'qbo-layout', 'qbo-credit-debit', 'stripe-pay
 const supplierFlags = ['supplier', 'sheet', 'sheet-b64', 'recipe', 'label', 'label-b64'];
 const inventorySupplierFlags = ['supplier', 'sheet', 'sheet-b64', 'sku-column', 'sku-column-b64', 'quantity-column', 'quantity-column-b64'];
 const orderSupplierFlags = ['supplier', 'sheet', 'sheet-b64', 'supplier-label', 'supplier-label-b64'];
+const mergeSourceFlags = ['source', 'sheet', 'sheet-b64'];
 const periodFlags = ['period', ...['period-label', 'period-sheet', 'period-sku-column', 'period-cost-column']
   .flatMap((name) => [name, name + '-b64'])];
 const checks = ['mapping', 'currency', 'fx'] as const;
@@ -136,11 +138,13 @@ const modeFlags = {
   'order-picklist': ['order', 'stock', 'allow-partial-pick', 'workspace-profile'],
   'supplier-map': ['target', 'input', 'worksheet', 'source-currency', 'target-currency', 'fx-rate', 'markup-multiplier',
     'target-margin', 'rounding', 'map', 'ignore-column'],
+  'merge-files': [...mergeSourceFlags, 'alignment', 'duplicate-policy', 'include-source-file'],
+  'qbo-preflight': ['input', 'date-order', 'qbo-layout', 'qbo-credit-debit'],
   migrate: ['source-platform', 'target-platform'],
 };
 const booleanFlags = new Set(['help', 'exclude-paypal-memo', 'formula-guard', ...checks.map(check => `confirm-${check}`),
   'confirm-conflict-policy', 'preserve-higher-compare-at', 'cost-check', 'approve-large-drop', 'trim-skus', 'strip-zero-width',
-  'allow-sequence-gaps', 'allow-one-cent-tolerance', 'strict', 'allow-partial-pick']);
+  'allow-sequence-gaps', 'allow-one-cent-tolerance', 'strict', 'allow-partial-pick', 'include-source-file']);
 const sharedFlags = ['mode', 'help', 'out-dir'];
 const repeatable = new Set([...supplierFlags, ...inventorySupplierFlags, ...periodFlags, ...orderSupplierFlags,
   ...checks.map(check => `confirm-${check}-supplier`), 'sku', 'sku-b64', 'skip-line', 'order', 'map', 'ignore-column', ...transferLocations]);
@@ -169,6 +173,8 @@ const modeUsage = {
   'apply-patches': '--preset <salla|zid> --input <csv> --patches <json> [--baseline <csv>] [--max-chunk-bytes <integer>] [--max-rows-per-chunk <integer>]',
   'order-picklist': `--order <${orderPicklistChannels.join('|')}>=<csv> [--order <channel>=<csv>] … [--stock <csv>] [--allow-partial-pick] [--workspace-profile <json>]`,
   'supplier-map': '--target <salla|zid|shopify> --input <csv|xlsx> [--worksheet <exact visible name>] --source-currency <CNY|USD|EUR> --target-currency <SAR|AED|USD> --fx-rate <decimal> (--markup-multiplier <decimal>|--target-margin <percent>) [--rounding <none|ending-95|ending-99|nearest-whole>] [--map <column=field>]... [--ignore-column <column>]...',
+  'merge-files': '--source <csv|xlsx> [--sheet <exact visible name> | --sheet-b64 <name>] … [--alignment <union|intersection>] [--duplicate-policy <flag-conflict|keep-first|keep-last>] [--include-source-file]',
+  'qbo-preflight': '--input <csv> [--date-order <auto|MDY|DMY>] [--qbo-layout <3col|4col>] [--qbo-credit-debit <auto|bank|intuit>]',
   migrate: '--source-platform <store> --target-platform <store> <input.csv>',
 };
 
@@ -279,7 +285,7 @@ async function explicitMain(args: string[]) {
     if (token.kind !== 'option') continue;
     const { name } = token;
     if (!allowed.has(name)) throw new Error(`Option --${name} does not apply to ${mode}.`);
-    if (seen.has(name) && !repeatable.has(name)) throw new Error(`Use --${name} once.`);
+    if (seen.has(name) && !repeatable.has(name) && !(mode === 'merge-files' && name === 'source')) throw new Error(`Use --${name} once.`);
     seen.add(name);
   }
   if (values.help) {
@@ -303,8 +309,7 @@ async function explicitMain(args: string[]) {
     return encoded === undefined ? raw : decodeName(encoded);
   };
   const repeated = (name: string) => tokens.flatMap(token => token.kind === 'option' && token.name === name ? [token.value!] : []);
-  const groupedInputs = (fileFlag: 'supplier' | 'period', flags: string[]) => {
-    const [minimum, maximum] = fileFlag === 'period' ? [2, 6] : [1, 3];
+  const groupedInputs = (fileFlag: 'supplier' | 'period' | 'source', flags: string[]) => {
     const groups: Array<Record<string, { value: string; encoded: boolean }>> = [];
     for (const token of tokens) {
       if (token.kind !== 'option' || !flags.includes(token.name)) continue;
@@ -316,9 +321,8 @@ async function explicitMain(args: string[]) {
       const encoded = name.endsWith('-b64');
       group[field] = { value: encoded ? decodeName(value!) : value!, encoded };
     }
-    if (groups.length < minimum || groups.length > maximum) {
-      throw new Error(fileFlag === 'period' ? 'Provide two to six --period inputs.' : 'Provide one to three --supplier inputs.');
-    }
+    if (fileFlag === 'period' && (groups.length < 2 || groups.length > 6)) throw new Error('Provide two to six --period inputs.');
+    if (fileFlag === 'supplier' && (groups.length < 1 || groups.length > 3)) throw new Error('Provide one to three --supplier inputs.');
     return groups;
   };
   const outDir = localPath(required('out-dir'));
@@ -340,6 +344,24 @@ async function explicitMain(args: string[]) {
   const number = (value: string) => Number(rowNumber.parse(value));
   let request: CliRequest;
   switch (mode) {
+    case 'merge-files': {
+      const groups = groupedInputs('source', mergeSourceFlags);
+      if (groups.length < 2 || groups.length > 10) throw new Error('Provide two to ten --source inputs.');
+      const sources = groups.map((group, index) => ({
+        ...read(`source-${index + 1}`, group.source.value, /\.(?:csv|xlsx)$/i, maxSupplierMapperSourceBytes), worksheet: group.sheet?.value,
+      }));
+      request = { mode, sources, options: { alignment: z.enum(mergeAlignments).optional().parse(option('alignment')),
+        duplicatePolicy: z.enum(mergeDuplicatePolicies).optional().parse(option('duplicate-policy')), includeSourceFile: flag('include-source-file') } };
+      break;
+    }
+    case 'qbo-preflight': {
+      const { dateOrder, qboLayout, qboCreditDebit } = cliOptions.omit({ platform: true }).parse({
+        dateOrder: option('date-order'), qboLayout: option('qbo-layout'), qboCreditDebit: option('qbo-credit-debit'),
+      });
+      request = { mode, ...read('input', option('input'), csv, maxMenaCatalogSourceBytes),
+        dateOrder, layout: qboLayout, creditDebitConvention: qboCreditDebit };
+      break;
+    }
     case 'categorize': {
       const profilePath = option('workspace-profile');
       request = { mode, csv: read('source', positionals[0], csv), rulePack: read('rules', required('rules'), /\.json$/i),

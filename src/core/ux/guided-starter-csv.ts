@@ -16,6 +16,7 @@ const starters: Record<StarterTaskId, readonly (readonly string[])[]> = {
   payouts: [['Payout ID', 'Payout Date', 'Net Payout Amount', 'Currency'], ['PAYOUT-001', '2026-01-15', '25.00', 'USD']],
   rma: [['Order ID', 'SKU', 'Qty Sold', 'Paid Gross', 'Currency'], ['ORDER-001', '00123', '2', '30.00', 'USD']],
   vat: [vatLedgerHeaders, ['INV-001', '2026-01-15', 'invoice', 'UAE', 'STANDARD', 'AED', '100.00', '5.00', '105.00']],
+  'qbo-preflight': [['Date', 'Description', 'Amount'], ['2026-01-15', 'Office supplies', '-15.00']],
   'price-update': shopifyCatalog,
   promo: shopifyCatalog,
   wholesale: shopifyCatalog,
@@ -31,6 +32,7 @@ const starters: Record<StarterTaskId, readonly (readonly string[])[]> = {
   hygiene: [[...shopifyCatalog[0], 'Variant Barcode'], [...shopifyCatalog[1], '012345678905']],
   'supplier-delta': [['SKU', 'Unit Cost', 'Currency'], ['00123', '5.00', 'USD']],
   migration: shopifyCatalog,
+  'merge-files': [['SKU', 'Name'], ['00123', 'Sample Mug']],
 };
 
 export function generateStarterCsv(taskId: StarterTaskId): Uint8Array {

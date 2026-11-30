@@ -1,5 +1,12 @@
 # Changelog
 
+## v3.8.0 (A8-Infra)
+
+- Merge 2–10 CSV files or selected visible Excel worksheets. Choose all columns or only shared columns. Compare exact SKU text, including leading zeros, review duplicate decisions, and optionally add `_source_file`. Passing runs produce a BOM CSV and retain audit and SHA-256 custody evidence. [Merger](docs/subsystems/csv-engine.md#multi-file-merge) · [CLI](docs/subsystems/cli-automation.md#merge-files)
+- Prepare three- or four-column bank transaction CSVs for QuickBooks Online. Confirm ambiguous dates or source Credit / Debit directions, review duplicate transactions, and download checked parts within the bank upload size and row guidance. Journal entries use QuickBooks' separate import setup. [Bank CSV preflight](docs/subsystems/platform-rules.md#quickbooks-online-bank-csv-preflight) · [CLI](docs/subsystems/cli-automation.md#qbo-preflight)
+- Save named supplier mapping and pricing presets in the browser and share validated JSON settings without including source files. Choose and apply a preset explicitly for the current sheet. [Supplier presets](docs/subsystems/supplier-mapper.md#saved-local-presets)
+- Add English entry pages for merging Excel or CSV files and preparing a QuickBooks Online bank CSV. The build prerenders 22 route documents, including nine landing pages with no client JavaScript entry. [Route index](docs/subsystems/commercial-and-seo.md#static-routes-and-indexing)
+
 ## v3.7.0 (A6-Infra)
 
 - Run Salla / Zid catalog preflight in a local Web Worker. Follow parsing progress by record count and cancel a run. Browsers without a working Worker can run the same checks locally on the main thread. [Catalog preflight](docs/subsystems/mena-catalog-preflight.md)

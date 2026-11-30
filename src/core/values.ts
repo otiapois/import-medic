@@ -128,20 +128,24 @@ export function repairAmount(
   row: number,
   column: string,
   journal: Journal,
-  { unsigned = false, required = true, blockInvalid = false, nonzero = false, currencyCode, allowTrailingMinus = false, layoutName = 'QuickBooks bank CSV' }:
+  { unsigned = false, required = true, blockInvalid = false, nonzero = false, currencyCode, allowTrailingMinus = false,
+    layoutName = 'QuickBooks bank CSV', fractionDigits }:
   { unsigned?: boolean; required?: boolean; blockInvalid?: boolean; nonzero?: boolean; currencyCode?: string;
-    allowTrailingMinus?: boolean; layoutName?: string } = {},
+    allowTrailingMinus?: boolean; layoutName?: string; fractionDigits?: number } = {},
 ): { value: string; valid: boolean; validatedDecimal?: string } {
   if (!raw.trim()) {
     if (required) journal.issue('missing-amount', row, column, raw, 'Enter the original transaction amount.', { editable: true, block: blockInvalid });
     const value = required ? raw : journal.fix('amount-normalized', row, column, raw, '', 'Cleared whitespace in the unused amount cell.');
     return { value, valid: !required };
   }
-  const value = normalizeAmount(raw, currencyCode, allowTrailingMinus);
+  const normalized = normalizeAmount(raw, currencyCode, allowTrailingMinus);
+  const units = fractionDigits === undefined ? undefined : readMinorUnits(normalized, fractionDigits);
+  const value = fractionDigits === undefined ? normalized : units === undefined ? undefined : formatMinorUnits(units, fractionDigits);
   if (value === undefined || (unsigned && value.startsWith('-'))) {
     const message = unsigned
       ? 'Enter an unsigned amount in the appropriate payment or deposit column.'
-      : 'Enter an unambiguous decimal that agrees with the source currency.';
+      : fractionDigits === 2 ? 'Enter an unambiguous amount in exact cents that agrees with the source currency.'
+        : 'Enter an unambiguous decimal that agrees with the source currency.';
     journal.issue('invalid-amount', row, column, raw, message, { editable: true, block: unsigned || blockInvalid });
     return { value: raw, valid: false };
   }

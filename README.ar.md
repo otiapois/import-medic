@@ -8,12 +8,14 @@
 
 [افتح ImportMedic على GitHub Pages](https://otiapois.github.io/import-medic/)
 
-يفتح الرابط أعلاه النسخة المستضافة. ابنِ شيفرة الإصدار v3.7.0 محليًا لتجربة تبديل لغة الواجهة وإصلاح خلايا الكتالوج. في المعاينة المحلية بالإعدادات الافتراضية، افتح المسارات أدناه بعد حذف البادئة `/import-medic`. تتوفّر هذه الميزات والصفحات على GitHub Pages بعد أن ينشر مالك المشروع نسخة تتضمّنها.
+يفتح الرابط أعلاه النسخة المستضافة. ابنِ الإصدار v3.8.0 محليًا لتجربة دمج الجداول وفحص ملفات المعاملات البنكية وحفظ إعدادات المورّد. في المعاينة المحلية بالإعدادات الافتراضية، افتح المسارات أدناه بعد حذف البادئة `/import-medic`. تتوفّر هذه الميزات والصفحات على GitHub Pages بعد أن ينشر مالك المشروع نسخة تتضمّنها.
 
 - فحص ملفات CSV قبل استيرادها إلى سلة وزد · [English](https://otiapois.github.io/import-medic/salla-zid-csv-import-fix/) · [العربية](https://otiapois.github.io/import-medic/ar/salla-zid-csv-import-fix/)
 - إصلاح ملفات CSV لمتاجر Shopify وWooCommerce · [English](https://otiapois.github.io/import-medic/shopify-woocommerce-csv-repair/) · [العربية](https://otiapois.github.io/import-medic/ar/shopify-woocommerce-csv-repair/)
 - عرض ملفات CSV والتحقّق منها · [English](https://otiapois.github.io/import-medic/csv-viewer-and-validator/)
 - مطابقة أعمدة المورّد مع سلة أو زد أو Shopify · [English](https://otiapois.github.io/import-medic/supplier-csv-to-salla-zid/) · [العربية](https://otiapois.github.io/import-medic/ar/supplier-csv-to-salla-zid/)
+- دمج ملفات Excel وCSV · [English](https://otiapois.github.io/import-medic/merge-excel-csv-files/)
+- فحص ملف CSV قبل استيراد المعاملات البنكية إلى QuickBooks Online · [English](https://otiapois.github.io/import-medic/import-csv-to-qbo/)
 
 اختر **English** أو **العربية** أو **简体中文** من أسفل واجهة العمل لتبديل اللغة مع إبقاء المهمة والملفات المحدّدة. تظهر الواجهة العربية من اليمين إلى اليسار. تبقى عناوين أعمدة CSV وقيمها بلغتها الأصلية.
 
@@ -21,7 +23,7 @@
 
 تفتح صفحة عرض CSV مثالًا في أداة الإصلاح المحلية، بملف يستخدم ترميز Windows-1252 ويحتوي على رمز SKU يبدأ بصفرين (`00123`).
 
-**ImportMedic** مجموعة أدوات مفتوحة المصدر تعمل محليًا بالكامل داخل المتصفح دون رفع أي ملفات. تدعم أداة سطر الأوامر 22 وضعًا دون اتصال. تتيح الأدوات إصلاح وتحديث ومراجعة جداول CSV وXLSX لمتاجر **Shopify** و**Shopify Markets** و**WooCommerce** و**BigCommerce** (النسخة التقليدية) و**Amazon Seller Central**، إضافة إلى جداول المحاسبة في **QuickBooks Online** و**Stripe** و**PayPal** و**Xero** و**FreshBooks**. تُنفّذ عمليات التحليل والحساب والتحقّق من التراجع على جهازك وفق سياسة أمان تمنع اتصالات الشبكة من الواجهة (`Content-Security-Policy: connect-src 'none'`).
+**ImportMedic** مجموعة أدوات مفتوحة المصدر تعمل محليًا بالكامل داخل المتصفح دون رفع أي ملفات. تدعم أداة سطر الأوامر 24 وضعًا دون اتصال. تتيح الأدوات إصلاح وتحديث ومراجعة جداول CSV وXLSX لمتاجر **Shopify** و**Shopify Markets** و**WooCommerce** و**BigCommerce** (النسخة التقليدية) و**Amazon Seller Central**، إضافة إلى جداول المحاسبة في **QuickBooks Online** و**Stripe** و**PayPal** و**Xero** و**FreshBooks**. تُنفّذ عمليات التحليل والحساب والتحقّق من التراجع على جهازك وفق سياسة أمان تمنع اتصالات الشبكة من الواجهة (`Content-Security-Policy: connect-src 'none'`).
 
 ---
 
@@ -32,12 +34,14 @@
 - [التحقّق قبل الاستيراد وفحص الكتالوج والباركود](#التحقّق-قبل-الاستيراد-وفحص-الكتالوج-والباركود)
 - [فحص كتالوج سلة وزد قبل الاستيراد](#فحص-كتالوج-سلة-وزد-قبل-الاستيراد)
 - [مطابقة أعمدة المورّد وتحويل أسعار التجزئة](#مطابقة-أعمدة-المورد-وتحويل-أسعار-التجزئة)
+- [دمج ملفات Excel وCSV حسب رمز SKU](#دمج-ملفات-excel-وcsv-حسب-رمز-sku)
 - [العروض الترويجية وقوائم أسعار الجملة B2B](#العروض-الترويجية-وقوائم-أسعار-الجملة-b2b)
 - [مزامنة المخزون، النقل بين المستودعات، وأوامر الشراء](#مزامنة-المخزون-النقل-بين-المستودعات-وأوامر-الشراء)
 - [قائمة تجهيز الطلبات من عدة قنوات](#قائمة-تجهيز-الطلبات-من-عدة-قنوات)
 - [حاسبة التكلفة الواصلة للشحنات (Landed Cost)](#حاسبة-التكلفة-الواصلة-للشحنات-landed-cost)
 - [حزم BOM، تتبّع ارتفاع تكاليف المورّدين، والترحيل بين المنصات](#حزم-bom-تتبّع-ارتفاع-تكاليف-المورّدين-والترحيل-بين-المنصات)
 - [منصة المحاسبة ومطابقة الدفعات ومرتجعات العملاء RMA](#منصة-المحاسبة-ومطابقة-الدفعات-ومرتجعات-العملاء-rma)
+- [فحص CSV للمعاملات البنكية في QuickBooks Online](#فحص-csv-للمعاملات-البنكية-في-quickbooks-online)
 - [تدقيق معدلات VAT/GST وتسلسل الفواتير](#تدقيق-معدلات-vatgst-وتسلسل-الفواتير)
 - [التشغيل من سطر الأوامر (CLI)](#التشغيل-من-سطر-الأوامر-cli)
 - [البناء والتحقق](#البناء-والتحقق)
@@ -90,6 +94,14 @@ npm run preview -- --port 4173 --strictPort
 
 راجع ربط الأعمدة وأدخل سعر الصرف يدويًا. حدّد مضاعف التكلفة أو هامش الربح المستهدف. بعد معالجة المشكلات التي توقف التصدير، يمكنك تنزيل CSV بترميز UTF-8 مع BOM. راجع قالب متجرك الحالي وإعدادات الاستيراد قبل رفع الملف يدويًا. [خطوات المطابقة وشروط التصدير](docs/subsystems/supplier-mapper.md)
 
+افتح **Supplier mapping presets** بعد مراجعة الأعمدة والوجهة والعملات وسعر الصرف وقاعدة التسعير والتقريب. احفظ الإعدادات باسم تختاره في ذاكرة المتصفح المحلية. عند معالجة جدول جديد، اختر الإعداد وطبّقه بنفسك. عالج العناوين الناقصة أو المكرّرة، وراجع سعر الصرف قبل إنشاء ملف الكتالوج. يمكنك تصدير الإعداد واستيراده بصيغة JSON بعد التحقّق من بنيته. يحوي الملف أسماء الأعمدة والإعدادات فقط. [الإعدادات المحفوظة محليًا](docs/subsystems/supplier-mapper.md#saved-local-presets)
+
+## دمج ملفات Excel وCSV حسب رمز SKU
+
+1. افتح **Multi-File Merger** من دليلها أو من واجهة العمل الرئيسية. أضف من ملفين إلى عشرة ملفات CSV أو XLSX، واختر ورقة ظاهرة في كل ملف Excel. راجع عمود SKU في كل جدول واحفظ رموزًا مثل `00123` كنص في Excel.
+2. يحتفظ خيار **Union** بجميع الأعمدة ويترك الخلايا المفقودة فارغة. يحتفظ **Intersection** بالأعمدة المشتركة فقط. راجع الأعمدة المستبعدة. عند تطابق رمز SKU نصيًا، يحتفظ الإعداد الافتراضي بصف واحد إذا تطابقت قيم الأعمدة المختارة، ويوقف التصدير عند اختلافها. يتيح الخياران **Keep first** و**Keep last** اختيار أول صف أو آخره حسب ترتيب الملفات والصفوف.
+3. راجع عدد الصفوف قبل الدمج وبعده وأسطر التكرار. أضف `_source_file` لتتبّع الملف الذي أُخذ منه كل صف. عند اجتياز الفحص، نزّل CSV بترميز UTF-8 مع BOM واحتفظ بسجل التدقيق وملف بصمات SHA-256. إذا توقّفت الدفعة، يمكنك مراجعة الأدلة ومعالجة السبب قبل إعادة التشغيل. [قواعد دمج الملفات](docs/subsystems/csv-engine.md#multi-file-merge)
+
 ## العروض الترويجية وقوائم أسعار الجملة B2B
 
 - **Sale Campaign Pack**: جهّز ملف بدء الحملة وملف إنهاء الحملة (Revert) بخصم نسبي أو ثابت مع حد أدنى إلزامي لسعر التجزئة وتقرير موافقة يعمل دون اتصال.
@@ -140,6 +152,12 @@ npm run preview -- --port 4173 --strictPort
 
 ---
 
+## فحص CSV للمعاملات البنكية في QuickBooks Online
+
+1. افتح **QuickBooks Online Bank Preflight** من دليله أو من واجهة المحاسبة الرئيسية. اختر ملف CSV للمعاملات البنكية أو الدفعات لحساب واحد وعملة واحدة. حدّد ترتيب اليوم والشهر صراحةً عند وجود تاريخ ملتبس مثل `03/04/2026`. إذا كانت أعمدة المصدر تحمل اسمي `Credit` و`Debit`، فتحقّق من العمود الذي يمثّل الأموال الواردة.
+2. في تنسيق `Date,Description,Amount`، تكون الإيداعات موجبة والمدفوعات سالبة، ويصبح `(125.50)` هو `-125.50`. في تنسيق `Date,Description,Credit,Debit`، توضع المدفوعات في `Credit` والإيداعات في `Debit` كما في مثال Intuit، وتُترك الخلية الأخرى فارغة. راجع الأسطر التي تتطابق في التاريخ والوصف والمبلغ الموقّع. عالج التكرار في المصدر وأعد الفحص.
+3. بعد اجتياز الفحص، احتفظ بأجزاء CSV وسجل التدقيق مع بصمات الملفات. الحدّ لكل جزء 1,000 معاملة و350,000 بايت. اختر الحساب البنكي أو حساب البطاقة في **Bank Transactions** وراجع ربط التاريخ والأموال الواردة والصادرة قبل استيراد كل جزء. تُستورد قيود اليومية عبر **Journal Entries** بإعداد مستقل يشمل رقم القيد واسم الحساب وأعمدة المدين والدائن. [قواعد فحص المعاملات البنكية](docs/subsystems/platform-rules.md#quickbooks-online-bank-csv-preflight)
+
 ## تدقيق معدلات VAT/GST وتسلسل الفواتير
 
 1. في الصفحة الرئيسية `/`، اختر **VAT & Invoice Sequence Auditor** من **Accounting workflow**. اضغط **Load Synthetic Multi-Jurisdiction Demo** لتجربة فواتير من المملكة المتحدة والإمارات والسعودية، أو حدّد **Rate schedule** واختر **Invoice Ledger CSV** من جهازك. لاستخدام جدولك الخاص، اختر **Custom JSON**. يستخدم إعداد الاتحاد الأوروبي فرنسا مثالًا بمعدل قياسي 20% ومعدل مخفّض 10%، وتختلف المعدلات بين الدول الأعضاء.
@@ -150,7 +168,7 @@ npm run preview -- --port 4173 --strictPort
 
 ## التشغيل من سطر الأوامر (CLI)
 
-يدعم `repair-cli` 22 وضعًا دون اتصال بالإنترنت (`repair` و`price-diff` و`verify` و`promo` و`supplier-delta` و`migrate` و`inventory-sync` و`stock-transfer` و`order-picklist` و`cost-creep` و`purchase-order` و`reorder-forecast` و`categorize` و`wholesale-sheet` و`catalog-hygiene` و`reconcile-payouts` و`landed-cost` و`rma-reconcile` و`vat-audit` و`mena-preflight` و`apply-patches` و`supplier-map`).
+يدعم `repair-cli` 24 وضعًا دون اتصال بالإنترنت (`repair` و`price-diff` و`verify` و`promo` و`supplier-delta` و`migrate` و`inventory-sync` و`stock-transfer` و`order-picklist` و`cost-creep` و`purchase-order` و`reorder-forecast` و`categorize` و`wholesale-sheet` و`catalog-hygiene` و`reconcile-payouts` و`landed-cost` و`rma-reconcile` و`vat-audit` و`mena-preflight` و`apply-patches` و`supplier-map` و`merge-files` و`qbo-preflight`).
 
 ```sh
 npm run --silent repair-cli -- --mode stock-transfer \
@@ -181,6 +199,8 @@ npm run --silent repair-cli -- --mode order-picklist --order shopify-orders=fixt
 
 استخدم `--mode supplier-map` لمطابقة أعمدة ملف المورّد وحساب أسعار التجزئة وفق سعر الصرف وقاعدة التسعير اللذين تحدّدهما. تعني حالة الخروج `2` أن الدفعة تحتاج إلى مراجعة. يبقى سجل التدقيق وملف البصمات. [أمر مطابقة الأعمدة وخياراته](docs/subsystems/cli-automation.md#supplier-map)
 
+استخدم `--mode merge-files` مع خيار `--source` لكل ملف، أو `--mode qbo-preflight --input <csv>` لفحص ملف معاملات بنكية أو دفعات واحد. يحتفظ كلا الوضعين بسجل التدقيق وملف البصمات عند الخروج بالحالة `2`. [أمر الدمج](docs/subsystems/cli-automation.md#merge-files) · [أمر الفحص البنكي](docs/subsystems/cli-automation.md#qbo-preflight)
+
 تعني حالة الخروج `0` في وضع `order-picklist` أن قائمة التجهيز متاحة، وقد تقتصر على الأصناف المتوفرة عند السماح بذلك صراحةً. تعني الحالة `2` أن الدفعة متوقفة، وتبقى ملفات الاستثناءات والنواقص التي أمكن التحقق منها والتدقيق وبصمات الملفات. [أوامر تجهيز الطلبات وخياراتها وحالات الخروج](docs/subsystems/cli-automation.md#order-picklist)
 
 راجع الخيارات الكاملة في [docs/subsystems/cli-automation.md](docs/subsystems/cli-automation.md) وعقود الأنظمة الفرعية في [docs/subsystems/README.md](docs/subsystems/README.md).
@@ -197,6 +217,6 @@ npm run build
 npm run test:e2e
 ```
 
-يدعم البناء النشر في مجلد فرعي عبر `VITE_BASE`. يستخدم سير عمل GitHub Pages اليدوي `VITE_BASE=/import-medic/` و`SITE_URL=https://otiapois.github.io`. تضمّ خريطة الموقع تسع صفحات قابلة للفهرسة، وتحمل الصفحات الإحدى عشرة المتبقية توجيه `noindex,follow`. [إعدادات النشر والفهرسة](docs/subsystems/commercial-and-seo.md#static-routes-and-indexing)
+يدعم البناء النشر في مجلد فرعي عبر `VITE_BASE`. يستخدم سير عمل GitHub Pages اليدوي `VITE_BASE=/import-medic/` و`SITE_URL=https://otiapois.github.io`. ينتج البناء 22 صفحة مسار، منها تسع صفحات إرشادية بلا نقطة دخول JavaScript. تضمّ خريطة الموقع 11 صفحة قابلة للفهرسة، وتحمل الصفحات الـ11 الأخرى توجيه `noindex,follow`. [إعدادات النشر والفهرسة](docs/subsystems/commercial-and-seo.md#static-routes-and-indexing)
 
 استخدم `npm run export:public -- <targetDir>` لتصدير الشيفرة من آخر التزام في Git مع الأدلة الثلاثة وسيرَي عمل CI وPages. يستبعد التصدير الأبحاث الداخلية وملفات المهام والمسودّات. وفّر التبعيات المحدّدة للإصدار ثم شغّل `npm run typecheck` و`npm run build` من المجلد الناتج. [سجل التغييرات](CHANGELOG.md) · [الترخيص](LICENSE) · [إشعارات الجهات الخارجية](THIRD_PARTY_NOTICES.md)

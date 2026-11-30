@@ -17,6 +17,7 @@ import { brandCatalogMigrationReports, buildCatalogMigration, type CatalogPlatfo
 import { auditCatalogHygiene, validateGtin } from '../../../src/core/catalog-hygiene/engine';
 import { allocateLandedCost, allocationMethods } from '../../../src/core/landed-cost/allocator';
 import { readInvoice } from '../../../src/core/landed-cost/source';
+import { mergeMultiFiles } from '../../../src/core/merge/multi-file-merger';
 import { readBigCommerce } from '../../../src/core/catalog-migrator/bigcommerce';
 import { readShopify } from '../../../src/core/catalog-migrator/shopify';
 import { readWooCommerceCatalog } from '../../../src/core/catalog-migrator/woocommerce';
@@ -32,6 +33,7 @@ import { inventoryIdentity, readInventoryBaseline } from '../../../src/core/inve
 import { buildPromoCampaign, type PromoCampaignOptions } from '../../../src/core/promo-campaign/engine';
 import { buildPurchaseOrder } from '../../../src/core/purchase-order/engine';
 import { readPurchaseOrderInventory } from '../../../src/core/purchase-order/source';
+import { preflightQbo } from '../../../src/core/qbo/qbo-preflight';
 import { reconcilePayouts } from '../../../src/core/reconciliation/payout-matcher';
 import { parseReconciliationSource } from '../../../src/core/reconciliation/source';
 import { buildReorderForecast, reorderForecastFilenames } from '../../../src/core/reorder-forecast/engine';
@@ -58,6 +60,7 @@ import { parseWooCommerceBaseline } from '../../../src/core/woocommerce-price-di
 import { inspectImport } from '../../../src/core/verify-import/inspector';
 import { brandSupplierDeltaReports, buildSupplierDelta, inspectSupplierDeltaSource } from '../../../src/core/supplier-delta/engine';
 import { mapSupplierCatalog, normalizeSupplierList, supplierMapperTargets, type SupplierMapperInput } from '../../../src/core/supplier-mapper/engine';
+import { applySupplierPreset, deserializeSupplierPreset, serializeSupplierPreset, supplierPresetVersion, type SupplierPreset } from '../../../src/core/supplier/preset-codec';
 import { deriveGuidedStepState, generateStarterCsv, getGuidedTask, GUIDED_TASK_GROUPS,
   type GuidedStepStatus, type GuidedTaskId } from '../../../src/core/ux/guided-tasks';
 import { runPriceComparison, simulatePriceScenarios, type PriceComparison, type WhatIfScenario } from '../../../src/core/whatif/simulator';
@@ -3155,8 +3158,9 @@ describe('M31 deterministic guided intake and progress', () => {
   let prior: typeof fuzzExecutions;
   beforeAll(() => { prior = { ...fuzzExecutions }; });
 
+  type M31TaskId = Exclude<GuidedTaskId, 'merge-files' | 'qbo-preflight'>;
   const studio = '/shopify-price-update-diff';
-  const destinations: Record<GuidedTaskId, readonly [string, string, string?]> = {
+  const destinations: Record<M31TaskId, readonly [string, string, string?]> = {
     repair: ['/', 'repair'], categorize: ['/', 'repair', 'categorize'],
     payouts: ['/', 'payouts'], rma: ['/', 'rma'], vat: ['/', 'vat'],
     'price-update': [studio, 'build', 'shopify'], promo: [studio, 'campaign', 'retail'],
@@ -3168,7 +3172,7 @@ describe('M31 deterministic guided intake and progress', () => {
   };
 
   type Starter = { filename: string; bytes: Uint8Array };
-  const checkSource: Record<GuidedTaskId, (file: Starter) => void | Promise<void>> = {
+  const checkSource: Record<M31TaskId, (file: Starter) => void | Promise<void>> = {
     repair(file) {
       const result = repairCsv(file.bytes, file.filename, 'shopify-products');
       expect(result.canDownload).toBe(true);
@@ -3284,20 +3288,22 @@ describe('M31 deterministic guided intake and progress', () => {
     return value;
   }
 
-  it.each(GUIDED_TASK_GROUPS.flatMap(({ tasks }) => tasks).map((task, index) => ({ task, index })))('replays 120 $task.id starters through the real intake', async ({ task, index }) => {
+  const guidedM31 = GUIDED_TASK_GROUPS.flatMap(({ tasks }) => tasks).flatMap(task =>
+    task.id === 'merge-files' || task.id === 'qbo-preflight' ? [] : [{ task, id: task.id }]);
+  it.each(guidedM31.map((entry, index) => ({ ...entry, index })))('replays 120 $id starters through the real intake', async ({ task, id, index }) => {
     await checkAsyncFuzz(fc.asyncProperty(
       fc.nat({ max: 1_000_000 }), fc.constantFrom('small shop', 'café, "mugs"', 'متجر', '箱 📦'), fc.boolean(), fc.boolean(),
       async (sample, label, useLf, trailingNewline) => {
-        expect(getGuidedTask(task.id)).toBe(task);
-        const [route, mode, subMode] = destinations[task.id];
+        expect(getGuidedTask(id)).toBe(task);
+        const [route, mode, subMode] = destinations[id];
         expect([task.route, task.mode, task.subMode]).toEqual([route, mode, subMode]);
         expect(LAUNCH_ROUTES).toContain(task.route);
-        const original = generateStarterCsv(task.id);
+        const original = generateStarterCsv(id);
         const decoded = decodeCsv(original);
         expect(decoded.encoding).toBe('utf-8-bom');
         const [header, ...rows] = parseCsv(decoded.text).records;
         const filename = `starter-${sample}.csv`;
-        await checkSource[task.id]({ filename, bytes: original });
+        await checkSource[id]({ filename, bytes: original });
 
         const records = [header.cells, ...rows.map(({ cells }) => cells.map((value, column) => alterStarterCell(header.cells[column], value, label, sample)))];
         const csv = serializeCsvRecords(records, useLf ? 'shopify-products' : 'quickbooks-bank');
@@ -3308,7 +3314,7 @@ describe('M31 deterministic guided intake and progress', () => {
         const skuIndex = header.cells.findIndex(value => /^(?:Variant )?SKU$/i.test(value));
         for (const record of records) expect(record).toEqual(record.map(guardSpreadsheetCell));
         if (skuIndex >= 0) expect(records.slice(1).every(row => row[skuIndex] === '00123')).toBe(true);
-        await checkSource[task.id]({ filename, bytes: revised });
+        await checkSource[id]({ filename, bytes: revised });
       },
     ), { seed: seed + 3100 + index, numRuns: 120 });
   }, 120_000);
@@ -3863,7 +3869,93 @@ describe('A6 seeded inline catalog repair and progress', () => {
   }, 120_000);
 });
 
-it('accounts for all 78,410 seeded executions without skips', () => {
-  expect(fuzzExecutions).toEqual({ accepted: 78_410, discarded: 0, properties: 131 });
+describe('A8 exact merge, QuickBooks projection and supplier presets', () => {
+  it('replays alignment and duplicate selection without coercing SKU text', () => {
+    checkFuzz(fc.property(
+      fc.nat(999_999), fc.constantFrom('name', '产品\r\n副本', 'عبوة, زرقاء', '"Quoted"'),
+      fc.constantFrom('union', 'intersection'), fc.constantFrom('flag-conflict', 'keep-first', 'keep-last'), fc.boolean(),
+      (serial, name, alignment, duplicatePolicy, different) => {
+        const sku = '00' + serial;
+        const first = { filename: 'left.csv', bytes: csvBytes(['Item Code', 'Name', 'Cost'], [[sku, name, '3.00']]) };
+        const second = { filename: 'right.csv', bytes: csvBytes(['Name', 'SKU'], [[different ? name + ' B' : name, sku], ['Other', String(serial)]]) };
+        const merged = mergeMultiFiles([first, second], { alignment, duplicatePolicy, includeSourceFile: true });
+        const conflict = alignment === 'union' || different;
+        expect(merged.counts.inputRows).toBe(3);
+        expect(merged.counts.duplicateRows).toBe(1);
+        if (duplicatePolicy === 'flag-conflict' && conflict) {
+          expect(merged.status).toBe('blocked');
+          expect(merged.output).toBeNull();
+          expect(merged.duplicates[0].winner).toBeNull();
+        } else {
+          const left = duplicatePolicy !== 'keep-last';
+          expect(merged.status).toBe('ready');
+          expect(merged.counts.outputRows).toBe(2);
+          const [head, first, second] = parseCsv(decodeCsv(merged.output!.bytes).text).records;
+          expect(head.cells).toEqual(['SKU', 'Name', ...(alignment === 'union' ? ['Cost'] : []), '_source_file']);
+          expect(first.cells).toEqual([sku, !left && different ? name + ' B' : name,
+            ...(alignment === 'union' ? [left ? '3.00' : ''] : []), left ? 'left.csv' : 'right.csv']);
+          expect(second.cells).toEqual([String(serial), 'Other', ...(alignment === 'union' ? [''] : []), 'right.csv']);
+          expect(merged.duplicates[0].winner).toEqual({ sourceIndex: left ? 1 : 2, line: 2 });
+        }
+      },
+    ), { seed: seed + 3800, numRuns: 1_000 });
+  });
+
+  it('conserves signed cents in both QBO layouts and holds ambiguous dates beside valid calendar clues', () => {
+    checkFuzz(fc.property(
+      fc.integer({ min: 1, max: 1_000_000 }), fc.integer({ min: 1, max: 1_000_000 }), fc.boolean(), fc.boolean(),
+      fc.constantFrom('3col', '4col'), fc.constantFrom('MDY', 'DMY', 'auto'),
+      (units, other, negative, ambiguous, layout, dateOrder) => {
+        const signed = negative ? -BigInt(units) : BigInt(units);
+        const inputDate = ambiguous ? '03/04/2026' : '2026-03-04';
+        const clue = dateOrder === 'DMY' ? '15/06/2026' : '06/15/2026';
+        const formatted = cents(signed);
+        const dollar = negative ? `($${formatted.slice(1)})` : '$' + formatted;
+        const input = { filename: 'bank.csv', bytes: csvBytes(['Date', 'Description', 'Amount'], [[clue, 'Payout', cents(BigInt(other))],
+          [inputDate, 'Item', dollar]]), dateOrder, layout };
+        const result = preflightQbo(input);
+        if (ambiguous && dateOrder === 'auto') {
+          expect(result.status).toBe('blocked');
+          expect(result.chunks).toEqual([]);
+          expect(result.diagnostics).toContainEqual(expect.objectContaining({ code: 'date-order-ambiguous', line: 3 }));
+        } else {
+          expect(result.status).toBe('ready');
+          expect(result.chunks).toHaveLength(1);
+          const [head, ...rows] = parseCsv(decodeCsv(result.chunks[0].bytes).text).records;
+          expect(head.cells).toEqual(layout === '3col' ? ['Date', 'Description', 'Amount'] : ['Date', 'Description', 'Credit', 'Debit']);
+          expect(rows[1].cells[0]).toBe(dateOrder === 'DMY' && !ambiguous ? '04/03/2026' : '03/04/2026');
+          const actual = rows.map(({ cells }) => layout === '3col' ? cells[2] : cells[2] ? '-' + cells[2] : cells[3]);
+          expect(actual).toEqual([cents(BigInt(other)), formatted]);
+        }
+      },
+    ), { seed: seed + 3801, numRuns: 1_000 });
+  });
+
+  it('replays strict preset JSON and applies names after reordering source columns', () => {
+    checkFuzz(fc.property(
+      fc.nat(99_999), fc.integer({ min: 1, max: 1000 }), fc.integer({ min: 0, max: 99 }), fc.boolean(),
+      fc.constantFrom(...supplierMapperTargets), fc.constantFrom('none', 'ending-95', 'ending-99', 'nearest-whole'),
+      (serial, rate, margin, useMultiplier, target, rounding) => {
+        const skuHeader = 'SKU 编码 ' + serial;
+        const pricing: SupplierPreset['pricing'] = { sourceCurrency: 'CNY', targetCurrency: 'SAR', fxRate: `${rate}.01`, rounding,
+          rule: useMultiplier ? { mode: 'multiplier', multiplier: '1.05' } : { mode: 'target-margin', marginPercent: String(margin) } };
+        const preset: SupplierPreset = { version: supplierPresetVersion, name: 'Preset ' + serial, target, pricing, mappings: [
+          { header: skuHeader, field: 'sku' as const }, { header: '名称', field: 'name' as const }, { header: 'Unit Cost', field: 'price' as const },
+          { header: 'Internal Note', field: 'ignore' as const },
+        ] };
+        const text = serializeSupplierPreset(preset);
+        const replayed = deserializeSupplierPreset(bytes(text));
+        expect(replayed).toEqual(preset);
+        expect(serializeSupplierPreset(replayed)).toBe(text);
+        const reordered = ['Internal Note', '名称', 'Unit Cost', skuHeader];
+        expect(applySupplierPreset(replayed, reordered)).toEqual({ target, pricing, overrides: { 1: 'ignore', 2: 'name', 3: 'price', 4: 'sku' } });
+        expect(() => applySupplierPreset(replayed, [...reordered, skuHeader.toUpperCase()])).toThrow('ambiguous');
+      },
+    ), { seed: seed + 3802, numRuns: 750 });
+  });
+});
+
+it('accounts for all 81,160 seeded executions without skips', () => {
+  expect(fuzzExecutions).toEqual({ accepted: 81_160, discarded: 0, properties: 134 });
   console.info(`Deterministic fuzz: ${fuzzExecutions.accepted} accepted, ${fuzzExecutions.discarded} discarded across ${fuzzExecutions.properties} properties.`);
 });

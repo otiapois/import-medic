@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { SIGNOFF_ACCENTS } from '../../core/branding/signoff-settings';
+import { isValidSignoffDraft, SIGNOFF_ACCENTS } from '../../core/branding/signoff-settings';
 import type { SignoffBrand } from '../../core/branding/signoff-settings';
 import { EMPTY_BRAND, useSignoffBranding } from './SignoffBrandingContext';
 import { readWorkspaceProfileFile } from './workspaceProfileFile';
@@ -21,7 +21,8 @@ export function SignoffBrandingDrawer({ allowProfileLoad = false }: { allowProfi
     loadAttempt.current += 1;
     setFileStatus('');
     setFileError('');
-    editBranding({ ...draft, ...changes });
+    const nextDraft = { ...draft, ...changes };
+    editBranding(nextDraft, isValidSignoffDraft(nextDraft));
   }
 
   async function load(file: File) {

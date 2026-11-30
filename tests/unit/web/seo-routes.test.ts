@@ -10,10 +10,10 @@ const site = new URL('https://catalog.example:8443');
 describe('A1 static SEO routes', () => {
   it('renders four distinct bilingual records alongside the legacy workbenches', () => {
     expect(() => validateRoutes()).not.toThrow();
-    expect(pages).toHaveLength(20);
+    expect(pages).toHaveLength(22);
     expect(LAUNCH_ROUTES).toEqual([
       '/', '/shopify-price-update-diff', salla, '/ar' + salla, shopify, '/ar' + shopify,
-      '/csv-viewer-and-validator', '/supplier-csv-to-salla-zid', '/ar/supplier-csv-to-salla-zid',
+      '/csv-viewer-and-validator', '/supplier-csv-to-salla-zid', '/ar/supplier-csv-to-salla-zid', '/merge-excel-csv-files', '/import-csv-to-qbo',
     ]);
     for (const [path, action] of [[salla, 'salla-zid'], [shopify, 'repair']]) {
       const alternatePaths = { en: path, ar: '/ar' + path, 'x-default': path };
@@ -39,7 +39,8 @@ describe('A1 static SEO routes', () => {
     const home = getClientPage(getPage('/'));
     expect(Object.keys(home)).toEqual(['path', 'platform', 'guide', 'footerLinks']);
     expect(home).toMatchObject({
-      footerLinks: [{ path: salla }, { path: shopify }, { path: '/csv-viewer-and-validator' }, { path: '/supplier-csv-to-salla-zid' }],
+      footerLinks: [{ path: salla }, { path: shopify }, { path: '/csv-viewer-and-validator' }, { path: '/supplier-csv-to-salla-zid' },
+        { path: '/merge-excel-csv-files' }, { path: '/import-csv-to-qbo' }],
     });
     expect(Object.keys(getClientPage(getPage('/shopify-csv-fixer')))).toEqual(['path', 'platform']);
     const landing = getPage(salla);
@@ -51,6 +52,9 @@ describe('guided landing actions', () => {
   it('keeps fragments after the mounted directory slash and preserves plain task links', () => {
     expect(mountSitePath(guidedDemoPath('repair'), '/tools/import-medic/')).toBe('/tools/import-medic/#task=repair&demo=1');
     expect(mountSitePath(guidedDemoPath('salla-zid'), '/import-medic/')).toBe('/import-medic/shopify-price-update-diff/#task=salla-zid&demo=1');
+    expect(mountSitePath(guidedDemoPath('merge-files'), '/tools/import-medic/')).toBe('/tools/import-medic/#task=merge-files&demo=1');
+    expect(mountSitePath(guidedDemoPath('qbo-preflight'), '/import-medic/')).toBe('/import-medic/#task=qbo-preflight&demo=1');
+    expect(readGuidedTaskHash('#task=qbo-preflight&demo=1')).toEqual({ id: 'qbo-preflight', demo: true });
     expect(readGuidedTaskHash('#task=verify')).toEqual({ id: 'verify', demo: false });
     expect(readGuidedTaskHash('#task=repair')).toEqual({ id: 'repair', demo: false });
     expect(readGuidedTaskHash('#task=repair&demo=1')).toEqual({ id: 'repair', demo: true });

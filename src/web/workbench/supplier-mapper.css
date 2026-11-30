@@ -226,9 +226,9 @@
 .sm-upload-label input[type='file'] {
   max-width: 100%;
   padding: 6px 8px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--control-line);
   border-radius: 8px;
-  background: #f6faf9;
+  background: var(--surface);
   font-size: 0.83rem;
 }
 

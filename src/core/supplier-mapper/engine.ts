@@ -92,23 +92,24 @@ export function normalizeSupplierList(value: string): string {
   }).join(', ');
 }
 
-function configurePricing(pricing: SupplierMapperPricing, add: (issue: SupplierMapperDiagnostic) => void) {
+export function validateSupplierMapperPricing(pricing: SupplierMapperPricing) {
   const { sourceCurrency, targetCurrency, fxRate, rule, rounding } = pricing;
   if (!supplierSourceCurrencies.includes(sourceCurrency) || !supplierTargetCurrencies.includes(targetCurrency) ||
       (rounding === 'nearest-whole' && targetCurrency !== 'SAR')) {
-    add({ severity: 'BLOCKER', code: 'invalid-pricing', line: 1, column: '(pricing)',
-      message: 'Use CNY, USD or EUR as source and SAR, AED or USD as destination. Nearest whole is available only for SAR.' });
-    return null;
+    return { ok: false, message: 'Use CNY, USD or EUR as source and SAR, AED or USD as destination. Nearest whole is available only for SAR.' } as const;
   }
   const parsed = preTierPricingRuleSchema.safeParse({
     ...rule, rounding, fx: { sourceCurrency, storeCurrency: targetCurrency, fxRate },
   });
-  if (!parsed.success || (rule.mode !== 'multiplier' && rule.mode !== 'target-margin')) {
-    add({ severity: 'BLOCKER', code: 'invalid-pricing', line: 1, column: '(pricing)',
-      message: 'Enter a positive decimal exchange rate and multiplier, or a target margin from 0% to below 100%.' });
-    return null;
-  }
-  return preparePricing(parsed.data);
+  return parsed.success && (rule.mode === 'multiplier' || rule.mode === 'target-margin') ? { ok: true, rule: parsed.data } as const :
+    { ok: false, message: 'Enter a positive decimal exchange rate and multiplier, or a target margin from 0% to below 100%.' } as const;
+}
+
+function configurePricing(pricing: SupplierMapperPricing, add: (issue: SupplierMapperDiagnostic) => void) {
+  const parsed = validateSupplierMapperPricing(pricing);
+  if (parsed.ok) return preparePricing(parsed.rule);
+  add({ severity: 'BLOCKER', code: 'invalid-pricing', line: 1, column: '(pricing)', message: parsed.message });
+  return null;
 }
 
 function resolveColumns(

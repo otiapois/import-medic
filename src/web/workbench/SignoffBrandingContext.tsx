@@ -1,6 +1,5 @@
 import { createContext, useContext, useState } from 'react';
 import type { ReactNode } from 'react';
-import { isValidSignoffDraft } from '../../core/branding/signoff-settings';
 import type { SignoffBrand } from '../../core/branding/signoff-settings';
 
 export const EMPTY_BRAND: SignoffBrand = { agencyName: '', preparedFor: '', contactNote: '', accentKey: 'forest' };
@@ -12,7 +11,7 @@ interface BrandingState {
 }
 
 const BrandContext = createContext<BrandingState & {
-  editBranding: (draft: SignoffBrand) => void;
+  editBranding: (draft: SignoffBrand, valid: boolean) => void;
   restoreBranding: (branding?: SignoffBrand) => void;
 } | null>(null);
 
@@ -21,8 +20,7 @@ export function SignoffBrandingProvider({ children }: { children: ReactNode }) {
   return (
     <BrandContext.Provider value={{
       ...state,
-      editBranding(draft) {
-        const valid = isValidSignoffDraft(draft);
+      editBranding(draft, valid) {
         setState((previous) => ({ draft, valid, branding: valid ? draft : previous.branding }));
       },
       restoreBranding(branding) {

@@ -506,6 +506,40 @@ This example produces `salla-v1-supplier-map.csv` with SKU `00881` and a retail 
 
 Repeat `--map` and `--ignore-column` for different source columns. A column can have one override. Exit `0` writes the checked catalog CSV, `supplier-map-audit.json`, and `custody-manifest.json`. Exit `2` keeps the audit and manifest only. The audit identifies columns requiring confirmation and source rows with duplicate SKUs or other blocking findings. [Input, pricing, and output contract](supplier-mapper.md)
 
+## merge-files
+
+Provide two to ten `--source <csv|xlsx>` options in the desired precedence order and a fresh `--out-dir <dir>`. For each XLSX source, give its exact visible `--sheet <name>` immediately after the matching source, or pass the same name as `--sheet-b64`.
+
+| Option | Meaning |
+| --- | --- |
+| `--alignment <union\|intersection>` | The default `union` includes every aligned header. `intersection` keeps the shared headers and records the exclusions. |
+| `--duplicate-policy <flag-conflict\|keep-first\|keep-last>` | The default `flag-conflict` collapses identical retained values and holds differing rows for the same exact SKU. Explicit first or last uses input then row order. |
+| `--include-source-file` | Append `_source_file` with the retained row's input filename. |
+
+For a local example, save `east.csv` with `SKU,Name` and `00123,Tray`, and save `west.csv` with `Item Code,Name,Region` and `123,Spare tray,West`. The header and record go on separate lines in each file.
+
+```sh
+npm run --silent repair-cli -- --mode merge-files --source east.csv --source west.csv --alignment union --include-source-file --out-dir ./batches/merge-demo
+```
+
+Exit `0` writes `merged-files.csv` with two distinct SKUs and a UTF-8 BOM, `merge-files-audit.json`, and `custody-manifest.json`. Exit `2` keeps the audit and manifest for review. Compare file hashes before resaving the CSV in a spreadsheet, and use text import for SKU. [Header and deduplication contract](csv-engine.md#multi-file-merge)
+
+## qbo-preflight
+
+Provide `--input <csv>` for one account's bank or payout transactions and a fresh `--out-dir <dir>`.
+
+| Option | Meaning |
+| --- | --- |
+| `--qbo-layout <3col\|4col>` | Default `3col` uses signed Amount. `4col` uses one populated Credit or Debit field. |
+| `--date-order <auto\|MDY\|DMY>` | Default `auto` holds ambiguous dates. Choose the source order explicitly. `DMY` also selects day-first output. |
+| `--qbo-credit-debit <auto\|bank\|intuit>` | Default `auto` holds ambiguous source directions. `bank` means Credit is money in. `intuit` means Debit is money in. Export uses the selected layout's fixed signs or directions. |
+
+```sh
+npm run --silent repair-cli -- --mode qbo-preflight --input fixtures/quickbooks/amount-parentheses.csv --qbo-layout 4col --out-dir ./batches/qbo-demo
+```
+
+Exit `0` writes each available `qbo-preflight-001.csv`, `qbo-preflight-002.csv`, and subsequent part, plus `qbo-preflight-audit.json` and `custody-manifest.json`. Exit `2` keeps the audit and manifest. Use the audit to review physical source lines and duplicate transaction fingerprints. Each ready part follows the 1,000-transaction and 350,000-byte limits including the header in the byte count. [Input conventions and QuickBooks import setup](platform-rules.md#quickbooks-online-bank-csv-preflight)
+
 ## Legacy single-file repair
 
 Keep `--mode` absent for the original single-file interface.

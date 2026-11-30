@@ -4,6 +4,8 @@ import { AccountingWorkbench } from './AccountingWorkbench';
 import { App } from './App';
 import { getInitialWorkbenchKind } from './initial-workbench';
 import { CsvViewerLandingShell, SupplierMapperLandingShell } from './pages/CsvViewerLandingShell';
+import { MergeLandingShell } from './pages/MergeLandingShell';
+import { QboLandingShell } from './pages/QboLandingShell';
 import { SeoLandingShell } from './pages/SeoLandingShell';
 import { RepairSettingsWorkbench } from './RepairSettingsWorkbench';
 import { catalogErrors } from './seo/catalog';
@@ -76,7 +78,9 @@ export function renderPage(page: Page, canonical: string, indexable: boolean, al
       </>,
     ).replaceAll('<link rel="alternate" hrefLang=', '<link rel="alternate" hreflang='),
     app: landing ? renderToStaticMarkup(isStaticLandingPage(page)
-      ? page.tool === 'viewer' ? <CsvViewerLandingShell page={page} /> : <SupplierMapperLandingShell page={page} />
+      ? page.tool === 'viewer' ? <CsvViewerLandingShell page={page} />
+        : page.tool === 'supplier-mapper' ? <SupplierMapperLandingShell page={page} />
+        : page.tool === 'merge-files' ? <MergeLandingShell page={page} /> : <QboLandingShell page={page} />
       : <SeoLandingShell page={page} />)
       : renderToString(<App page={page} workbench={workbenches[kind!]} staticContent={{
         header: <SiteHeader page={page} />,

@@ -4,7 +4,7 @@ import { catalogErrors } from './catalog';
 import type { CatalogError, Faq } from './catalog';
 import { seoLandingPages } from './landing-pages';
 import type { SeoLandingPage } from './landing-pages';
-import { CSV_VIEWER_PATH, landingNavLinks, platformNavLinks, SHOPIFY_PRICE_UPDATE_PATH, SUPPLIER_MAPPER_LANDING_PATH } from './navigation';
+import { CSV_VIEWER_PATH, landingNavLinks, MERGE_LANDING_PATH, platformNavLinks, QBO_LANDING_PATH, SHOPIFY_PRICE_UPDATE_PATH, SUPPLIER_MAPPER_LANDING_PATH } from './navigation';
 import { staticLandingPages } from './static-landings';
 import type { StaticLandingPage } from './static-landings';
 
@@ -120,6 +120,8 @@ const homePage: WorkbenchPage = {
     ...Object.values(landingNavLinks),
     { path: CSV_VIEWER_PATH, label: 'CSV viewer and validator' },
     { path: SUPPLIER_MAPPER_LANDING_PATH, label: 'Supplier CSV mapping guide' },
+    { path: MERGE_LANDING_PATH, label: 'Merge Excel and CSV files' },
+    { path: QBO_LANDING_PATH, label: 'Import CSV to QuickBooks Online' },
   ],
 };
 
@@ -190,13 +192,13 @@ export const pages: readonly Page[] = [...workbenchPages, ...landingPages];
 export function validateRoutes() {
   const paths = new Set(pages.map(({ path }) => path));
   if (sluggedErrors.length !== fixPages.length || workbenchPages.length !== 13 ||
-      seoLandingPages.length !== 4 || staticLandingPages.length !== 3 || paths.size !== pages.length) {
-    throw new Error('Expected 13 workbench routes, four A1 landing routes and three A4 landing routes');
+      seoLandingPages.length !== 4 || staticLandingPages.length !== 5 || paths.size !== pages.length) {
+    throw new Error('Expected 13 workbench routes, four A1, three A4 and two A8 landing routes');
   }
   const launch = new Set(LAUNCH_ROUTES);
-  if (LAUNCH_ROUTES.length !== 9 || launch.size !== 9 || !launch.has('/') || !launch.has(SHOPIFY_PRICE_UPDATE_PATH) ||
+  if (LAUNCH_ROUTES.length !== 11 || launch.size !== 11 || !launch.has('/') || !launch.has(SHOPIFY_PRICE_UPDATE_PATH) ||
       landingPages.some(({ path }) => !launch.has(path))) {
-    throw new Error('Expected the two workbench launch routes and seven landing routes in the sitemap');
+    throw new Error('Expected the two workbench launch routes and nine landing routes in the sitemap');
   }
   for (const field of ['title', 'description', 'heading'] as const) {
     if (new Set(pages.map((page) => page[field])).size !== pages.length) {

@@ -10,7 +10,9 @@ import { repairCsvWithBytes } from '../../../src/core';
 import { decodeCsv, parseCsv } from '../../../src/core/csv';
 import { inlineRepairFilenames } from '../../../src/core/inline-repair/engine';
 import { maxMenaCatalogSourceBytes, menaCatalogFilenames } from '../../../src/core/mena-catalog/engine';
+import { mergeFilenames } from '../../../src/core/merge/multi-file-merger';
 import { orderPicklistFilenames } from '../../../src/core/order-picklist/engine';
+import { qboAuditFilename } from '../../../src/core/qbo/qbo-preflight';
 import { createSupplierRecipe, serializeSupplierRecipe } from '../../../src/core/shopify-price-diff/recipe';
 import { serializeWorkspaceProfile } from '../../../src/core/shopify-price-diff/workspace-profile';
 import { buildSupplierMapperDemo, supplierMapperAuditFilename } from '../../../src/core/supplier-mapper/engine';
@@ -50,6 +52,86 @@ beforeAll(() => {
   scratch = mkdtempSync(resolve(directory, 'run-'));
 });
 afterAll(() => { if (scratch) rmSync(scratch, { recursive: true, force: true }); });
+
+describe('A8 merge-files and qbo-preflight CLI', () => {
+  const spawnTimeout = 75_000;
+  const testTimeout = 180_000;
+
+  it('binds two real Excel sheets independently and writes exact BOM CSV and custody', () => {
+    const first = content('merge-catalog.csv', 'SKU,Title\r\n00020,"Title, first"');
+    const workbookFile = readFileSync(fixture('supplier-delta/synthetic-pricebook.xlsx'));
+    const [originalName] = listWorkbookSheets(workbookFile);
+    const makeWorkbook = (ordinal: number, name: string, sku: string) => {
+      const workbook = unzipSync(workbookFile);
+      const xml = Object.keys(workbook).find(file => file.endsWith('/workbook.xml'))!;
+      const sheet = Object.keys(workbook).find(file => file.endsWith('/worksheets/sheet1.xml'))!;
+      workbook[xml] = strToU8(strFromU8(workbook[xml]).replace(`name="${originalName}"`, `name="${name}"`));
+      workbook[sheet] = strToU8('<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>' +
+        '<row r="3"><c t="inlineStr"><is><t>Item Code</t></is></c><c t="inlineStr"><is><t>Title</t></is></c></row>' +
+        `<row r="7"><c t="inlineStr"><is><t>${sku}</t></is></c><c t="inlineStr"><is><t>Title ${ordinal}</t></is></c></row>` +
+        '</sheetData></worksheet>');
+      return content(`merge-catalog-${ordinal}.xlsx`, zipSync(workbook));
+    };
+    const left = makeWorkbook(1, 'April', '00021');
+    const right = makeWorkbook(2, 'مخزون', '00022');
+    const dir = resolve(scratch, 'a8-merge-ready');
+    verifyReceipt('merge-files', 0, 'ready', dir, ['--source', first, '--source', left, '--sheet', 'April', '--source', right,
+      '--sheet-b64', b64('مخزون'), '--include-source-file'], { 'source-1': first, 'source-2': left, 'source-3': right },
+    [mergeFilenames.csv, mergeFilenames.audit], undefined, spawnTimeout);
+    const bytes = readFileSync(resolve(dir, mergeFilenames.csv));
+    expect(decodeCsv(bytes).encoding).toBe('utf-8-bom');
+    expect(parseCsv(decodeCsv(bytes).text).records.map(({ cells }) => cells)).toEqual([
+      ['SKU', 'Title', '_source_file'], ['00020', 'Title, first', 'merge-catalog.csv'],
+      ['00021', 'Title 1', 'merge-catalog-1.xlsx'], ['00022', 'Title 2', 'merge-catalog-2.xlsx'],
+    ]);
+    expect(JSON.parse(readFileSync(resolve(dir, mergeFilenames.audit), 'utf8'))).toMatchObject({
+      counts: { inputRows: 3, outputRows: 3, removedRows: 0 },
+      rowSources: [{ sourceIndex: 1, line: 2 }, { sourceIndex: 2, line: 7 }, { sourceIndex: 3, line: 7 }],
+      custody: { inputs: [first, left, right].map(path => ({ sha256: digest(readFileSync(path)) })),
+        outputs: [{ filename: mergeFilenames.csv, sha256: digest(bytes) }] },
+    });
+  }, testTimeout);
+
+  it('preserves merge conflict evidence and exits 2 with no production CSV', () => {
+    const first = content('merge-first-conflict.csv', 'SKU,Title\n00021,"First\nName"\n00022,Other');
+    const second = content('merge-second-conflict.csv', 'Variant SKU,Title\n00021,Second Name');
+    const dir = resolve(scratch, 'a8-merge-held');
+    verifyReceipt('merge-files', 2, 'blocked', dir, ['--source', first, '--source', second], { 'source-1': first, 'source-2': second },
+      [mergeFilenames.audit], undefined, spawnTimeout);
+    expect(JSON.parse(readFileSync(resolve(dir, mergeFilenames.audit), 'utf8'))).toMatchObject({
+      counts: { inputRows: 3, outputRows: 0, duplicateRows: 1, removedRows: 0 },
+      duplicates: [{ sku: '00021', contenders: [{ sourceIndex: 1, line: 2 }, { sourceIndex: 2, line: 2 }], conflictingColumns: ['Title'], winner: null }],
+      custody: { outputs: [] },
+    });
+  }, testTimeout);
+
+  it('writes the exact ready QBO layout and explicitly holds ambiguous dates or duplicated projected transactions', () => {
+    const bank = content('qbo-ambiguous-bank.csv', 'Transaction Date,Payee,Transaction Amount\r\n06/15/2026,"Shop, deposit",$75.5\r\n03/04/2026,Payment,($125.50)');
+    const ready = resolve(scratch, 'a8-qbo-ready');
+    const held = resolve(scratch, 'a8-qbo-ambiguous');
+    const filename = 'qbo-preflight-001.csv';
+    verifyReceipt('qbo-preflight', 0, 'ready', ready, ['--input', bank, '--date-order', 'MDY', '--qbo-layout', '4col'],
+      { input: bank }, [filename, qboAuditFilename], undefined, spawnTimeout);
+    const bytes = readFileSync(resolve(ready, filename));
+    expect(bytes.toString('utf8')).toBe('Date,Description,Credit,Debit\r\n06/15/2026,"Shop, deposit",,75.50\r\n03/04/2026,Payment,125.50,');
+    expect(parseCsv(decodeCsv(bytes).text).records.map(({ cells }) => cells)).toEqual([['Date', 'Description', 'Credit', 'Debit'],
+      ['06/15/2026', 'Shop, deposit', '', '75.50'], ['03/04/2026', 'Payment', '125.50', '']]);
+    expect(JSON.parse(readFileSync(resolve(ready, qboAuditFilename), 'utf8')).custody).toMatchObject({
+      source: { sha256: digest(readFileSync(bank)) }, outputs: [{ filename, rowCount: 2, sourceLines: [2, 3], sha256: digest(bytes) }],
+    });
+    verifyReceipt('qbo-preflight', 2, 'blocked', held, ['--input', bank], { input: bank }, [qboAuditFilename], undefined, spawnTimeout);
+    expect(JSON.parse(readFileSync(resolve(held, qboAuditFilename), 'utf8'))).toMatchObject({
+      diagnostics: [{ code: 'date-order-ambiguous', line: 3 }], custody: { outputs: [] },
+    });
+    const duplicate = content('qbo-duplicate-bank.csv', 'Date,Description,Amount\r\n2026-03-15,"Shop\r\n One",($125.50)\r\n03/15/2026,Shop One,-125.5');
+    const dupDir = resolve(scratch, 'a8-qbo-duplicate');
+    verifyReceipt('qbo-preflight', 2, 'blocked', dupDir, ['--input', duplicate], { input: duplicate }, [qboAuditFilename], undefined, spawnTimeout);
+    expect(JSON.parse(readFileSync(resolve(dupDir, qboAuditFilename), 'utf8'))).toMatchObject({
+      duplicateTransactions: { groupCount: 1, affectedRows: 2, groups: [{ date: '2026-03-15', amount: '-125.5', lines: [2, 4] }] },
+      custody: { outputs: [] },
+    });
+  }, testTimeout);
+});
 
 describe('A4 supplier-map CLI', () => {
   const spawnTimeout = 75_000;

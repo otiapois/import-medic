@@ -38,6 +38,7 @@ const RULE_SLUGS = {
   'invalid-amount': 'quickbooks-csv-negative-parentheses',
   'missing-amount': 'quickbooks-csv-negative-parentheses',
   'description-normalized': 'quickbooks-3-column-vs-4-column',
+  'missing-description': 'quickbooks-3-column-vs-4-column',
   'date-normalized': 'quickbooks-csv-date-format-error',
   'date-order-ambiguous': 'quickbooks-csv-date-format-error',
   'invalid-date': 'quickbooks-csv-date-format-error',

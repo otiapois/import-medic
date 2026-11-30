@@ -89,13 +89,14 @@ export function trackDuplicateTransactions(table: Table, journal: Journal, descr
   const hasCurrencyColumn = columnIndex(table, 'Currency') !== undefined;
   const groups = new Map<string, SeenGroup>();
   return {
-    record(row: WorkingRow, date: string | undefined, amount: string | undefined, rawAmount: string, currencyCode?: string) {
+    record(row: WorkingRow, date: string | undefined, amount: string | undefined, rawAmount: string, currencyCode?: string,
+      projectedDescription?: string) {
       if (!date || amount === undefined || (hasCurrencyColumn && (!currencyCode || !isKnownCurrency(currencyCode)))) return;
       const original = row.cellsBeforePunctuation ?? row.cells;
-      const descriptions = columns.map(column => original[column]);
+      const descriptions = projectedDescription === undefined ? columns.map(column => original[column]) : [projectedDescription];
       const nonempty = descriptions.findIndex(value => value.trim() !== '');
       if (nonempty === -1) return;
-      const currency = currencyCode ?? (amountCurrencySymbol(rawAmount, true) || null);
+      const currency = currencyCode ?? (projectedDescription === undefined ? amountCurrencySymbol(rawAmount, true) || null : null);
       const amountKey = amount.includes('.') ? amount.replace(/0+$/, '').replace(/\.$/, '') : amount;
       const key = JSON.stringify([date, amountKey, currency, descriptions]);
       const group = groups.get(key);
