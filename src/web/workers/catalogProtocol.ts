@@ -1,6 +1,7 @@
 import type { InlineRepairLedger, InlineRepairPatch, InlineRepairOperation, InlineRepairSuggestion } from '../../core/inline-repair/engine';
 import type { MenaCatalogDiagnostic, MenaCatalogPreset, MenaCatalogProgress, MenaCatalogResult } from '../../core/mena-catalog/engine';
 import type { WorkerDownload, WorkerPage } from '../../core/worker/protocol';
+import type { SimpleAnalyzeOptions, SimpleReviewXlsxCopy, SimpleTriageResult } from '../workbench/simpleHomeEngine';
 
 export type CatalogArtifact = 'pack' | 'rollback' | 'original-rollback' | 'inline-audit-csv' | 'audit' | 'factcheck-html' | 'factcheck-json' | 'diagnostic-html' | 'diagnostic-json' | number;
 export type CatalogSeverity = MenaCatalogDiagnostic['severity'];
@@ -15,11 +16,28 @@ export type CatalogSummary = Pick<MenaCatalogResult, 'status' | 'summary' | 'rol
 };
 export type CatalogEdit = { ok: true; result: CatalogSummary } | Extract<InlineRepairOperation, { ok: false }>;
 
+export type SimpleHomeSource = { filename: string; bytes: Uint8Array; mimeType?: string };
+export type SimpleHomeSummary = Omit<SimpleTriageResult,
+  'fixedCsvBytes' | 'buildFixedXlsx' | 'buildReviewXlsx' | 'rollbackCsvBytes' | 'buildAuditJson'> & {
+    hasFixedCsv: boolean;
+    hasFixedXlsx: boolean;
+    hasOriginal: boolean;
+  };
+export type SimpleHomeDownload =
+  | { type: 'simple-download'; artifact: 'fixed-csv' | 'original' | 'audit' }
+  | { type: 'simple-download'; artifact: 'fixed-xlsx'; sheetName: string }
+  | { type: 'simple-download'; artifact: 'review-xlsx';
+      copy: Omit<SimpleReviewXlsxCopy, 'formatTitle' | 'formatDetail'>;
+      labels: { id: string; title: string; detail: string }[];
+    };
+
 export type CatalogRequest =
   | CatalogCheck
   | CatalogMutation
   | { type: 'issues'; severity?: CatalogSeverity; page: number; pageSize: number }
-  | { type: 'download'; artifact: CatalogArtifact };
+  | { type: 'download'; artifact: CatalogArtifact }
+  | { type: 'simple-check'; source: SimpleHomeSource; options: SimpleAnalyzeOptions }
+  | SimpleHomeDownload;
 
 export interface CatalogResponses {
   check: CatalogSummary;
@@ -28,6 +46,8 @@ export interface CatalogResponses {
   redo: CatalogEdit;
   issues: WorkerPage<CatalogFinding>;
   download: WorkerDownload;
+  'simple-check': SimpleHomeSummary;
+  'simple-download': WorkerDownload;
 }
 
 export type CatalogValue = CatalogResponses[keyof CatalogResponses];

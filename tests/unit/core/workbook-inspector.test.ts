@@ -145,7 +145,11 @@ it('reports encrypted header flags and refuses corrupt ZIP headers, member CRCs 
     const result = await analyzeSimpleFile({ filename, bytes: broken });
     expect(result.blockingItems[0].code).toBe(code);
     expect(result.fixedCsvBytes).toBeNull();
-    expect(result.rollbackCsvBytes).toBeNull();
+    expect(result).toMatchObject({
+      rollbackCsvBytes: broken,
+      rollbackFilename: filename,
+      rollbackMimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
   }
 });
 

@@ -22,6 +22,8 @@ import {
 } from '../../src/web/workbench/simpleHomeEngine';
 import type { SimpleTriageResult } from '../../src/web/workbench/simpleHomeEngine';
 import { buildSimpleXlsx } from '../../src/web/workbench/simpleXlsxExport';
+import { createSimpleHomeDownload } from '../../src/web/workers/catalogSession';
+import type { SimpleHomeDownload } from '../../src/web/workers/catalogProtocol';
 
 const shellPath = 'src/web/workbench/SimpleHomeShell.tsx';
 const shell = ts.createSourceFile(shellPath, readFileSync(shellPath, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
@@ -92,7 +94,13 @@ function runResultAction(handler: string, result: SimpleTriageResult, locale: 'e
   const downloadFile = vi.fn<(filename: string, content: ArrayBuffer | string, mime: string) => void>();
   const copyPlainTextChecklist = vi.fn(async (_text: string) => true);
   const bindings = {
-    result,
+    result: {
+      ...result,
+      hasFixedCsv: result.fixedCsvBytes !== null,
+      hasFixedXlsx: result.buildFixedXlsx !== null,
+      hasOriginal: result.rollbackCsvBytes !== null,
+    },
+    requestSimpleArtifact: (request: SimpleHomeDownload) => createSimpleHomeDownload(result, request),
     downloadFile,
     copyPlainTextChecklist,
     showToast: vi.fn(),
@@ -220,7 +228,7 @@ describe('P3 release guards', () => {
     const [name, body, mime] = audit.downloadFile.mock.calls[0];
     expect(name).toMatch(/\.json$/i);
     expect(mime).toBe('application/json;charset=utf-8');
-    expect(JSON.parse(body as string)).toBeInstanceOf(Object);
+    expect(JSON.parse(new TextDecoder().decode(body as ArrayBuffer))).toBeInstanceOf(Object);
   });
 
   it.each([
@@ -388,7 +396,8 @@ describe('P3 release guards', () => {
     const { worksheet } = workbookXml(bytes);
     expect(worksheet).not.toMatch(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uD800-\uDFFF\uFFFE\uFFFF]/u);
     expect(worksheet).toContain('&lt;&amp;&gt;&quot;&apos; &amp;lt; &amp;#65;');
-    expect(worksheet).toContain('&#13;');
+    expect(worksheet).toContain('_x000D_');
+    expect(worksheet).toContain('_x000B_');
     const dataRows = xmlParser.parse(worksheet).worksheet.sheetData.row.slice(1);
     for (const [index, value] of formulaLike.entries()) {
       expect(dataRows[index + 1].c[1]).toMatchObject({ '@_t': 'inlineStr', is: { t: { '#text': value } } });
@@ -396,7 +405,7 @@ describe('P3 release guards', () => {
     }
     const [sheet] = openWorkbook(bytes).readSheets();
     expect(sheet.rows.slice(1).map(row => row.cells.map(cell => cell.value))).toEqual([
-      ['00123', visible + '_x0041_'], ...formulaLike.map(value => ['00419', value]),
+      ['00123', input], ...formulaLike.map(value => ['00419', value]),
     ]);
   });
 });

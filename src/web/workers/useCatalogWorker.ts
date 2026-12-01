@@ -75,7 +75,7 @@ function openNativeWorker(jobId: number, signal: AbortSignal): Promise<CatalogSe
   });
 }
 
-async function openSession(jobId: number, signal: AbortSignal) {
+export async function openCatalogSession(jobId: number, signal: AbortSignal) {
   try {
     return { client: await openNativeWorker(jobId, signal), fallback: false };
   } catch (error) {
@@ -117,7 +117,7 @@ export function useCatalogWorker(job: CatalogCheck | undefined) {
       }
     }
     setState({ job: check });
-    void openSession(run.id, signal).then(async ({ client, fallback }) => {
+    void openCatalogSession(run.id, signal).then(async ({ client, fallback }) => {
       signal.throwIfAborted();
       update({ fallback });
       const result = await client.request(check, progress => update({ progress }));

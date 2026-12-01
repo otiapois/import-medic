@@ -150,7 +150,7 @@ describe('P1 minimalist default home engine & download tiering', () => {
 
     // Real .xlsx input built with buildSimpleXlsx
     const xlsxBytes = buildSimpleXlsx('Products', ['Handle', 'Title', 'Variant SKU', 'Variant Price'], [
-      { cells: ['Oud Soap', 'صابون العود', '00123', '$1,250.00'] },
+      { cells: ['oud-soap', 'صابون العود', '00123', '$1,250.00'] },
     ]);
     const fromXlsx = await analyzeSimpleFile({ filename: 'catalog.xlsx', bytes: xlsxBytes });
     expect(fromXlsx.status).toBe('pass');

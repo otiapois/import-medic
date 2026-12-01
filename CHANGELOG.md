@@ -1,5 +1,12 @@
 # Changelog
 
+## v4.6.0 (P7-IM + R1-FIX-IM Hardened)
+
+- Review conflicting currency markers, invoice totals that differ from subtotal plus tax by more than one cent, and tax rates outside 0–30%. Normalize unambiguous accounting amount notation and retain the currency recorded in the source.
+- Remove specified invisible formatting marks and tidy title and tag spacing. Hold unsafe markup in product descriptions, invalid product links, and overlong SEO text. Review and correct findings at their original spreadsheet rows.
+- Close all 12 deep-audit security and data-integrity findings (`IM-R1-01`–`IM-R1-12`): preserve structural CSV quoting blockers across all platforms, unify decode/delimiter detection (UTF-16BE, `;`/`\t`, ambiguous Windows-1256 hold), enforce homepage CSV formula-injection guards (preserving `-5.00`), download exact byte-identical untouched `.xlsx` originals as backups, round-trip OOXML `_x000B_`/`_x005F_` escapes, preserve SKU/barcode custom Excel masks (`000-000`), route modern Shopify `Price` vs. `Compare-at price` and QuickBooks `Money In/Out` & `Deposits/Withdrawals` accurately, emit Row-1 missing-header diagnostics in `.review.xlsx`, block invalid WooCommerce prices, unify deduplicated blockers across UI/XLSX/JSON, and offload 30,000-row homepage analysis to a cancellable local Web Worker.
+- Keep cold initial entry JS unchanged (`6,068 B` raw / `2.77 kB` gzip) and `13/13` static SEO landings at `0 B` client JS, backed by `1,533` unit tests, `116,360` fixed-seed fuzz executions (`0` discarded), and `400` real Microsoft Edge E2E checks.
+
 ## v4.5.0 (P6-IM)
 
 - Validate GS1 check digits and flag shared barcodes and spreadsheet scientific notation in SKU and barcode fields. Remove separators from valid barcodes and keep leading zeros as text in Excel downloads.

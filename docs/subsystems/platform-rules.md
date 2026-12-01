@@ -2,6 +2,8 @@
 
 ## Homepage catalog guardrails
 
+For a sheet with WooCommerce product headings, `invalid-regular-price` holds a nonempty negative or invalid regular price at the source row and column. A blank price remains missing, and the comparison checks use only valid amounts.
+
 The homepage checks Shopify, Salla, Zid, and generic CSV with recognizable catalog headings. The [price audit](../../src/core/pricing/price-guardrails.ts) compares exact decimal values in matched price, sale, cost, and compare-at columns. For active products, review a compare-at below the selling price, a sale at or above the regular price, selling below cost, a zero selling price, and a compare-at at least five times a positive selling price. Explicit draft and archived rows are exempt from pricing review. Missing optional prices leave their comparisons unavailable.
 
 The [media and stock audit](../../src/core/catalog/media-stock-guard.ts) converts both Arabic-Indic digit families in recognized money and stock cells, keeps text identifiers intact, and trims whitespace around valid HTTP or HTTPS image links. Image and stock holds retain the original text and physical row. Stock uses nonnegative whole units, with the exact Zid unlimited value in its native stock columns.
@@ -9,6 +11,12 @@ The [media and stock audit](../../src/core/catalog/media-stock-guard.ts) convert
 The barcode audit checks supported GS1 widths with Mod 10. Valid codes can lose separator spaces and dashes while keeping every digit. Review flags identify scientific notation in barcodes and SKUs, bad check digits, and a barcode assigned to different catalog records. Check-digit hints require confirmation against the original identifier. An Excel cell with a scientific display format also requires confirmation. Worksheets keep barcode and SKU columns as text in both review and ready exports. [Homepage barcode guard](../../src/core/catalog/barcode-guard.ts)
 
 The shipping audit accepts nonnegative decimal weights and removes a suffix only when it matches the unit declared in the column header. It converts the two Arabic-Indic digit families in supported weight fields and retains the amount's decimal text. Check the source when the unit differs or the heading provides no unit. Repeated handles on independent product rows hold downloads while eligible Shopify variants and linked WooCommerce variations retain their group. [Homepage shipping guard](../../src/core/catalog/shipping-guard.ts)
+
+The [homepage listing audit](../../src/core/catalog/listing-hygiene-guard.ts) removes specified invisible controls from identifiers, titles, barcodes, and prices, and tidies whitespace in titles and tags. It holds recognized product descriptions with unsafe markup, handles and slugs with forbidden characters, and SEO titles or descriptions above 70 or 320 Unicode characters, respectively. Review cards and the review workbook show the source row and value.
+
+## Homepage accounting guardrails
+
+The [currency and tax audit](../../src/core/accounting/tax-currency-guard.ts) checks accounting amounts in integer cents. A subtotal plus tax can differ from its reported total by up to one cent. Rates outside 0–30% require review. The range is an input check. The audit converts parenthesized negatives and removes currency markers only where the source shows a consistent denomination or provides a matching currency code for the row. Check conflicting markers and arithmetic discrepancies in the original ledger before exporting. The audit preserves qualifying source totals and performs no currency conversion.
 
 ## Shopify products
 

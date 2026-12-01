@@ -26,6 +26,10 @@ export interface SourceCell {
   scientific?: boolean;
   currency?: string;
   percentFormat?: true;
+  /** Exact display of a fixed separator mask for use in identifier columns. */
+  identifierDisplay?: string;
+  /** Display format evidence when a numeric cell cannot be reproduced as exact text. */
+  numberFormat?: string;
 }
 
 export interface SourceRow {

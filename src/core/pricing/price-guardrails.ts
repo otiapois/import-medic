@@ -1,9 +1,9 @@
 import { catalogHeaderKey, findCatalogMoneyColumn, type CatalogGuardInput } from '../catalog/guard-columns';
-import { amountGreaterThan, currenciesAgree, readAmount, scaled, sourceCurrency, type Amount } from '../shopify-price-diff/prices';
+import { amountGreaterThan, baselinePrice, currenciesAgree, readAmount, scaled, sourceCurrency, type Amount } from '../shopify-price-diff/prices';
 import { amountCurrencySymbol, isKnownCurrency, normalizeAmount } from '../values';
 
 export interface PriceGuardrailIssue {
-  code: 'inverted-compare-at-price' | 'invalid-sale-price' | 'below-cost-price' | 'active-zero-price' | 'extreme-discount';
+  code: 'invalid-regular-price' | 'invalid-sale-price-value' | 'inverted-compare-at-price' | 'invalid-sale-price' | 'below-cost-price' | 'active-zero-price' | 'extreme-discount';
   rowNumber: number;
   column: string;
   rawValue: string;
@@ -52,6 +52,10 @@ export function auditPriceGuardrails({ headers, rows, platform }: CatalogGuardIn
   const headerKeys = headers.map(catalogHeaderKey);
   const matchingColumns = (aliases: readonly string[]) =>
     headerKeys.flatMap((key, index) => aliases.includes(key) ? [index] : []);
+  const nativeWooShape = regularColumn !== undefined && headerKeys[regularColumn] === 'regular price' &&
+    ['id', 'type', 'sku'].every(header => matchingColumns([header]).length === 1) &&
+    ['name', 'parent'].some(header => matchingColumns([header]).length === 1);
+  const checkWooPrices = platform === 'woocommerce-products' || ((!platform || platform === 'generic-csv') && nativeWooShape);
   const statusColumns = matchingColumns(['status', 'product status', 'الحالة', 'حالة المنتج', '状态', '商品状态']);
   const wooPublishedColumns = regularColumn !== undefined && (!platform || platform === 'generic-csv')
     ? matchingColumns(['published']) : [];
@@ -66,6 +70,16 @@ export function auditPriceGuardrails({ headers, rows, platform }: CatalogGuardIn
   let productStatus = '';
   for (const { line, cells } of rows) {
     const valueAt = (column: number | undefined) => column === undefined ? '' : cells[column] ?? '';
+    const checkWooPrice = (column: number | undefined, code: 'invalid-regular-price' | 'invalid-sale-price-value') => {
+      if (!checkWooPrices || column === undefined) return false;
+      const rawValue = valueAt(column);
+      const trimmed = rawValue.trim();
+      if (trimmed === '' || baselinePrice.test(trimmed)) return false;
+      issues.push({ code, rowNumber: line, column: headers[column], rawValue });
+      return true;
+    };
+    const invalidWooRegular = checkWooPrice(regularColumn, 'invalid-regular-price');
+    const invalidWooSale = checkWooPrice(saleColumn, 'invalid-sale-price-value');
     const ownStatus = valueAt(statusColumn).trim().toLowerCase();
     const handle = valueAt(handleColumn);
     if (!handle.trim() || handle !== previousHandle) productStatus = ownStatus;
@@ -75,7 +89,7 @@ export function auditPriceGuardrails({ headers, rows, platform }: CatalogGuardIn
 
     const rowCurrencies = currencyColumns.map(index => valueAt(index).trim().toUpperCase()).filter(Boolean);
     const priceAt = (column: number | undefined): PriceCell | undefined => {
-      if (column === undefined) return undefined;
+      if (column === undefined || (invalidWooRegular && column === regularColumn) || (invalidWooSale && column === saleColumn)) return undefined;
       const rawValue = valueAt(column);
       if (!rawValue.trim()) return undefined;
       const amount = readPrice(rawValue);

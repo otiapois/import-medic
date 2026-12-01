@@ -6,7 +6,7 @@
 
 [Open Hosted Workbench (GitHub Pages)](https://otiapois.github.io/import-medic/) · [Full Advanced Mode (`?mode=advanced`)](https://otiapois.github.io/import-medic/?mode=advanced) · [SmartBio Tools Mirror](https://www.smartbiocreator.top/tools/import-medic/)
 
-> **New in `v4.5.0`**. The homepage checks GS1 barcodes, shipping weights, and repeated handles for standalone products. It holds identifiers in scientific notation and keeps leading zeros in Excel downloads. Review issues in English, Arabic, or Simplified Chinese at their original spreadsheet rows.
+> **New in `v4.6.0` (Hardened)**. Checks conflicting currency markers, invoice totals, tax rates, unsafe product description markup, product links, and SEO text length; strips invisible formatting marks and normalizes unambiguous accounting amounts. Includes all 12 deep-audit security & data-integrity fixes (`IM-R1-01`–`IM-R1-12`: homepage CSV formula-injection guard, untouched byte-identical `.xlsx` original backup, preserved structural CSV blockers, custom SKU/barcode mask preservation, and cancellable 30,000-row local Web Worker offload), backed by `1,533` unit tests, `116,360` fixed-seed fuzz runs, and `400` real Edge E2E checks. Review holds in English, Arabic, or Simplified Chinese at their original spreadsheet rows.
 
 ### What broke your import? (5-Second Pain Router)
 

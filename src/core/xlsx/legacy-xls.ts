@@ -191,7 +191,7 @@ export function parseLegacyWorkbook(bytes: Uint8Array): LegacyWorksheet[] {
   const numberCell = (value: number, style: number): SourceCell => {
     const format = xfs[style];
     if (format === undefined || !Number.isFinite(value)) invalid();
-    return spreadsheetNumberCell(String(value), formats.get(format) ?? builtinExcelFormat(format), true);
+    return spreadsheetNumberCell(String(value), formats.get(format) ?? builtinExcelFormat(format), true, format);
   };
 
   return bounds.filter(sheet => sheet.type === 0).map(({ name, visibility, position: start }) => {

@@ -6,7 +6,7 @@
 
 [打开 GitHub Pages 线上工作台](https://otiapois.github.io/import-medic/) · [完整高级工作台 (`?mode=advanced`)](https://otiapois.github.io/import-medic/?mode=advanced) · [SmartBio 国内镜像](https://www.smartbiocreator.top/tools/import-medic/)
 
-> **`v4.5.0` 更新**。首页检查 GS1 条码、运费重量和独立商品的重复链接标识。科学计数法标识会拦截导出，Excel 下载保留条码和 SKU 的前导零。中文、英文和阿语核对表均保留原始行号。
+> **`v4.6.0` 加固版更新**。首页新增多币种标记冲突、发票合计、税率、商品描述危险标记、商品链接标识及 SEO 长度体检，并自动清除不可见控制字符、统一明确金额格式；同时完整合入 12 项深度代码审计安全与数据完整性修复（`IM-R1-01`–`IM-R1-12`：首页 CSV 公式注入防护、原字节零改动 `.xlsx` 备份导出、保留 CSV 结构性引号阻断、SKU/条码自定义格式掩码保留、3 万行本地可取消 Web Worker 离线分析），经 `1,533` 项单元测试、`116,360` 次固定种子 Fuzz 与 `400` 项真机 Edge E2E 验证。中文、英文和阿语核对表均保留原始行号。
 
 ### 5 秒按导入痛点直达
 

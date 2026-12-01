@@ -279,8 +279,8 @@ test('P1 accepts real .xlsx upload directly, supports format switching, More Too
   beginProcessing();
 
   const xlsxBytes = buildSimpleXlsx('Products', ['Handle', 'Title', 'Variant SKU', 'Variant Price'], [
-    { cells: ['Linen Apron', '  Linen Apron  ', '00123', '$64.50'] },
-    { cells: ['Oak Serving Board', 'Oak Serving Board', '00456', '$1,120.00'] },
+    { cells: ['linen-apron', '  Linen Apron  ', '00123', '$64.50'] },
+    { cells: ['oak-serving-board', 'Oak Serving Board', '00456', '$1,120.00'] },
   ]);
 
   await page.locator('.p1-drop input[type="file"]').setInputFiles({

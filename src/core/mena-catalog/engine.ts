@@ -125,11 +125,11 @@ export function preflightMenaCatalog(
 }
 
 export function runMenaCatalogPreflight(
-  input: MenaCatalogInput, onProgress?: (progress: MenaCatalogProgress) => void, edits?: CatalogCellEdits,
+  input: MenaCatalogInput, onProgress?: (progress: MenaCatalogProgress) => void, edits?: CatalogCellEdits, diagnosticLimit?: number,
 ): { result: MenaCatalogResult; current: CatalogScan; previous?: CatalogScan } {
   const { source, baseline, preset, strict = false, maxChunkBytes = defaultMenaChunkBytes,
     maxRowsPerChunk = Number.MAX_SAFE_INTEGER } = input;
-  const current = scanMenaCatalog(source, preset, 'current', onProgress, edits);
+  const current = scanMenaCatalog(source, preset, 'current', onProgress, edits, diagnosticLimit);
   const previous = baseline && scanMenaCatalog(baseline, preset, 'baseline');
   const compared = previous && comparePrices(current, previous);
   const optionsValid = [maxChunkBytes, maxRowsPerChunk].every(value => Number.isSafeInteger(value) && value > 0);

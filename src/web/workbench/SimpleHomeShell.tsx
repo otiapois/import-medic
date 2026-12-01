@@ -6,15 +6,16 @@ import { useUiLocale } from '../i18n/useUiLocale';
 import { mountSitePath } from '../seo/base-path.mjs';
 import type { Faq } from '../seo/catalog';
 import type { WorkbenchClientPage } from '../seo/routes';
+import type { CatalogSessionClient, SimpleHomeDownload, SimpleHomeSource, SimpleHomeSummary } from '../workers/catalogProtocol';
 import { downloadFile } from './downloadFile';
 import { copyPlainTextChecklist } from './fixChecklist';
 import type {
   SimpleBlockingItem,
+  SimpleAnalyzeOptions,
   SimpleFixedGroup,
   SimpleInlineEdit,
   SimpleLocale,
   SimplePlatformKind,
-  SimpleTriageResult,
 } from './simpleHomeEngine';
 
 const ShortcutsDialog = lazy(() => import('../ShortcutsDialog'));
@@ -61,6 +62,10 @@ const FIX_LABELS: Record<SimpleFixedGroup['labelKey'], UiMessage> = {
   'image-url-whitespace': 'Whitespace trimmed from image URLs',
   'barcode-separators': 'Spaces and dashes removed from valid barcodes',
   'weight-unit-suffix': 'Matching shipping weight units removed',
+  'listing-hidden-characters': 'Invisible formatting marks removed',
+  'listing-whitespace': 'Extra spacing removed from titles and tags',
+  'currency-amount-normalized': 'Accounting amount formatting cleaned',
+  'tax-rate-normalized': 'Tax percentages kept as displayed',
   'generic-fix': 'Automatic formatting cleanup',
 };
 
@@ -96,6 +101,26 @@ const BLOCKER_TITLES: Record<SimpleBlockingItem['titleKey'], UiMessage> = {
   'invalid-shipping-weight': 'Shipping weight needs a number of zero or more',
   'shipping-unit-mismatch': 'Shipping weight unit does not match the column',
   'duplicate-standalone-handle': 'Standalone products share a handle',
+  'invalid-accounting-amount': 'Accounting amount is missing or invalid',
+  'invalid-tax-rate': 'Tax rate is unreadable',
+  'tax-rate-out-of-range': 'Tax rate is outside 0–30%',
+  'tax-total-mismatch': 'Subtotal plus tax does not match total',
+  'invalid-accounting-currency': 'Currency code needs a check',
+  'accounting-currency-conflict': 'Currency markings disagree or are incomplete',
+  'ambiguous-tax-columns': 'More than one column could contain a tax total',
+  'unsafe-description-markup': 'Product description contains unsafe markup',
+  'invalid-listing-slug': 'Product link contains an invalid character',
+  'seo-title-too-long': 'Search title is too long',
+  'seo-description-too-long': 'Search description is too long',
+  'listing-reference-conflict': 'Removing hidden marks would change a product link',
+  'invalid-csv': 'CSV quoting is malformed',
+  'ambiguous-encoding': 'File encoding needs confirmation',
+  'ambiguous-delimiter': 'Column separator needs confirmation',
+  'ambiguous-platform': 'Import format needs confirmation',
+  'formula-risk': 'Text may be read as a spreadsheet formula',
+  'xlsx-identifier-number-format': 'Excel identifier format needs a check',
+  'invalid-regular-price': 'Regular price is invalid',
+  'invalid-sale-price-value': 'Sale price is invalid',
   'generic-blocker': 'Row needs manual check in source',
 };
 
@@ -138,12 +163,13 @@ export function SimpleHomeShell({
   const base = import.meta.env.BASE_URL;
 
   const [phase, setPhase] = useState<'idle' | 'processing' | 'result'>('idle');
+  const [isChecking, setIsChecking] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [fileError, setFileError] = useState<UiMessage | ''>('');
-  const [pendingFile, setPendingFile] = useState<{ filename: string; bytes: Uint8Array } | null>(null);
+  const [pendingFile, setPendingFile] = useState<SimpleHomeSource | null>(null);
   const [stepIndex, setStepIndex] = useState(0);
   const [sampleMode, setSampleMode] = useState<'block' | 'pass' | null>(null);
-  const [result, setResult] = useState<SimpleTriageResult | null>(null);
+  const [result, setResult] = useState<SimpleHomeSummary | null>(null);
   const [overridePlatform, setOverridePlatform] = useState<SimplePlatformKind | undefined>(undefined);
   const [worksheet, setWorksheet] = useState<string | undefined>(undefined);
   const [edits, setEdits] = useState<SimpleInlineEdit[]>([]);
@@ -161,11 +187,13 @@ export function SimpleHomeShell({
 
   const runToken = useRef(0);
   const resultToken = useRef(0);
+  const activeAnalysis = useRef<{ controller: AbortController; client?: CatalogSessionClient }>(undefined);
   const toastTimer = useRef<number | undefined>(undefined);
   const menuRef = useRef<HTMLDivElement>(null);
   const langRef = useRef<HTMLDivElement>(null);
   const shortcutsButton = useRef<HTMLButtonElement>(null);
   const changingWorksheet = worksheet !== undefined && worksheet !== result?.activeWorksheet;
+  const resultActionsDisabled = isChecking || changingWorksheet;
   const activeSheet = result?.worksheetMetadata?.find(({ name }) => name === result.activeWorksheet);
 
   const showToast = useCallback((message: string) => {
@@ -173,6 +201,18 @@ export function SimpleHomeShell({
     if (toastTimer.current !== undefined) window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(''), 2800);
   }, []);
+
+  const invalidateAnalysis = useCallback(() => {
+    const token = ++runToken.current;
+    activeAnalysis.current?.controller.abort();
+    activeAnalysis.current = undefined;
+    return token;
+  }, []);
+
+  useEffect(() => () => {
+    invalidateAnalysis();
+    if (toastTimer.current !== undefined) window.clearTimeout(toastTimer.current);
+  }, [invalidateAnalysis]);
 
   // Global '?' shortcut to keep existing keyboard-shortcut contract green
   useEffect(() => {
@@ -224,33 +264,31 @@ export function SimpleHomeShell({
   }, [langOpen, menuOpen]);
 
   const executeAnalysis = useCallback(async (
-    fileData: { filename: string; bytes: Uint8Array },
-    opts: {
-      overridePlatform?: SimplePlatformKind;
-      worksheet?: string;
-      edits?: readonly SimpleInlineEdit[];
-      skippedRows?: readonly number[];
-      animate?: boolean;
-    },
+    fileData: SimpleHomeSource,
+    { animate, ...options }: SimpleAnalyzeOptions & { animate?: boolean },
   ) => {
-    const token = ++runToken.current;
+    const token = invalidateAnalysis();
+    const analysis: NonNullable<typeof activeAnalysis.current> = { controller: new AbortController() };
+    activeAnalysis.current = analysis;
+    const { signal } = analysis.controller;
+    setIsChecking(true);
     setCopiedChecklist(false);
     setFileError('');
     setInlineErrors({});
 
-    if (opts.animate !== false) {
+    if (animate !== false) {
       setPendingFile(fileData);
       setStepIndex(0);
       setPhase('processing');
     }
 
     try {
-      const engine = await import('./simpleHomeEngine');
+      const { openCatalogSession } = await import('../workers/useCatalogWorker');
       if (runToken.current !== token) return;
 
       const waitTick = (ms: number) => new Promise<void>(resolve => window.setTimeout(resolve, ms));
       const reducedMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-      const stepDelay = opts.animate === false || reducedMotion ? 0 : 95;
+      const stepDelay = animate === false || reducedMotion ? 0 : 95;
 
       if (stepDelay > 0) {
         setStepIndex(1);
@@ -261,18 +299,10 @@ export function SimpleHomeShell({
         if (runToken.current !== token) return;
       }
 
-      const nextResult = await engine.analyzeSimpleFile(
-        fileData,
-        {
-          overridePlatform: opts.overridePlatform,
-          worksheet: opts.worksheet,
-          edits: opts.edits,
-          skippedRows: opts.skippedRows,
-        },
-        idx => {
-          if (runToken.current === token) setStepIndex(idx);
-        },
-      );
+      const { client } = await openCatalogSession(token, signal);
+      if (runToken.current !== token) return;
+      analysis.client = client;
+      const nextResult = await client.request({ type: 'simple-check', source: fileData, options });
       if (runToken.current !== token) return;
 
       if (stepDelay > 0) {
@@ -288,14 +318,17 @@ export function SimpleHomeShell({
         if (item.suggestedFix) nextDrafts[item.id] = item.suggestedFix;
       }
       setDraftValues(nextDrafts);
+      setIsChecking(false);
       setPhase('result');
     } catch {
       if (runToken.current === token) {
+        invalidateAnalysis();
+        setIsChecking(false);
         setPhase('idle');
         setFileError('File could not be read locally');
       }
     }
-  }, []);
+  }, [invalidateAnalysis]);
 
   const handleUserFiles = useCallback(async (files: FileList | readonly File[]) => {
     const file = files[0];
@@ -304,7 +337,7 @@ export function SimpleHomeShell({
       setFileError('Choose an Excel (.xlsx/.xls), CSV, or TSV file.');
       return;
     }
-    const token = ++runToken.current;
+    const token = invalidateAnalysis();
     setSampleMode(null);
     setOverridePlatform(undefined);
     setWorksheet(undefined);
@@ -319,7 +352,7 @@ export function SimpleHomeShell({
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
       if (runToken.current !== token) return;
-      const fileData = { filename: file.name, bytes };
+      const fileData = { filename: file.name, bytes, mimeType: file.type };
       setPendingFile(fileData);
       await executeAnalysis(fileData, { animate: true });
     } catch {
@@ -327,10 +360,11 @@ export function SimpleHomeShell({
       setPhase('idle');
       setFileError('File could not be read locally');
     }
-  }, [executeAnalysis]);
+  }, [executeAnalysis, invalidateAnalysis]);
 
   const runSample = useCallback(async (mode: 'block' | 'pass', animate = true, targetLocale: SimpleLocale = selected) => {
-    const token = ++runToken.current;
+    const token = invalidateAnalysis();
+    setIsChecking(true);
     setSampleMode(mode);
     setOverridePlatform(undefined);
     setWorksheet(undefined);
@@ -349,12 +383,19 @@ export function SimpleHomeShell({
       setStepIndex(0);
       setPhase('processing');
     }
-    const engine = await import('./simpleHomeEngine');
-    if (runToken.current !== token) return;
-    const sample = mode === 'block' ? engine.buildSimpleBlockedSample(targetLocale) : engine.buildSimplePassSample(targetLocale);
-    setPendingFile(sample);
-    await executeAnalysis(sample, { animate });
-  }, [executeAnalysis, selected]);
+    try {
+      const engine = await import('./simpleHomeEngine');
+      if (runToken.current !== token) return;
+      const sample = mode === 'block' ? engine.buildSimpleBlockedSample(targetLocale) : engine.buildSimplePassSample(targetLocale);
+      setPendingFile(sample);
+      await executeAnalysis(sample, { animate });
+    } catch {
+      if (runToken.current !== token) return;
+      setIsChecking(false);
+      setPhase('idle');
+      setFileError('File could not be read locally');
+    }
+  }, [executeAnalysis, invalidateAnalysis, selected]);
 
   const chooseLocale = useCallback((next: UiLocale) => {
     setLangOpen(false);
@@ -418,7 +459,7 @@ export function SimpleHomeShell({
       delete next[item.id];
       return next;
     });
-    const edit: SimpleInlineEdit = { row: item.row, column: item.column, value: raw };
+    const edit: SimpleInlineEdit = { row: item.row, column: item.column, columnIndex: item.columnIndex, value: raw };
     const nextEdits = [...edits, edit];
     const nextHistory: HistoryEntry[] = [...history, { kind: 'edit', edit }];
     setEdits(nextEdits);
@@ -498,7 +539,8 @@ export function SimpleHomeShell({
   }, [executeAnalysis, pendingFile]);
 
   const resetToIdle = useCallback(() => {
-    runToken.current += 1;
+    invalidateAnalysis();
+    setIsChecking(false);
     setPhase('idle');
     setResult(null);
     setPendingFile(null);
@@ -511,7 +553,7 @@ export function SimpleHomeShell({
     setCopiedChecklist(false);
     setAdvOpen(false);
     setFileError('');
-  }, []);
+  }, [invalidateAnalysis]);
 
   const formatBlockerDetail = useCallback((item: SimpleBlockingItem): string => {
     switch (item.titleKey) {
@@ -568,6 +610,33 @@ export function SimpleHomeShell({
         return item.relatedRow === undefined
           ? t('Check this cell in your original file and enter the verified value.')
           : t('Also used on row {row}. Give these standalone products different store handles.', { row: item.relatedRow });
+      case 'invalid-accounting-amount':
+        return t('Check the original amount and enter the verified decimal value.');
+      case 'invalid-tax-rate':
+      case 'tax-rate-out-of-range':
+        return t('Check the original tax rate and enter the verified percentage.');
+      case 'tax-total-mismatch':
+        return item.expectedTotal === undefined
+          ? t('Check the subtotal, tax, and total against the original invoice.')
+          : t('Subtotal plus tax equals {total}. Check all three amounts in the original invoice.', { total: item.expectedTotal });
+      case 'invalid-accounting-currency':
+      case 'accounting-currency-conflict':
+        return item.relatedRow === undefined
+          ? t('Verify the original currency before editing the amount or currency code.')
+          : t('Compare the currency on row {row} with this amount before editing.', { row: item.relatedRow });
+      case 'ambiguous-tax-columns':
+        return t('Use one column for each of subtotal, tax, and total in the original file.');
+      case 'unsafe-description-markup':
+        return t('Check the source and enter a product description that is safe to publish.');
+      case 'invalid-listing-slug':
+        return t('Enter the verified product link name without spaces or URL separators.');
+      case 'seo-title-too-long':
+      case 'seo-description-too-long':
+        return t('Check the source and shorten this text to {limit} characters or fewer.', { limit: item.limit ?? '' });
+      case 'listing-reference-conflict':
+        return item.relatedRow === undefined
+          ? t('Verify the original product identifier before changing it.')
+          : t('This identifier affects row {row}. Verify both original values before editing.', { row: item.relatedRow });
       case 'sku-scientific':
         return t('Spreadsheet rounded this SKU. Restore the original digits from your source sheet.');
       case 'date-ambiguous':
@@ -590,35 +659,63 @@ export function SimpleHomeShell({
         return t('Choose a worksheet with at least one row below the headers.');
       case 'worksheet-too-large':
         return t('Choose a smaller worksheet or split it into smaller files.');
+      case 'invalid-csv':
+        return item.endRow === undefined || item.endRow === item.row
+          ? t('Correct the quoting in the original file and upload it again.')
+          : t('Correct the quoting from row {first} to row {last} in the original file and upload it again.', { first: item.row, last: item.endRow });
+      case 'ambiguous-encoding':
+        return t('Confirm the file encoding in the encoding tool, or save a verified UTF-8 copy and upload it again.');
+      case 'ambiguous-delimiter':
+        return t('Check the column separator in the original file and save a copy with one consistent separator.');
+      case 'ambiguous-platform':
+        return t('Choose the intended import format before exporting.');
+      case 'formula-risk':
+        return t('Replace the spreadsheet formula with a plain verified value.');
+      case 'xlsx-identifier-number-format':
+        return t('Enter the exact text identifier shown in the original worksheet, including its leading zeros.');
+      case 'invalid-regular-price':
+      case 'invalid-sale-price-value':
+        return t('Check the original amount and enter the verified decimal value.');
       default:
         return t('Check this cell in your original file and enter the verified value.');
     }
   }, [t]);
 
+  const requestSimpleArtifact = useCallback(async (request: SimpleHomeDownload) => {
+    const token = runToken.current;
+    const client = activeAnalysis.current?.client;
+    if (!client || resultToken.current !== token) return undefined;
+    try {
+      const artifact = await client.request(request);
+      return runToken.current === token ? artifact : undefined;
+    } catch {
+      if (runToken.current === token) setFileError('Could not prepare this download.');
+      return undefined;
+    }
+  }, []);
+
   const handlePrimaryAction = useCallback(async () => {
     if (!result || resultToken.current !== runToken.current) return;
-    if (result.status === 'pass' && result.fixedCsvBytes) {
-      downloadFile(result.fixedFilename, new Uint8Array(result.fixedCsvBytes).buffer, 'text/csv;charset=utf-8');
-      showToast(t('Downloaded {filename}.', { filename: result.fixedFilename }));
-      return;
-    }
-    // Blocked state primary handoff: localized crimson-highlighted .xlsx review sheet for colleague/supplier!
-    const xlsxBytes = result.buildReviewXlsx({
-      sheetName: t('Review Needed'),
-      rowHeader: t('Row'),
-      actionHeader: t('Action Needed'),
-      columnHeader: selected === 'en' ? 'Column' : t('Field column'),
-      detailsHeader: t('Details'),
-      formatTitle: item => t(BLOCKER_TITLES[item.titleKey]),
-      formatDetail: formatBlockerDetail,
-    });
-    downloadFile(
-      result.reviewXlsxFilename,
-      new Uint8Array(xlsxBytes).buffer,
-      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    );
-    showToast(t('Downloaded {filename}.', { filename: result.reviewXlsxFilename }));
-  }, [formatBlockerDetail, result, selected, showToast, t]);
+    const download = result.status === 'pass' && result.hasFixedCsv
+      ? await requestSimpleArtifact({ type: 'simple-download', artifact: 'fixed-csv' })
+      : await requestSimpleArtifact({
+          type: 'simple-download',
+          artifact: 'review-xlsx',
+          copy: {
+            sheetName: t('Review Needed'),
+            rowHeader: t('Row'),
+            actionHeader: t('Action Needed'),
+            columnHeader: selected === 'en' ? 'Column' : t('Field column'),
+            detailsHeader: t('Details'),
+          },
+          labels: result.blockingItems.map(item => ({
+            id: item.id, title: t(BLOCKER_TITLES[item.titleKey]), detail: formatBlockerDetail(item),
+          })),
+        });
+    if (!download) return;
+    downloadFile(download.filename, download.bytes, download.mime);
+    showToast(t('Downloaded {filename}.', { filename: download.filename }));
+  }, [formatBlockerDetail, requestSimpleArtifact, result, selected, showToast, t]);
 
   const handleCopyChecklist = useCallback(async () => {
     const token = runToken.current;
@@ -636,31 +733,28 @@ export function SimpleHomeShell({
     }
   }, [formatBlockerDetail, result, showToast, t]);
 
-  const handleDownloadFixedXlsx = useCallback(() => {
-    if (!result?.buildFixedXlsx || resultToken.current !== runToken.current) return;
-    const bytes = result.buildFixedXlsx(t('Fixed Catalog'));
-    downloadFile(
-      result.fixedXlsxFilename,
-      new Uint8Array(bytes).buffer,
-      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    );
-    showToast(t('Downloaded {filename}.', { filename: result.fixedXlsxFilename }));
-  }, [result, showToast, t]);
+  const handleDownloadFixedXlsx = useCallback(async () => {
+    if (!result?.hasFixedXlsx) return;
+    const download = await requestSimpleArtifact({ type: 'simple-download', artifact: 'fixed-xlsx', sheetName: t('Fixed Catalog') });
+    if (!download) return;
+    downloadFile(download.filename, download.bytes, download.mime);
+    showToast(t('Downloaded {filename}.', { filename: download.filename }));
+  }, [requestSimpleArtifact, result, showToast, t]);
 
-  const handleDownloadRollback = useCallback(() => {
-    if (!result?.rollbackCsvBytes || resultToken.current !== runToken.current) return;
-    downloadFile(result.rollbackFilename, new Uint8Array(result.rollbackCsvBytes).buffer, 'text/csv;charset=utf-8');
-    showToast(t('Downloaded {filename}.', { filename: result.rollbackFilename }));
-  }, [result, showToast, t]);
+  const handleDownloadRollback = useCallback(async () => {
+    if (!result?.hasOriginal) return;
+    const download = await requestSimpleArtifact({ type: 'simple-download', artifact: 'original' });
+    if (!download) return;
+    downloadFile(download.filename, download.bytes, download.mime);
+    showToast(t('Downloaded {filename}.', { filename: download.filename }));
+  }, [requestSimpleArtifact, result, showToast, t]);
 
   const handleDownloadAudit = useCallback(async () => {
-    const token = runToken.current;
-    if (!result || resultToken.current !== token) return;
-    const json = await result.buildAuditJson();
-    if (runToken.current !== token) return;
-    downloadFile(result.auditFilename, json, 'application/json;charset=utf-8');
-    showToast(t('Downloaded {filename}.', { filename: result.auditFilename }));
-  }, [result, showToast, t]);
+    const download = await requestSimpleArtifact({ type: 'simple-download', artifact: 'audit' });
+    if (!download) return;
+    downloadFile(download.filename, download.bytes, download.mime);
+    showToast(t('Downloaded {filename}.', { filename: download.filename }));
+  }, [requestSimpleArtifact, showToast, t]);
 
   const navigateTool = useCallback((target: string) => {
     setMenuOpen(false);
@@ -1025,11 +1119,15 @@ export function SimpleHomeShell({
                 <h2>
                   {result.status === 'blocked'
                     ? result.fixedCount > 0
-                      ? t('{fixed} issues fixed. {blocked} rows need a look in your original file.', {
+                      ? t(result.blockedRowCount === 1
+                        ? '{fixed} issues fixed. 1 row needs a look in your original file.'
+                        : '{fixed} issues fixed. {blocked} rows need a look in your original file.', {
                           fixed: result.fixedCount,
                           blocked: result.blockedRowCount,
                         })
-                      : t('No automatic changes needed. {blocked} rows need a look in your original file.', {
+                      : t(result.blockedRowCount === 1
+                        ? 'No automatic changes needed. 1 row needs a look in your original file.'
+                        : 'No automatic changes needed. {blocked} rows need a look in your original file.', {
                           blocked: result.blockedRowCount,
                         })
                     : result.fixedCount > 0
@@ -1051,7 +1149,7 @@ export function SimpleHomeShell({
                       data-testid="p1-format-select"
                       aria-label={t('Store format')}
                       value={result.platform}
-                      disabled={changingWorksheet}
+                      disabled={resultActionsDisabled}
                       onChange={event => changeFormat(event.currentTarget.value as SimplePlatformKind)}
                     >
                       {PLATFORM_ORDER_BY_LOCALE[selected].map(value => (
@@ -1185,7 +1283,7 @@ export function SimpleHomeShell({
                                       <input
                                         id={`p1-inline-${item.id}`}
                                         type="text"
-                                        disabled={changingWorksheet}
+                                        disabled={resultActionsDisabled}
                                         required
                                         aria-required="true"
                                         aria-invalid={inlineErrors[item.id] ? 'true' : undefined}
@@ -1215,7 +1313,7 @@ export function SimpleHomeShell({
                                         type="button"
                                         className="p1-inline-apply"
                                         data-testid="p1-inline-apply"
-                                        disabled={changingWorksheet}
+                                        disabled={resultActionsDisabled}
                                         onClick={() => applyInlineEdit(item)}
                                       >
                                         {t('Apply')}
@@ -1227,7 +1325,7 @@ export function SimpleHomeShell({
                                       type="button"
                                       className="p1-inline-skip"
                                       data-testid="p1-inline-skip"
-                                    disabled={changingWorksheet}
+                                    disabled={resultActionsDisabled}
                                       onClick={() => skipBlockerRow(item)}
                                     >
                                       {t('Skip row')}
@@ -1255,7 +1353,7 @@ export function SimpleHomeShell({
 
                 {history.length > 0 ? (
                   <div className="p1-undo-bar">
-                    <button type="button" className="p1-ghost" data-testid="p1-undo-btn" onClick={undoLastChange}>
+                    <button type="button" className="p1-ghost" data-testid="p1-undo-btn" disabled={resultActionsDisabled} onClick={undoLastChange}>
                       {t('Undo last edit')}
                     </button>
                   </div>
@@ -1274,12 +1372,12 @@ export function SimpleHomeShell({
                 <button type="button" className="p1-ghost" data-testid="p1-restart-btn" onClick={resetToIdle}>
                   {t('Use another file')}
                 </button>
-                {result.status === 'pass' && result.buildFixedXlsx ? (
+                {result.status === 'pass' && result.hasFixedXlsx ? (
                   <button
                     type="button"
                     className="p1-btn p1-btn-secondary"
                     data-testid="p1-download-xlsx"
-                    disabled={changingWorksheet}
+                    disabled={resultActionsDisabled}
                     onClick={handleDownloadFixedXlsx}
                   >
                     {t('Download Excel (.xlsx)')}
@@ -1290,7 +1388,7 @@ export function SimpleHomeShell({
                     type="button"
                     className="p1-btn p1-btn-secondary"
                     data-testid="p1-copy-checklist"
-                    disabled={changingWorksheet}
+                    disabled={resultActionsDisabled}
                     data-copied={copiedChecklist ? 'true' : undefined}
                     onClick={() => void handleCopyChecklist()}
                   >
@@ -1301,7 +1399,7 @@ export function SimpleHomeShell({
                   type="button"
                   className="p1-btn p1-btn-primary"
                   data-testid="p1-primary-action"
-                  disabled={changingWorksheet}
+                  disabled={resultActionsDisabled}
                   onClick={() => void handlePrimaryAction()}
                 >
                   {result.status === 'pass' ? (
@@ -1337,13 +1435,13 @@ export function SimpleHomeShell({
               </button>
               {advOpen ? (
                 <div id="p1-adv-panel" role="region" aria-label={t('Advanced')} className="p1-adv-body">
-                  {result.rollbackCsvBytes ? (
-                    <button type="button" className="p1-adv-action" data-testid="p1-adv-rollback" disabled={changingWorksheet} onClick={handleDownloadRollback}>
+                  {result.hasOriginal ? (
+                    <button type="button" className="p1-adv-action" data-testid="p1-adv-rollback" disabled={resultActionsDisabled} onClick={handleDownloadRollback}>
                       <span className="p1-adv-head">
-                        <span>{t('Backup of original sheet (undo)')}</span>
+                        <span>{t('Original unmodified file')}</span>
                       </span>
                       <span className="p1-adv-desc">
-                        {t('Original unmodified rows so you can restore your store if an upload looks wrong.')}
+                        {t('Download the original file as uploaded, including its Excel sheets and formulas.')}
                       </span>
                     </button>
                   ) : null}
@@ -1355,7 +1453,7 @@ export function SimpleHomeShell({
                       {t('Compare two price or catalog files side by side and spot stripped leading zeros.')}
                     </span>
                   </button>
-                  <button type="button" className="p1-adv-action" data-testid="p1-adv-audit" disabled={changingWorksheet} onClick={() => void handleDownloadAudit()}>
+                  <button type="button" className="p1-adv-action" data-testid="p1-adv-audit" disabled={resultActionsDisabled} onClick={() => void handleDownloadAudit()}>
                     <span className="p1-adv-head">
                       <span>{t('Download verification log')}</span>
                     </span>

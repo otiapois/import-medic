@@ -83,7 +83,7 @@ function detectUtf16(bytes: Uint8Array): 'utf-16le' | 'utf-16be' | null {
   return null;
 }
 
-function decodeSource(bytes: Uint8Array, override?: SourceEncoding):
+export function decodeSource(bytes: Uint8Array, override?: SourceEncoding):
   { text: string; encoding: DetectedEncoding } | { diagnostic: EncodingDiagnostic; candidates?: readonly SourceEncoding[] } {
   const [a, b, c, d] = bytes.subarray(0, 4);
   if ((a === 0xff && b === 0xfe && c === 0 && d === 0) || (a === 0 && b === 0 && c === 0xfe && d === 0xff)) {
@@ -173,7 +173,7 @@ const suspiciousTrace = /[ÃÂØÙâطظ][^\u0000-\u007f]/u;
 const reversedText = /[\p{L}\p{P}\p{S}]/u;
 let legacyMaps: ReadonlyMap<LegacyEncoding, Map<string, number>> | undefined;
 
-function findMojibake(records: readonly CsvRecord[]): MojibakeFinding[] {
+export function findMojibake(records: readonly { line: number; cells: readonly string[] }[], limit = findingLimit): MojibakeFinding[] {
   const findings: MojibakeFinding[] = [];
   for (const { line, cells } of records) {
     for (const [index, before] of cells.entries()) {
@@ -195,7 +195,7 @@ function findMojibake(records: readonly CsvRecord[]): MojibakeFinding[] {
       if (alternatives.size === 1) {
         const [after, via] = alternatives.entries().next().value!;
         findings.push({ line, column: index + 1, before, after, via });
-        if (findings.length === findingLimit) return findings;
+        if (findings.length === limit) return findings;
       }
     }
   }

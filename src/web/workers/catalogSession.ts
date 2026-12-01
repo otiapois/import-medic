@@ -6,8 +6,10 @@ import { createInlineRepairLedger, type InlineRepairLedger } from '../../core/in
 import { createMenaDiagnosticSummary } from '../../core/mena-catalog/diagnostic-summary';
 import { createMenaCatalogAudit, menaCatalogFilenames } from '../../core/mena-catalog/engine';
 import type { MenaCatalogDiagnostic, MenaCatalogInput } from '../../core/mena-catalog/engine';
-import type { CatalogArtifact, CatalogRequest, CatalogResponses, CatalogSessionClient, CatalogSeverity, CatalogSummary, CatalogValue } from './catalogProtocol';
+import type { CatalogArtifact, CatalogRequest, CatalogResponses, CatalogSessionClient, CatalogSeverity, CatalogSummary, CatalogValue, SimpleHomeDownload, SimpleHomeSummary } from './catalogProtocol';
+import type { SimpleTriageResult } from '../workbench/simpleHomeEngine';
 const csv = 'text/csv;charset=utf-8';
+const xlsx = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const json = 'application/json;charset=utf-8';
 const html = 'text/html;charset=utf-8';
 const encode = new TextEncoder();
@@ -105,11 +107,62 @@ async function fileFor(artifact: CatalogArtifact, state: CatalogRun) {
   return { filename: part.filename, content: part.bytes, mime: csv };
 }
 
+function summarizeSimpleHome(result: SimpleTriageResult): SimpleHomeSummary {
+  const { fixedCsvBytes, buildFixedXlsx, buildReviewXlsx, rollbackCsvBytes, buildAuditJson, ...summary } = result;
+  return { ...summary, hasFixedCsv: fixedCsvBytes !== null, hasFixedXlsx: buildFixedXlsx !== null, hasOriginal: rollbackCsvBytes !== null };
+}
+
+export async function createSimpleHomeDownload(result: SimpleTriageResult, request: SimpleHomeDownload): Promise<CatalogResponses['simple-download']> {
+  let file: { content: Uint8Array | null; filename: string; mime: string };
+  switch (request.artifact) {
+    case 'fixed-csv':
+      file = { content: result.fixedCsvBytes, filename: result.fixedFilename, mime: csv };
+      break;
+    case 'fixed-xlsx':
+      file = { content: result.buildFixedXlsx?.(request.sheetName) ?? null, filename: result.fixedXlsxFilename, mime: xlsx };
+      break;
+    case 'review-xlsx': {
+      const labels = new Map(request.labels.map(({ id, title, detail }) => [id, { title, detail }]));
+      const content = result.buildReviewXlsx({
+        ...request.copy,
+        formatTitle: item => labels.get(item.id)?.title ?? item.fallbackTitle,
+        formatDetail: item => labels.get(item.id)?.detail ?? item.detail,
+      });
+      file = { content, filename: result.reviewXlsxFilename, mime: xlsx };
+      break;
+    }
+    case 'original':
+      // Never transfer the buffer held by the current result. More downloads may follow.
+      file = { content: result.rollbackCsvBytes, filename: result.rollbackFilename, mime: result.rollbackMimeType };
+      break;
+    case 'audit':
+      file = { content: encode.encode(await result.buildAuditJson()), filename: result.auditFilename, mime: json };
+      break;
+  }
+  if (!file.content) throw new Error('This file is unavailable for the current check.');
+  return { filename: file.filename, bytes: Uint8Array.from(file.content).buffer, mime: file.mime };
+}
+
 export function createCatalogSession(signal?: AbortSignal): CatalogSessionClient {
   let run: CatalogRun | undefined;
+  let simpleRun: SimpleTriageResult | undefined;
 
   const execute = async (request: CatalogRequest, onProgress?: Parameters<CatalogSessionClient['request']>[1]): Promise<CatalogValue> => {
     signal?.throwIfAborted();
+    if (request.type === 'simple-check') {
+      const { analyzeSimpleFile } = await import('../workbench/simpleHomeEngine');
+      signal?.throwIfAborted();
+      const result = await analyzeSimpleFile(request.source, request.options);
+      signal?.throwIfAborted();
+      simpleRun = result;
+      return summarizeSimpleHome(result);
+    }
+    if (request.type === 'simple-download') {
+      if (!simpleRun) throw new Error('Wait for the current file check.');
+      const download = await createSimpleHomeDownload(simpleRun, request);
+      signal?.throwIfAborted();
+      return download;
+    }
     if (request.type === 'check') {
       const [source, baseline] = await Promise.all([readLocal(request.source), request.baseline ? readLocal(request.baseline) : undefined]);
       signal?.throwIfAborted();

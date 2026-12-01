@@ -1,3 +1,4 @@
+import { accountingHeaderRole } from '../accounting/tax-currency-guard';
 import { menaCatalogHeaders } from '../mena-catalog/source';
 import { quickBooksAliases } from '../profiles/quickbooks-bank';
 import { shopifyAliases } from '../profiles/shopify-products';
@@ -55,7 +56,7 @@ const metadataLabels = new Set([
 ].map(normalize));
 
 const metadataTitles = new Set([
-  'product catalog', 'supplier price list', 'for reference only',
+  'product catalog', 'supplier price list', 'for reference only', 'invoice report', 'invoice export',
   '商品目录', '产品目录', '商品清单', '产品清单', '库存报表', '销售报表', '银行对账单', '供应商报价单', '商品导出',
   'تقرير المبيعات', 'كشف حساب', 'كشف الحساب', 'تصدير المنتجات', 'تقرير المخزون', 'قائمة المنتجات',
 ].map(normalize));
@@ -109,7 +110,10 @@ function headerStatus(columns: readonly string[]): 'header' | 'ambiguous' | 'non
 
   const payment = matchFields(columns, paymentAliases);
   const payout = ['Gross', 'Fee', 'Net'].every(field => payment.fields.has(field));
-  if (!catalog && !ledger && !payout) return 'none';
+  const invoiceFields = columns.map(accountingHeaderRole);
+  const invoice = invoiceFields.includes('tax') && invoiceFields.includes('total') &&
+    (invoiceFields.includes('subtotal') || (!payout && invoiceFields.includes('net')));
+  if (!catalog && !ledger && !payout && !invoice) return 'none';
 
   if (new Set(columns).size !== columns.length || (catalog && (commerce.duplicates || ledger || payout)) ||
     (ledger && bank.duplicates) || (payout && payment.duplicates)) return 'ambiguous';

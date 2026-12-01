@@ -18,6 +18,7 @@ type TextNode = string | { '#text'?: string };
 interface XmlString { t?: TextNode; r?: { t?: TextNode }[] }
 interface XmlCell { '@_r'?: string; '@_t'?: string; '@_s'?: string; v?: string; is?: XmlString; f?: TextNode }
 interface XmlRow { '@_r'?: string; c?: XmlCell[] }
+interface NumberStyle { code: string; id: number }
 interface XmlDocument {
   Types?: unknown;
   workbook?: { sheets?: { sheet?: WorkbookSheet[] } };
@@ -75,14 +76,15 @@ const textNode = (node: TextNode | undefined): string => {
   const text = typeof node === 'string' ? node : node?.['#text'] ?? '';
   return typeof text === 'string' ? text : invalid();
 };
+const spreadsheetTextNode = (node: TextNode | undefined): string =>
+  textNode(node).replace(/_x([0-9a-f]{4})_/gi, (_, hex: string) => String.fromCharCode(Number.parseInt(hex, 16)));
 const spreadsheetText = (source: XmlString | undefined): string =>
-  (source?.r ? source.r.map((part) => textNode(part.t)).join('') : textNode(source?.t))
-    .replace(/_x([0-9a-f]{4})_/gi, (_, hex: string) => String.fromCharCode(Number.parseInt(hex, 16)));
+  source?.r ? source.r.map(part => spreadsheetTextNode(part.t)).join('') : spreadsheetTextNode(source?.t);
 
 const numericValue = /^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[Ee][+-]?[0-9]+)?$/;
 
 function workbookCell(
-  cell: XmlCell, strings: readonly string[], formats: readonly string[], preserveNumericDisplay: boolean,
+  cell: XmlCell, strings: readonly string[], formats: readonly NumberStyle[], preserveNumericDisplay: boolean,
 ): SourceCell {
   const { '@_t': type, '@_s': style, v, is, f } = cell;
   if (v !== undefined && typeof v !== 'string') return invalid();
@@ -97,21 +99,21 @@ function workbookCell(
   if (type === 'str') return { value: stored, kind: 'text' };
   if (type !== undefined && type !== 'n') return { value: stored, kind: 'unsupported' };
   if (stored === null) return { value: null, kind: 'missing' };
-  const format = formats[Number(style ?? '0')] ?? '';
+  const numberStyle = formats[Number(style ?? '0')];
+  const format = numberStyle?.code ?? '';
   if (preserveNumericDisplay && format !== '@') {
     if (stored === '') return { value: null, kind: 'missing' };
     if (!numericValue.test(stored)) return invalid();
   }
-  return spreadsheetNumberCell(stored, format, preserveNumericDisplay);
+  return spreadsheetNumberCell(stored, format, preserveNumericDisplay, numberStyle?.id);
 }
 
-function formatCodes(styles: XmlDocument['styleSheet']): string[] {
+function formatCodes(styles: XmlDocument['styleSheet']): NumberStyle[] {
   const formats = new Map(styles?.numFmts?.numFmt?.map((entry) => [entry['@_numFmtId'], entry['@_formatCode']]));
   return (styles?.cellXfs?.xf ?? []).map((style) => {
     const raw = style['@_numFmtId'];
-    const custom = formats.get(raw);
-    if (custom !== undefined) return custom;
-    return builtinExcelFormat(Number(raw));
+    const id = Number(raw);
+    return { code: formats.get(raw) ?? builtinExcelFormat(id), id };
   });
 }
 

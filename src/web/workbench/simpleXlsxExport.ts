@@ -2,14 +2,22 @@ import { strToU8, zipSync } from 'fflate';
 
 function xmlEscape(value: string): string {
   return value
-    // Strip invalid XML 1.0 code points while preserving valid supplementary characters.
-    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uD800-\uDFFF\uFFFE\uFFFF]/gu, '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&apos;')
     .replace(/\r/g, '&#13;');
+}
+
+// ST_Xstring escapes XML-forbidden characters and carriage returns. A literal escape
+// prefix also needs protection when the next encoded character will add its closing underscore.
+const escapedCharacters = '\\u0000-\\u0008\\u000B-\\u001F\\uD800-\\uDFFF\\uFFFE\\uFFFF';
+const spreadsheetEscapes = new RegExp(`_(?=x[0-9a-f]{4}[_${escapedCharacters}])|[${escapedCharacters}]`, 'giu');
+
+function escapeSpreadsheetText(value: string): string {
+  return xmlEscape(value.replace(spreadsheetEscapes, character =>
+    '_x' + character.charCodeAt(0).toString(16).toUpperCase().padStart(4, '0') + '_'));
 }
 
 function colLetter(index: number): string {
@@ -35,7 +43,8 @@ export interface XlsxExportRow {
  * Style 0 = default text, Style 1 = bold dark header, Style 2 = crimson highlight row.
  */
 export function buildSimpleXlsx(sheetName: string, headers: readonly string[], rows: readonly XlsxExportRow[]): Uint8Array {
-  const safeSheetName = sheetName.replace(/[\\/*?:[\]]/g, ' ').trim().slice(0, 31) || 'Sheet1';
+  const safeSheetName = sheetName.replace(/[\\/*?:[\]]/g, ' ').trim().slice(0, 31)
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uD800-\uDFFF\uFFFE\uFFFF]/gu, '') || 'Sheet1';
   const allRows: { cells: readonly string[]; style: number }[] = [
     { cells: headers, style: 1 },
     ...rows.map(row => ({ cells: row.cells, style: row.highlight === 'red' ? 2 : 0 })),
@@ -66,8 +75,7 @@ export function buildSimpleXlsx(sheetName: string, headers: readonly string[], r
     const r = rowIdx + 1;
     const cellsXml = row.cells.map((raw, colIdx) => {
       const ref = `${colLetter(colIdx)}${r}`;
-      // OOXML reserves _xNNNN_ escape sequences. Escape their leading underscores.
-      const text = xmlEscape(raw ?? '').replace(/_(?=x[0-9a-f]{4}_)/gi, '_x005F_');
+      const text = escapeSpreadsheetText(raw ?? '');
       return `<c r="${ref}" t="inlineStr" s="${row.style}"><is><t xml:space="preserve">${text}</t></is></c>`;
     }).join('');
     return `<row r="${r}">${cellsXml}</row>`;

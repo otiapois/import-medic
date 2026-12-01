@@ -9,6 +9,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { repairCsv, repairCsvWithBytes } from '../../../src/core';
 import { categorizeTransactions, serializeRulePack, splitInclusiveTax, validateRulePack, type BookkeeperRule } from '../../../src/core/accounting/categorization-rules';
 import { readCategorizationSource } from '../../../src/core/accounting/categorization-source';
+import { auditTaxAndCurrency } from '../../../src/core/accounting/tax-currency-guard';
 import { buildAmazonPriceDiff } from '../../../src/core/amazon-price-diff';
 import { readAmazonTable } from '../../../src/core/amazon-price-diff/source';
 import { sha256 } from '../../../src/core/audit/custody';
@@ -18,6 +19,7 @@ import { SIGNOFF_ACCENTS, brandSignoffHtml, type SignoffBrand } from '../../../s
 import { brandCatalogMigrationReports, buildCatalogMigration, type CatalogPlatform } from '../../../src/core/catalog-migrator/engine';
 import { auditCatalogHygiene, validateGtin } from '../../../src/core/catalog-hygiene/engine';
 import { auditBarcodes } from '../../../src/core/catalog/barcode-guard';
+import { auditListingHygiene } from '../../../src/core/catalog/listing-hygiene-guard';
 import { auditMediaAndStock } from '../../../src/core/catalog/media-stock-guard';
 import { auditShippingAndHandles } from '../../../src/core/catalog/shipping-guard';
 import { allocateLandedCost, allocationMethods } from '../../../src/core/landed-cost/allocator';
@@ -5295,5 +5297,430 @@ describe('P6-IM seeded barcode, shipping weight and handle replay', () => {
 
 it('accounts for all 106,360 seeded executions without skips', () => {
   expect(fuzzExecutions).toEqual({ accepted: 106_360, discarded: 0, properties: 176 });
+  console.info(`Deterministic fuzz through P6-IM: ${fuzzExecutions.accepted} accepted, ${fuzzExecutions.discarded} discarded across ${fuzzExecutions.properties} properties.`);
+});
+
+describe('P7-IM seeded tax, currency, and listing replay', () => {
+  let prior: typeof fuzzExecutions;
+  beforeAll(() => { prior = { ...fuzzExecutions }; });
+
+  const sourceInputs = new Set<string>();
+  const lineNumber = fc.integer({ min: 2, max: 1_000_000 });
+  const id = fc.noBias(fc.maxSafeNat());
+  const minorUnits = fc.noBias(fc.bigInt({ min: 1n, max: 10n ** 21n }));
+  const taxUnits = fc.bigInt({ min: 1n, max: 10n ** 8n });
+  const currencies = fc.constantFrom('USD', 'EUR', 'GBP', 'CAD', 'AUD', 'SAR');
+  const accountHeaders = ['Subtotal', 'Tax', 'Total'];
+  const catalogPlatform = 'shopify-products';
+
+  it('preserves mixed bare and coded amounts and holds a projection that would erase the marker', () => {
+    checkFuzz(fc.property(lineNumber, minorUnits, taxUnits, currencies, (line, base, tax, code) => {
+      const marked = [base, tax, base + tax].map(value => `${code} ${cents(value)}`);
+      const bare = [base + 100n, tax, base + 100n + tax].map(cents);
+      const rows = [
+        { line, cells: Object.freeze(marked) },
+        { line: line + 1, cells: Object.freeze(bare) },
+      ];
+      sourceInputs.add(JSON.stringify(['implicit-currency', rows]));
+      const mixed = auditTaxAndCurrency({ headers: accountHeaders, rows });
+      expect(mixed.rows).toEqual(rows);
+      expect(mixed.issues).toEqual([]);
+      expect(mixed.fixes).toEqual([]);
+      expect(mixed.currencyEvidence).toEqual([{ rowNumber: line, currency: code, markers: [code] }]);
+      const amountOnly = auditTaxAndCurrency({ headers: accountHeaders, rows, currencyProjection: 'amount-only' });
+      expect(amountOnly.rows).toEqual(rows);
+      expect(amountOnly.fixes).toEqual([]);
+      expect(amountOnly.issues).toEqual([expect.objectContaining({ code: 'accounting-currency-conflict', rowNumber: line,
+        column: 'Subtotal', rawValue: marked[0], marker: code, reason: 'unmarked-currency-cohort' })]);
+      const explicit = auditTaxAndCurrency({ headers: [...accountHeaders, 'Currency'],
+        rows: rows.map(row => ({ line: row.line, cells: [...row.cells, code] })) });
+      expect(explicit.issues).toEqual([]);
+      expect(explicit.rows.map(row => row.cells)).toEqual([[cents(base), cents(tax), cents(base + tax), code], [...bare, code]]);
+    }), { seed: seed + 4500, numRuns: 750 });
+  });
+
+  it('keeps conflicting currency markers as raw evidence even when the cent totals match', () => {
+    checkFuzz(fc.property(
+      lineNumber, minorUnits, taxUnits, fc.constantFrom(['USD ', 'EUR '], ['EUR ', '$'], ['£', '€'], ['CAD ', 'AUD ']),
+      (line, base, tax, [marker, conflict]) => {
+        const cells = Object.freeze([`${marker}${cents(base)}`, `${conflict}${cents(tax)}`, `${marker}${cents(base + tax)}`]);
+        const rows = [{ line, cells }];
+        sourceInputs.add(JSON.stringify(['currency-conflict', rows]));
+        const held = auditTaxAndCurrency({ headers: accountHeaders, rows });
+        expect(held.rows).toEqual(rows);
+        expect(held.fixes).toEqual([]);
+        expect(held.issues).toEqual([expect.objectContaining({ code: 'accounting-currency-conflict', rowNumber: line,
+          column: 'Tax', rawValue: cells[1], marker: conflict.trim() })]);
+
+        const differentRows = [marker, conflict].map((prefix, index) => ({
+          line: line + index * 2, cells: [base, tax, base + tax].map(value => prefix + cents(value)),
+        }));
+        const split = auditTaxAndCurrency({ headers: accountHeaders, rows: differentRows });
+        expect(split.rows).toEqual(differentRows);
+        expect(split.fixes).toEqual([]);
+        expect(split.issues).toEqual(differentRows.map((row, index) => expect.objectContaining({
+          code: 'accounting-currency-conflict', rowNumber: row.line, column: 'Subtotal', rawValue: row.cells[0],
+          relatedRow: differentRows[1 - index].line,
+        })));
+      },
+    ), { seed: seed + 4501, numRuns: 650 });
+  });
+
+  it('compares signed subtotal and tax in BigInt cents at and just beyond both tolerance edges', () => {
+    checkFuzz(fc.property(lineNumber, minorUnits, taxUnits, fc.constantFrom(-1n, 1n), (line, amount, taxAmount, sign) => {
+      const subtotal = sign * amount;
+      const tax = sign * taxAmount;
+      const total = subtotal + tax;
+      const rows = [0n, -1n, 1n, -2n, 2n].map((delta, index) => ({
+        line: line + index, cells: [subtotal, tax, total + delta].map(cents),
+      }));
+      sourceInputs.add(JSON.stringify(['tax-cents', rows]));
+      const result = auditTaxAndCurrency({ headers: accountHeaders, rows });
+      expect(result.rows).toEqual(rows);
+      expect(result.fixes).toEqual([]);
+      expect(result.issues).toEqual([-2n, 2n].map((delta, index) => expect.objectContaining({
+        code: 'tax-total-mismatch', rowNumber: line + index + 3, column: 'Total', rawValue: cents(total + delta),
+        expectedTotal: cents(total), actualTotal: cents(total + delta), delta: cents(delta),
+      })));
+    }), { seed: seed + 4502, numRuns: 850 });
+  });
+
+  it('holds strictly negative and above-30 rates with the exact endpoints available', () => {
+    checkFuzz(fc.property(
+      lineNumber, minorUnits, fc.constantFrom('Tax Rate', 'VAT Rate', 'GST Rate'), fc.integer({ min: 1, max: 10000 }),
+      fc.constantFrom('%', ''),
+      (line, amount, rateHeader, excessBasisPoints, suffix) => {
+        const rates = ['0', '30', cents(-BigInt(excessBasisPoints)), cents(3000n + BigInt(excessBasisPoints))]
+          .map(rate => rate + suffix);
+        const rows = rates.map((rate, index) => ({ line: line + index, cells: [cents(amount), '0.00', cents(amount), rate] }));
+        sourceInputs.add(JSON.stringify(['tax-rate', rateHeader, rows]));
+        const result = auditTaxAndCurrency({ headers: [...accountHeaders, rateHeader], rows });
+        expect(result.issues).toEqual(rates.slice(2).map((rawValue, index) => expect.objectContaining({
+          code: 'tax-rate-out-of-range', rowNumber: line + index + 2, column: rateHeader, rawValue,
+        })));
+        expect(result.rows).toEqual(rows);
+        expect(result.fixes).toEqual([]);
+      },
+    ), { seed: seed + 4503, numRuns: 650 });
+  });
+
+  it('conserves exact positive and parenthesized negative amounts with uniform markers', () => {
+    checkFuzz(fc.property(
+      lineNumber, minorUnits, taxUnits, fc.constantFrom('$', '€', '£', 'USD ', 'EUR ', 'GBP ', 'SAR '), fc.boolean(),
+      (line, amount, tax, marker, grouping) => {
+        const display = (value: bigint) => {
+          const token = cents(value);
+          return marker + (grouping ? token.replace(/\B(?=(?:\d{3})+\.)/g, ',') : token);
+        };
+        const values = [amount, tax, amount + tax];
+        const rows = [
+          { line, cells: Object.freeze(values.map(display)) },
+          { line: line + 1, cells: Object.freeze(values.map(value => `(${display(value)})`)) },
+        ];
+        sourceInputs.add(JSON.stringify(['currency-conservation', rows]));
+        const expected = [
+          { line, cells: values.map(cents) },
+          { line: line + 1, cells: values.map(value => cents(-value)) },
+        ];
+        const result = auditTaxAndCurrency({ headers: accountHeaders, rows });
+        expect(result.issues).toEqual([]);
+        expect(result.rows).toEqual(expected);
+        expect(result.fixes).toEqual(expect.arrayContaining(rows.flatMap((row, rowIndex) =>
+          row.cells.map((before, columnIndex) => expect.objectContaining({ code: 'currency-amount-normalized', rowNumber: row.line,
+            column: accountHeaders[columnIndex], before, after: expected[rowIndex].cells[columnIndex] })))));
+        expect(result.fixes).toHaveLength(6);
+        expect(auditTaxAndCurrency({ headers: accountHeaders, rows: result.rows })).toMatchObject({
+          rows: expected, fixes: [], issues: [],
+        });
+      },
+    ), { seed: seed + 4504, numRuns: 850 });
+  });
+
+  it('strips only designated zero-width and BiDi controls from the intended listing fields', () => {
+    const controls = fc.constantFrom('\u200B', '\u200C', '\u200D', '\uFEFF', '\u202A', '\u202B', '\u202C', '\u202D', '\u202E',
+      '\u2066', '\u2067', '\u2068', '\u2069');
+    const retained = fc.constantFrom('\u200E', '\u200F', '\u2060');
+    checkFuzz(fc.property(lineNumber, id, controls, retained, (line, suffix, hidden, retainedMark) => {
+      const headers = ['Handle', 'Variant SKU', 'Title', 'Variant Barcode', 'Variant Price', 'Tags', 'Body (HTML)', 'Note'];
+      const barcode = '00123456789';
+      const tail = `${retainedMark}茶 ${suffix}`;
+      const expected = [`tea-${suffix}`, `00${suffix}`, `Café ${tail}`, `${barcode}${gs1CheckDigit(barcode)}`, '19.50', 'tea,قهوة',
+        `<p>Tea ${hidden} ${tail}</p>`, `Keep ${hidden} ${tail}`];
+      const raw = Object.freeze([`tea-${hidden}${suffix}`, `00${hidden}${suffix}`, `  Ca${hidden}fé\t  ${tail}  `,
+        `00${hidden}${expected[3].slice(2)}`, `19.${hidden}50`, ' tea  ,  قهوة ', ...expected.slice(6)]);
+      const rows = [{ line, cells: raw }];
+      sourceInputs.add(JSON.stringify(['listing-hidden', rows]));
+      const result = auditListingHygiene({ platform: catalogPlatform, headers, rows });
+      expect(result.rows).toEqual([{ line, cells: expected }]);
+      expect(result.issues).toEqual([]);
+      expect(result.fixes).toEqual(expect.arrayContaining(headers.slice(0, 6).map((column, index) => expect.objectContaining({
+        code: index < 5 ? 'listing-hidden-characters' : 'listing-whitespace', rowNumber: line,
+        column, before: raw[index], after: expected[index],
+      }))));
+      expect(result.fixes).toHaveLength(6);
+      expect(auditListingHygiene({ platform: catalogPlatform, headers, rows: result.rows })).toEqual({
+        rows: [{ line, cells: expected }], fixes: [], issues: [],
+      });
+    }), { seed: seed + 4505, numRuns: 700 });
+  });
+
+  it('preserves benign description HTML while holding inert markup and disallowed slug characters verbatim', () => {
+    const punctuation = fc.constantFrom('?', '&', '#', '%', '/', ' ', '\t', '\u00A0');
+    checkFuzz(fc.property(
+      lineNumber, id, punctuation, fc.constantFrom('Handle', 'URL handle', 'Slug'),
+      (line, suffix, forbidden, slugHeader) => {
+        const headers = [slugHeader, 'Body (HTML)'];
+        const goodSlug = `tea-${suffix}`;
+        const badSlug = `tea${forbidden}${suffix}`;
+        const benign = `<p data-sku="00${suffix}">Tea &amp; قهوة</p>`;
+        const inertScript = `<ScRiPt type="application/json">{"id":${suffix}}</ScRiPt>`;
+        const inertHandler = `<img alt="Tea ${suffix}" onerror="void 0">`;
+        const rows = [[goodSlug, benign], [badSlug, inertScript], [`pot-${suffix}`, inertHandler]]
+          .map((cells, index) => ({ line: line + index, cells: Object.freeze(cells) }));
+        sourceInputs.add(JSON.stringify(['listing-markup-slug', headers, rows]));
+        const result = auditListingHygiene({ platform: catalogPlatform, headers, rows });
+        expect(result.rows).toEqual(rows);
+        expect(result.fixes).toEqual([]);
+        expect(result.issues).toHaveLength(3);
+        expect(result.issues).toEqual(expect.arrayContaining([
+          expect.objectContaining({ code: 'invalid-listing-slug', rowNumber: line + 1, column: slugHeader, rawValue: badSlug }),
+          ...[inertScript, inertHandler].map((rawValue, index) => expect.objectContaining({
+            code: 'unsafe-description-markup', rowNumber: line + index + 1, column: 'Body (HTML)', rawValue,
+          })),
+        ]));
+      },
+    ), { seed: seed + 4506, numRuns: 650 });
+  });
+
+  it('holds SEO text one Unicode code point over 70 or 320 and preserves the exact limits', () => {
+    checkFuzz(fc.property(lineNumber, id, fc.constantFrom('🎁', '🫖', 'م', '茶'), (line, suffix, glyph) => {
+      const headers = ['SEO Title', 'SEO Description'];
+      const prefix = `Tea ${suffix} `;
+      const limits = [70, 320];
+      const boundary = limits.map(limit => prefix + glyph.repeat(limit - prefix.length));
+      const excessive = boundary.map(value => value + glyph);
+      const rows = [
+        { line, cells: Object.freeze(boundary) },
+        { line: line + 1, cells: Object.freeze(excessive) },
+      ];
+      sourceInputs.add(JSON.stringify(['listing-seo', rows]));
+      const result = auditListingHygiene({ platform: catalogPlatform, headers, rows });
+      expect(result.rows).toEqual(rows);
+      expect(result.fixes).toEqual([]);
+      expect(result.issues).toEqual(['seo-title-too-long', 'seo-description-too-long'].map((code, index) => expect.objectContaining({
+        code, rowNumber: line + 1, column: headers[index], rawValue: excessive[index], limit: limits[index],
+      })));
+    }), { seed: seed + 4507, numRuns: 700 });
+  });
+
+  it('reads held listing evidence and explicit correction at physical CSV lines through the P4 banner path', async () => {
+    const headers = ['Handle', 'Title', 'Variant SKU', 'Variant Price', 'Body (HTML)'];
+    const reviewCopy: SimpleReviewXlsxCopy = {
+      sheetName: 'Review', rowHeader: 'Row', actionHeader: 'Action', columnHeader: 'Column', detailsHeader: 'Details',
+      formatTitle: item => item.code, formatDetail: item => String(item.row),
+    };
+    await checkAsyncFuzz(fc.asyncProperty(
+      id, fc.array(fc.constantFrom('Supplier:', 'Notes:', 'المورد:', '备注:'), { minLength: 1, maxLength: 5 }),
+      fc.constantFrom('\n', '\r\n'), fc.boolean(),
+      async (suffix, labels, newline, bom) => {
+        const banner = labels.map((label, index) => [`${label} ${suffix}${index === 0 ? `${newline}stock` : ''}`]);
+        const clean = [`tea-${suffix}`, 'Tea', `001${suffix}`, '12.50', `<p>Tea,${newline}boxed</p>`];
+        const raw = [`pot-${suffix}`, 'Tea pot', `002${suffix}`, '18.75', '<script type="application/json">{}</script>'];
+        const text = (bom ? '\uFEFF' : '') + Papa.unparse([...banner, headers, clean, raw], { newline });
+        sourceInputs.add(text);
+        const source = { filename: `supplier-${suffix}.csv`, bytes: bytes(text) };
+        const cleanLine = labels.length + 3;
+        const flaggedLine = cleanLine + 2;
+        const held = await analyzeSimpleFile(source);
+        expect(held).toMatchObject({ status: 'blocked', platform: catalogPlatform, rowCount: 2, blockedRowCount: 1,
+          fixedCsvBytes: null, buildFixedXlsx: null });
+        expect(held.fixedGroups).toContainEqual(expect.objectContaining({ code: 'leading-banner-rows', count: labels.length + 1 }));
+        expect(held.blockingItems).toEqual([expect.objectContaining({ code: 'unsafe-description-markup', row: flaggedLine,
+          column: headers[4], rawToken: raw[4], canEdit: true })]);
+        const [review] = openWorkbook(held.buildReviewXlsx(reviewCopy)).readSheets(reviewCopy.sheetName);
+        expect(review.rows.map(row => row.cells.map(cell => cell.value))).toEqual([
+          ['Row', 'Action', 'Column', 'Details', ...headers],
+          [String(flaggedLine), 'unsafe-description-markup', headers[4], `${flaggedLine} [${raw[4]}]`, ...raw],
+          [String(cleanLine), '', '', '', ...clean],
+        ]);
+        const replacement = '<p>Tea pot &amp; lid</p>';
+        const fixed = await analyzeSimpleFile(source, { edits: [{ row: flaggedLine, column: headers[4], value: replacement }] });
+        expect(fixed).toMatchObject({ status: 'pass', blockingItems: [] });
+        const expected = [headers, clean, [...raw.slice(0, 4), replacement]];
+        expect(parseCsv(decodeCsv(fixed.fixedCsvBytes!).text).records.map(record => record.cells)).toEqual(expected);
+        expect(openWorkbook(fixed.buildFixedXlsx!()).readSheets()[0].rows.map(row => row.cells.map(cell => cell.value))).toEqual(expected);
+      },
+    ), { seed: seed + 4508, numRuns: 200 });
+  }, 120_000);
+
+  it('accounts for 6,000 distinct added accepted cases with zero discards', () => {
+    const added = {
+      accepted: fuzzExecutions.accepted - prior.accepted,
+      discarded: fuzzExecutions.discarded - prior.discarded,
+      properties: fuzzExecutions.properties - prior.properties,
+    };
+    expect(added).toEqual({ accepted: 6_000, discarded: 0, properties: 9 });
+    expect(sourceInputs.size).toBe(added.accepted);
+    console.info(`P7-IM deterministic fuzz: ${added.accepted} distinct accepted, ${added.discarded} discarded across ${added.properties} properties.`);
+  });
+});
+
+it('accounts for all 112,360 previously seeded executions without skips', () => {
+  expect(fuzzExecutions).toEqual({ accepted: 112_360, discarded: 0, properties: 185 });
+});
+
+describe('R1-FIX-IM seeded source and artifact replay', () => {
+  let prior: typeof fuzzExecutions;
+  beforeAll(() => { prior = { ...fuzzExecutions }; });
+  const sourceInputs = new Set<string>();
+  const identity = fc.uuid();
+  const csvMatrix = (output: Uint8Array) => {
+    expect(Array.from(output.subarray(0, 3))).toEqual([0xef, 0xbb, 0xbf]);
+    const records = parseCsv(decodeCsv(output).text).records;
+    expect(records.some(record => record.parseError)).toBe(false);
+    return records.map(({ cells }) => cells);
+  };
+  const xlsxMatrix = (output: Uint8Array) => openWorkbook(output).readSheets()[0].rows.map(({ cells }) => cells.map(({ value }) => value));
+  const reviewCopy: SimpleReviewXlsxCopy = {
+    sheetName: 'Review', rowHeader: 'Row', actionHeader: 'Action', columnHeader: 'Column', detailsHeader: 'Details',
+    formatTitle: item => item.code, formatDetail: item => item.detail,
+  };
+
+  it('holds 800 malformed bank records after unrelated edits or skips and retains their original bytes', async () => {
+    await checkAsyncFuzz(fc.asyncProperty(
+      identity, fc.constantFrom('\r\n', '\n', '\r'), fc.boolean(), fc.nat({ max: 99_999 }),
+      async (id, newline, skip, amount) => {
+        const raw = [
+          'Date,Amount,Description', 'bad,20.00,Coffee', `2026-10-01,5.00,"Unclosed ${id}`,
+          `2026-10-02,${cents(BigInt(amount + 1))},Independent` + newline,
+        ].join(newline);
+        sourceInputs.add(raw);
+        const source = { filename: 'bank.csv', bytes: bytes(raw) };
+        const options = skip ? { skippedRows: [2] } : { edits: [{ row: 2, column: 'Date', value: '2026-09-30' }] };
+        const held = await analyzeSimpleFile(source, options);
+        expect(held).toMatchObject({ platform: 'quickbooks-bank', status: 'blocked', fixedCsvBytes: null, buildFixedXlsx: null,
+          rollbackCsvBytes: source.bytes, rollbackFilename: source.filename });
+        expect(held.blockingItems).toContainEqual(expect.objectContaining({ row: 3, endRow: 4 }));
+        expect(xlsxMatrix(held.buildReviewXlsx(reviewCopy)).some(line => line[0] === '3–4' && Boolean(line[1]))).toBe(true);
+      },
+    ), { seed: seed + 4600, numRuns: 800 });
+  }, 120_000);
+
+  it('replays 800 canonical source tables against CSV and XLSX across delimiters, encodings, and BOMs', async () => {
+    await checkAsyncFuzz(fc.asyncProperty(
+      identity, fc.constantFrom(',', ';', '\t'), fc.constantFrom('utf-8', 'utf-8-bom', 'utf-16le', 'utf-16be'),
+      fc.constantFrom('Blue, white', 'Tea; cup', 'Café', 'شاي', '茶杯', 'Tea "set"'), fc.nat({ max: 99_999 }),
+      async (id, delimiter, encoding, title, amount) => {
+        const header = ['Handle', 'Title', 'Variant SKU', 'Variant Price'];
+        const row = [`tea-${id}`, title, String(amount).padStart(7, '0'), cents(BigInt(amount + 100))];
+        const raw = Papa.unparse([['Supplier: Central'], header, row], { delimiter, newline: '\n' });
+        sourceInputs.add(raw);
+        const wide = encoding === 'utf-16le' || encoding === 'utf-16be';
+        const data = wide ? Buffer.from('\ufeff' + raw, 'utf16le') : bytes((encoding === 'utf-8-bom' ? '\ufeff' : '') + raw);
+        if (encoding === 'utf-16be' && Buffer.isBuffer(data)) data.swap16();
+        const filename = delimiter === '\t' ? 'wide.tsv' : 'wide.csv';
+        const checked = await analyzeSimpleFile({ filename, bytes: data });
+        expect(checked).toMatchObject({ detectedEncoding: encoding, status: 'pass', platform: 'shopify-products', blockingItems: [], rollbackCsvBytes: data });
+        expect(checked.fixedGroups).toContainEqual(expect.objectContaining({ code: 'leading-banner-rows', count: 1 }));
+        expect(csvMatrix(checked.fixedCsvBytes!)).toEqual([header, row]);
+        expect(xlsxMatrix(checked.buildFixedXlsx!())).toEqual([header, row]);
+      },
+    ), { seed: seed + 4601, numRuns: 800 });
+  }, 120_000);
+
+  it('replays 800 modern Shopify edits without touching the earlier comparison-price column', async () => {
+    await checkAsyncFuzz(fc.asyncProperty(
+      identity, fc.array(fc.constantFrom('Supplier: Central', 'Notes: October', 'Report: current prices'), { maxLength: 4 }),
+      fc.nat({ max: 100_000 }), fc.constantFrom('needs review', 'pending', 'check'),
+      async (id, banners, units, bad) => {
+        const headers = ['Handle', 'Title', 'SKU', 'Compare-at price', 'Price'];
+        const row = [`tea-${id}`, 'Tea', String(units).padStart(7, '0'), cents(BigInt(units + 200)), bad];
+        const sourceLine = banners.length + 2;
+        const raw = serializeCsvRecords([...banners.map(label => [label]), headers, row], 'shopify-products');
+        sourceInputs.add(raw);
+        const source = { filename: 'modern.csv', bytes: bytes(raw) };
+        const held = await analyzeSimpleFile(source);
+        expect(held).toMatchObject({ status: 'blocked', fixedCsvBytes: null, buildFixedXlsx: null });
+        expect(held.blockingItems).toContainEqual(expect.objectContaining({ row: sourceLine, column: 'Price', rawToken: bad, canEdit: true }));
+        const price = cents(BigInt(units + 100));
+        const fixed = await analyzeSimpleFile(source, { edits: [{ row: sourceLine, column: 'Price', value: price }] });
+        const expected = [['Handle', 'Title', 'Variant SKU', 'Variant Compare At Price', 'Variant Price'], [...row.slice(0, 4), price]];
+        expect(fixed).toMatchObject({ status: 'pass', blockingItems: [] });
+        expect(csvMatrix(fixed.fixedCsvBytes!)).toEqual(expected);
+        expect(xlsxMatrix(fixed.buildFixedXlsx!())).toEqual(expected);
+      },
+    ), { seed: seed + 4602, numRuns: 800 });
+  }, 120_000);
+
+  it('keeps 800 control characters and literal Excel-escape strings reversible or holds the exact Notes cell', async () => {
+    await checkAsyncFuzz(fc.asyncProperty(
+      identity, fc.array(fc.constantFrom('\u0001', '\u000b', '\u000c', '\u001f', '_x000B_', '_x005F_', '茶', 'شاي', '🎁'),
+        { minLength: 1, maxLength: 8 }),
+      async (id, fragments) => {
+        const title = `North${fragments.join('')}${id}South`;
+        const expected = [['Code', 'Notes'], ['00017', title]];
+        const raw = serializeCsvRecords(expected, 'shopify-products');
+        sourceInputs.add(raw);
+        const data = bytes(raw);
+        const checked = await analyzeSimpleFile({ filename: 'text.csv', bytes: data });
+        if (checked.status === 'blocked') {
+          expect(checked).toMatchObject({ fixedCsvBytes: null, buildFixedXlsx: null, rollbackCsvBytes: data });
+          expect(checked.blockingItems).toContainEqual(expect.objectContaining({ row: 2, column: 'Notes' }));
+        } else {
+          expect(csvMatrix(checked.fixedCsvBytes!)).toEqual(expected);
+          expect(xlsxMatrix(checked.buildFixedXlsx!())).toEqual(expected);
+        }
+      },
+    ), { seed: seed + 4603, numRuns: 800 });
+  }, 120_000);
+
+  it('keeps 800 cross-platform P4 review positions and replays corrected exports from original locations', async () => {
+    const platformHeaders = {
+      'shopify-products': ['Handle', 'Title', 'Variant SKU', 'Variant Price'],
+      'salla-v1': ['Product ID', 'اسم المنتج', 'SKU', 'Price'],
+      'zid-v1': ['Product ID', 'اسم المنتج بالعربي', 'SKU', 'Price'],
+    };
+    await checkAsyncFuzz(fc.asyncProperty(
+      identity, fc.constantFrom('shopify-products', 'salla-v1', 'zid-v1'), fc.constantFrom(',', ';', '\t'),
+      fc.array(fc.constantFrom('Supplier: Central', 'Notes: October', 'Report: current prices'), { maxLength: 4 }), fc.nat({ max: 10_000 }),
+      async (id, platform, delimiter, banners, units) => {
+        const headers = platformHeaders[platform];
+        const clean = [`tea-${id}`, 'Blue\r\nWhite', '00017', '12.00'];
+        const flagged = [`bowl-${id}`, 'Bowl', '00018', 'check'];
+        const raw = Papa.unparse([...banners.map(label => [label]), headers, clean, flagged], { delimiter, newline: '\n' });
+        sourceInputs.add(raw);
+        const source = { filename: delimiter === '\t' ? 'supplier.tsv' : 'supplier.csv', bytes: bytes(raw) };
+        const flaggedLine = banners.length + 4;
+        const column = headers[3];
+        const held = await analyzeSimpleFile(source);
+        expect(held).toMatchObject({ status: 'blocked', platform, rowCount: 2, blockedRowCount: 1, fixedCsvBytes: null, buildFixedXlsx: null });
+        expect(held.blockingItems).toContainEqual(expect.objectContaining({ row: flaggedLine, column }));
+        const review = xlsxMatrix(held.buildReviewXlsx(reviewCopy));
+        expect(review[1].slice(0, 3)).toEqual([String(flaggedLine), expect.any(String), column]);
+        expect(review[2][0]).toBe(String(flaggedLine - 2));
+        const price = cents(BigInt(units + 100));
+        const fixed = await analyzeSimpleFile(source, { edits: [{ row: flaggedLine, column, value: price }] });
+        expect(fixed).toMatchObject({ status: 'pass', blockingItems: [] });
+        const expected = [headers, clean, [...flagged.slice(0, 3), price]];
+        expect(csvMatrix(fixed.fixedCsvBytes!)).toEqual(expected);
+        expect(xlsxMatrix(fixed.buildFixedXlsx!())).toEqual(expected);
+      },
+    ), { seed: seed + 4604, numRuns: 800 });
+  }, 120_000);
+
+  it('accounts for 4,000 distinct added accepted cases with zero discards', () => {
+    const added = {
+      accepted: fuzzExecutions.accepted - prior.accepted,
+      discarded: fuzzExecutions.discarded - prior.discarded,
+      properties: fuzzExecutions.properties - prior.properties,
+    };
+    expect(added).toEqual({ accepted: 4_000, discarded: 0, properties: 5 });
+    expect(sourceInputs.size).toBe(added.accepted);
+    console.info(`R1-FIX-IM deterministic fuzz: ${added.accepted} distinct accepted, ${added.discarded} discarded across ${added.properties} properties.`);
+  });
+});
+
+it('accounts for all 116,360 seeded executions without skips', () => {
+  expect(fuzzExecutions).toEqual({ accepted: 116_360, discarded: 0, properties: 190 });
   console.info(`Deterministic fuzz total: ${fuzzExecutions.accepted} accepted, ${fuzzExecutions.discarded} discarded across ${fuzzExecutions.properties} properties.`);
 });

@@ -211,7 +211,7 @@ function scanRecord(
 
 export function scanMenaCatalog(
   file: MenaCatalogSource, preset: MenaCatalogPreset, sourceRole: MenaCatalogDiagnostic['sourceRole'],
-  onProgress?: (progress: MenaCatalogProgress) => void, edits?: CatalogCellEdits,
+  onProgress?: (progress: MenaCatalogProgress) => void, edits?: CatalogCellEdits, diagnosticLimit = maxDiagnostics,
 ): CatalogScan {
   const retained: Record<MenaCatalogDiagnostic['severity'], MenaCatalogDiagnostic[]> = {
     BLOCKER: [], REVIEW_REQUIRED: [], SAFE_AUTO_FIX: [],
@@ -232,7 +232,7 @@ export function scanMenaCatalog(
     }
     if (row && severity === 'BLOCKER') row.blocked = true;
     if (row && severity === 'REVIEW_REQUIRED') row.review = true;
-    if (retained[severity].length === maxDiagnostics) return;
+    if (retained[severity].length >= diagnosticLimit) return;
     retained[severity].push({ ...details, sourceRole, sourceFile: file.filename, rowNumber: row?.record.line ?? header?.line ?? 1,
       sku: row?.sku ?? '', variant: row?.variant ?? '' });
   };
@@ -241,7 +241,7 @@ export function scanMenaCatalog(
   const scan: CatalogScan = {
     file, header, priceColumn: -1, rowCount: 0, rowCountKnown: false, rows: [], counts, categoryCounts, fileFixes, add,
     columns, skuGroups: bySku,
-    get diagnostics() { return menaSeverityOrder.flatMap(severity => retained[severity]).slice(0, maxDiagnostics); },
+    get diagnostics() { return menaSeverityOrder.flatMap(severity => retained[severity]).slice(0, diagnosticLimit); },
   };
   const block = (code: string, column: string, message: string) => add({ severity: 'BLOCKER', code, column, message });
   if (file.bytes.byteLength > maxMenaCatalogSourceBytes) {
