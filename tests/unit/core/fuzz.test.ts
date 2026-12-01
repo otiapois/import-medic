@@ -17,6 +17,7 @@ import { parseBigCommerceBaseline } from '../../../src/core/bigcommerce-price-di
 import { SIGNOFF_ACCENTS, brandSignoffHtml, type SignoffBrand } from '../../../src/core/branding/signoff-brand';
 import { brandCatalogMigrationReports, buildCatalogMigration, type CatalogPlatform } from '../../../src/core/catalog-migrator/engine';
 import { auditCatalogHygiene, validateGtin } from '../../../src/core/catalog-hygiene/engine';
+import { auditMediaAndStock } from '../../../src/core/catalog/media-stock-guard';
 import { allocateLandedCost, allocationMethods } from '../../../src/core/landed-cost/allocator';
 import { readInvoice } from '../../../src/core/landed-cost/source';
 import { mergeMultiFiles } from '../../../src/core/merge/multi-file-merger';
@@ -35,6 +36,7 @@ import { createInlineRepairLedger } from '../../../src/core/inline-repair/engine
 import { buildInventorySync } from '../../../src/core/inventory-sync/engine';
 import { buildOrderPicklist, orderPicklistChannels, type OrderPicklistChannel } from '../../../src/core/order-picklist/engine';
 import { inventoryIdentity, readInventoryBaseline } from '../../../src/core/inventory-sync/source';
+import { auditPriceGuardrails } from '../../../src/core/pricing/price-guardrails';
 import { buildPromoCampaign, type PromoCampaignOptions } from '../../../src/core/promo-campaign/engine';
 import { buildPurchaseOrder } from '../../../src/core/purchase-order/engine';
 import { readPurchaseOrderInventory } from '../../../src/core/purchase-order/source';
@@ -80,7 +82,7 @@ import { buildWholesalePriceList, type WholesaleOptions, type WholesaleTier } fr
 import { readWholesaleBaseline } from '../../../src/core/wholesale-pricelist/source';
 import type { WholesaleIssue } from '../../../src/core/wholesale-pricelist/types';
 import { LAUNCH_ROUTES } from '../../../src/web/seo/routes';
-import { analyzeSimpleFile } from '../../../src/web/workbench/simpleHomeEngine';
+import { analyzeSimpleFile, type SimpleReviewXlsxCopy } from '../../../src/web/workbench/simpleHomeEngine';
 import { buildSimpleXlsx } from '../../../src/web/workbench/simpleXlsxExport';
 import { syntheticBomBaseline } from './bom-fixtures';
 
@@ -4398,8 +4400,15 @@ describe('P3-IM seeded byte replay', () => {
         expect(initial).toMatchObject({ status: 'blocked', fixedCsvBytes: null });
         const blocker = initial.blockingItems.find(item => item.titleKey === 'price-invalid');
         expect(blocker).toMatchObject({ row: 2, column: 'Variant Price', canEdit: true });
-        const value = cents(amount);
-        const edits = [{ row: blocker!.row, column: blocker!.column, value }];
+        const location = { row: blocker!.row, column: blocker!.column };
+        if (amount === 0n) {
+          const zeroEdit = await analyzeSimpleFile(source, { edits: [{ ...location, value: '0.00' }] });
+          expect(zeroEdit).toMatchObject({ status: 'blocked', fixedCsvBytes: null, buildFixedXlsx: null,
+            blockingItems: [{ ...location, code: 'active-zero-price', rawToken: '0.00', canEdit: true }],
+            rollbackCsvBytes: source.bytes });
+        }
+        const value = cents(amount === 0n ? 1n : amount);
+        const edits = [{ ...location, value }];
         const applied = await analyzeSimpleFile(source, { edits });
         expect(applied).toMatchObject({ status: 'pass', blockingItems: [] });
         expect(parseCsv(decodeCsv(applied.fixedCsvBytes!).text).records.map(({ cells }) => cells))
@@ -4725,7 +4734,302 @@ describe('P4-IM seeded header and variant replay', () => {
   });
 });
 
-it('accounts for all 96,360 seeded executions without skips', () => {
-  expect(fuzzExecutions).toEqual({ accepted: 96_360, discarded: 0, properties: 162 });
+describe('P5-IM seeded catalog guardrail replay', () => {
+  let prior: typeof fuzzExecutions;
+  beforeAll(() => { prior = { ...fuzzExecutions }; });
+
+  const firstLine = fc.integer({ min: 2, max: 1_000_000 });
+  const gap = fc.integer({ min: 1, max: 400 });
+  const amount = fc.bigInt({ min: 10n, max: 999_999_999_999_999_999_999n });
+  const scale = fc.integer({ min: 3, max: 40 });
+  const digitFamily = fc.constantFrom('٠١٢٣٤٥٦٧٨٩', '۰۱۲۳۴۵۶۷۸۹');
+  const noteLabel = fc.constantFrom('Notes:', 'ملاحظات:', '备注：');
+  const reviewCopy: SimpleReviewXlsxCopy = {
+    sheetName: 'Source review', rowHeader: 'Row', actionHeader: 'Action', columnHeader: 'Column', detailsHeader: 'Details',
+    formatTitle: item => item.code, formatDetail: item => String(item.row),
+  };
+  const decimal = (units: bigint, places: number) => {
+    const digits = String(units).padStart(places + 1, '0');
+    return `${digits.slice(0, -places)}.${digits.slice(-places)}`;
+  };
+  const localDigits = (value: string, family: string) => value.replace(/[0-9]/g, digit => family[Number(digit)]);
+
+  it('compares sale and compare-at tokens exactly around equality without cent rounding', () => {
+    checkFuzz(fc.property(
+      amount, scale, firstLine, gap, fc.boolean(), fc.constantFrom(
+        ['Variant Price', 'Variant Compare At Price', 'Regular Price', 'Sale Price'],
+        ['السعر', 'السعر قبل الخصم', 'السعر العادي', 'السعر المخفض'],
+        ['售价', '原价', '常规价格', '促销价'],
+      ),
+      (major, places, line, stride, reverse, [price, compareAt, regular, sale]) => {
+        const units = major * 10n ** BigInt(places) + 23n;
+        const base = decimal(units, places);
+        const below = decimal(units - 1n, places);
+        const above = decimal(units + 1n, places);
+        const ordered = (values: string[]) => reverse ? values.reverse() : values;
+        const rows = [below, `${base}0`, above, ''].map((value, index) => ({
+          line: line + index * stride, cells: ordered([base, value]),
+        }));
+        expect(auditPriceGuardrails({ headers: ordered([price, compareAt]), rows })).toEqual([
+          expect.objectContaining({ code: 'inverted-compare-at-price', rowNumber: line, column: compareAt, rawValue: below }),
+        ]);
+        for (const regularHeader of [regular, price]) {
+          expect(auditPriceGuardrails({ headers: ordered([regularHeader, sale]), rows })).toEqual([
+            expect.objectContaining({ code: 'invalid-sale-price', rowNumber: rows[1].line, column: sale, rawValue: `${base}0` }),
+            expect.objectContaining({ code: 'invalid-sale-price', rowNumber: rows[2].line, column: sale, rawValue: above }),
+          ]);
+        }
+      },
+    ), { seed: seed + 4300, numRuns: 800 });
+  });
+
+  it('holds only subcost selling prices and discounts at or beyond the exact 80 percent boundary', () => {
+    checkFuzz(fc.property(amount, scale, firstLine, gap, fc.boolean(), (major, places, line, stride, useSale) => {
+      const units = major * 10n ** BigInt(places) + 23n;
+      const price = decimal(units, places);
+      const regular = decimal(2n * units, places);
+      const headers = ['Price', 'Compare-at price', 'Cost per item', 'Sale Price'];
+      const rows = [
+        [price, decimal(5n * units - 1n, places), decimal(units - 1n, places), ''],
+        [price, decimal(5n * units, places), `${price}0`, ''],
+        [price, decimal(5n * units + 1n, places), '', ''],
+        [useSale ? regular : price, '', decimal(units + 1n, places), useSale ? price : ''],
+        ['not-a-price', '1', '2', ''],
+        ['1,234', '900', '900', ''],
+      ].map((cells, index) => ({ line: line + index * stride, cells }));
+      expect(auditPriceGuardrails({ headers, rows })).toEqual([
+        expect.objectContaining({ code: 'extreme-discount', rowNumber: rows[1].line, column: headers[1], rawValue: rows[1].cells[1] }),
+        expect.objectContaining({ code: 'extreme-discount', rowNumber: rows[2].line, column: headers[1], rawValue: rows[2].cells[1] }),
+        expect.objectContaining({ code: 'below-cost-price', rowNumber: rows[3].line, column: useSale ? headers[3] : headers[0], rawValue: price }),
+      ]);
+    }), { seed: seed + 4301, numRuns: 800 });
+  });
+
+  it('inherits only the exact contiguous Shopify parent status and holds active zero at its own row', () => {
+    checkFuzz(fc.property(firstLine, gap, scale, fc.nat(999_999), fc.boolean(), (line, stride, places, id, archiveFirst) => {
+      const unavailable = archiveFirst ? ' ARCHIVED ' : 'DrAfT';
+      const handle = `set-${id}`;
+      const zero = decimal(0n, places);
+      const headers = ['Handle', 'Status', 'Variant Price'];
+      const rows = [
+        [handle, unavailable, zero],
+        [handle, '', zero],
+        [handle, 'active', zero],
+        [handle, ' ', zero],
+        [handle.toUpperCase(), '', zero],
+        [handle, '', zero],
+        [`other-${id}`, 'unknown', zero],
+        [`healthy-${id}`, 'active', decimal(1n, places)],
+      ].map((cells, index) => ({ line: line + index * stride, cells }));
+      const finding = (index: number) => expect.objectContaining({
+        code: 'active-zero-price', rowNumber: rows[index].line, column: headers[2], rawValue: zero,
+      });
+      expect(auditPriceGuardrails({ platform: 'shopify-products', headers, rows })).toEqual([2, 4, 5, 6].map(finding));
+      expect(auditPriceGuardrails({ platform: 'shopify-products', headers: [headers[0], headers[2]],
+        rows: rows.map(({ line: row, cells }) => ({ line: row, cells: [cells[0], cells[2]] })) })).toEqual(
+        [0, 1, 2, 3, 4, 5, 6].map(finding),
+      );
+      expect(auditPriceGuardrails({ platform: 'generic-csv', headers, rows })).toEqual([1, 2, 3, 4, 5, 6].map(finding));
+    }), { seed: seed + 4302, numRuns: 650 });
+  });
+
+  it('normalizes both digit families only in recognized numbers before applying relational guards', () => {
+    checkFuzz(fc.property(
+      firstLine, fc.nat(999_999), digitFamily, fc.constantFrom(
+        ['Variant Price', 'Variant Compare At Price', 'Cost per item', 'Variant Inventory Qty'],
+        ['السعر', 'السعر قبل الخصم', 'تكلفة الوحدة', 'المخزون'],
+        ['单价', '原价', '成本', '库存'],
+      ),
+      (line, id, family, [price, compareAt, cost, stock]) => {
+        const headers = [price, compareAt, cost, stock, 'SKU', 'Barcode', 'Name', 'Image Alt Text', 'Fee', 'Amount', 'Stock Notes'];
+        const numbers = [`${id + 1}.0100`, `${id + 1}.0099`, `${id + 1}.0110`, `00${id}`];
+        const arabic = numbers.map(value => localDigits(value, family));
+        const text = ['00123-' + localDigits(String(id), family), localDigits('001092', family),
+          `Tea ${arabic[0]}`, `Image ${arabic[3]}`, arabic[0], arabic[0], arabic[3]];
+        const rows = [{ line, cells: Object.freeze([...arabic, ...text]) }];
+        const normalized = auditMediaAndStock({ headers, rows });
+        expect(normalized.issues).toEqual([]);
+        expect(normalized.rows).toEqual([{ line, cells: [...numbers, ...text] }]);
+        expect(rows[0].cells).toEqual([...arabic, ...text]);
+        expect(normalized.fixes).toEqual(numbers.map((after, column) => expect.objectContaining({
+          code: 'arabic-indic-digits', rowNumber: line, column: headers[column], before: arabic[column], after,
+        })));
+        const issues = auditPriceGuardrails({ headers, rows: normalized.rows });
+        expect(issues.map(({ code, rowNumber, column, rawValue }) => [code, rowNumber, column, rawValue]).sort()).toEqual([
+          ['below-cost-price', line, price, numbers[0]], ['inverted-compare-at-price', line, compareAt, numbers[1]],
+        ]);
+      },
+    ), { seed: seed + 4303, numRuns: 750 });
+  });
+
+  it('distinguishes complete image URLs, malformed paths, integral stock, and Zid infinite stock', () => {
+    checkFuzz(fc.property(
+      firstLine, gap, fc.nat(999_999), fc.constantFrom(' ', '\t', '\u00a0'),
+      fc.constantFrom('relative', 'protocol-relative', 'data', 'file', 'credentials', 'embedded-space', 'bad-host'),
+      fc.constantFrom('fraction', 'negative', 'grouped', 'scientific', 'spaces'),
+      (line, stride, id, padding, pathKind, stockKind) => {
+        const url = `https://example.invalid/cup-%2F${id}.jpg?size=2&order=%2B01#catalog`;
+        const invalidUrl = {
+          relative: `images/cup-${id}.jpg`, 'protocol-relative': `//example.invalid/cup-${id}.jpg`,
+          data: `data:image/png;base64,AA${id}`, file: `file:///d:/cup-${id}.jpg`,
+          credentials: `https://user:pass@example.invalid/cup-${id}.jpg`,
+          'embedded-space': `https://example.invalid/cup ${id}.jpg`, 'bad-host': `https://[broken-${id}/cup.jpg`,
+        }[pathKind];
+        const invalidStock = {
+          fraction: `${id}.0`, negative: `-${id + 1}`, grouped: `${id + 1},000`, scientific: `${id + 1}e2`, spaces: ` ${id} `,
+        }[stockKind];
+        const headers = ['Product image URL', 'Stock', 'SKU'];
+        const rows = [
+          [`${padding}${url}${padding}`, `00${id}`, '0001'],
+          [invalidUrl, '', '0002'],
+          ['', invalidStock, '0003'],
+          [url, 'infinite', '0004'],
+          ['', 'unlimited', '0005'],
+        ].map((cells, index) => ({ line: line + index * stride, cells }));
+        const zid = auditMediaAndStock({ headers, rows, platform: 'zid-v1' });
+        expect(zid.rows).toEqual([{ line, cells: [url, `00${id}`, '0001'] }, ...rows.slice(1)]);
+        expect(zid.fixes).toEqual([expect.objectContaining({ code: 'image-url-whitespace', rowNumber: line,
+          column: headers[0], before: rows[0].cells[0], after: url })]);
+        const imageIssue = expect.objectContaining({ code: 'invalid-image-path', rowNumber: rows[1].line,
+          column: headers[0], rawValue: invalidUrl });
+        const stockIssue = (index: number) => expect.objectContaining({ code: 'invalid-stock-quantity',
+          rowNumber: rows[index].line, column: headers[1], rawValue: rows[index].cells[1] });
+        expect(zid.issues).toEqual([imageIssue, stockIssue(2), stockIssue(4)]);
+        expect(auditMediaAndStock({ headers, rows, platform: 'generic-csv' }).issues).toEqual([
+          imageIssue, stockIssue(2), stockIssue(3), stockIssue(4),
+        ]);
+        const nativeStock = 'Inventory quantity';
+        const shopify = auditMediaAndStock({ platform: 'shopify-products', headers: [nativeStock], rows: [
+          { line, cells: [` ${id} `] }, { line: line + stride, cells: ['infinite'] },
+        ] });
+        expect(shopify.issues).toEqual([expect.objectContaining({ code: 'invalid-stock-quantity',
+          rowNumber: line + stride, column: nativeStock, rawValue: 'infinite' })]);
+      },
+    ), { seed: seed + 4304, numRuns: 600 });
+  });
+
+  it('checks CSV lines after supplier notes and a multiline title, then releases an exact edited catalog', async () => {
+    const headers = ['Handle', 'Title', 'Option1 Name', 'Option1 Value', 'Variant SKU', 'Variant Price',
+      'Variant Compare At Price', 'Cost per item', 'Image Src', 'Variant Inventory Qty'];
+    await checkAsyncFuzz(fc.asyncProperty(
+      fc.array(noteLabel, { minLength: 1, maxLength: 8 }), fc.nat(999_999), digitFamily,
+      fc.constantFrom('Tea set', 'طقم شاي', '茶具'), fc.constantFrom('\n', '\r\n'), fc.boolean(),
+      async (notes, id, family, title, newline, bom) => {
+        const base = id + 10;
+        const handle = `tea-set-${id}`;
+        const url = `https://example.invalid/tea-${id}.jpg?size=2&view=front`;
+        const first = [handle, `${title},${newline}20 cm`, 'Color', 'Ocean Blue', `000${id}1`,
+          localDigits(`${base}.50`, family), '', `${base}.25`, ` ${url} `, localDigits('007', family)];
+        const second = [handle, '', '', ' ocean  blue ', `000${id}2`, `${base + 2}.50`,
+          localDigits(`${base + 2}.49`, family), '', `pictures/${id}.jpg`, '1.5'];
+        const prefix = notes.map((label, index) => [`${label} catalog ${index}, ${id}`]);
+        const source = { filename: `supplier-${id}.csv`, bytes: bytes((bom ? '\uFEFF' : '') +
+          Papa.unparse([...prefix, headers, first, second], { newline })) };
+        const cleanLine = notes.length + 2;
+        const flaggedLine = cleanLine + 2;
+        const held = await analyzeSimpleFile(source);
+        expect(held).toMatchObject({ status: 'blocked', platform: 'shopify-products', rowCount: 2, blockedRowCount: 1,
+          fixedCsvBytes: null, buildFixedXlsx: null, rollbackCsvBytes: source.bytes });
+        expect(held.fixedGroups).toContainEqual(expect.objectContaining({ code: 'leading-banner-rows', count: notes.length }));
+        expect(held.blockingItems).toHaveLength(4);
+        expect(held.blockingItems).toEqual(expect.arrayContaining([
+          expect.objectContaining({ code: 'variant-duplicate-options', row: flaggedLine, column: headers[3],
+            rawToken: second[3], relatedRow: cleanLine, canEdit: true }),
+          expect.objectContaining({ code: 'inverted-compare-at-price', row: flaggedLine, column: headers[6], rawToken: second[6], canEdit: true }),
+          expect.objectContaining({ code: 'invalid-image-path', row: flaggedLine, column: headers[8], rawToken: second[8], canEdit: true }),
+          expect.objectContaining({ code: 'invalid-stock-quantity', row: flaggedLine, column: headers[9], rawToken: second[9], canEdit: true }),
+        ]));
+        const [sheet] = openWorkbook(held.buildReviewXlsx(reviewCopy)).readSheets(reviewCopy.sheetName);
+        expect(sheet.rows.map(({ cells }) => cells.map(({ value }) => value))).toEqual([
+          ['Row', 'Action', 'Column', 'Details', ...headers],
+          [String(flaggedLine), expect.any(String), expect.any(String), expect.any(String), ...second],
+          [String(cleanLine), '', '', '', ...first],
+        ]);
+        expect(sheet.rows[1].cells[1].value?.split(' | ').sort()).toEqual([
+          'invalid-image-path', 'invalid-stock-quantity', 'inverted-compare-at-price', 'variant-duplicate-options',
+        ]);
+        expect(sheet.rows[1].cells[8]).toEqual({ value: second[4], kind: 'text' });
+        const wrongLine = await analyzeSimpleFile(source, { edits: [{ row: flaggedLine - 1, column: headers[6], value: `${base + 3}.00` }] });
+        expect(wrongLine.fixedCsvBytes).toBeNull();
+        expect(wrongLine.blockingItems).toEqual(held.blockingItems);
+
+        const edits = [
+          { row: flaggedLine, column: headers[3], value: 'Forest Green' },
+          { row: flaggedLine, column: headers[6], value: localDigits(`${base + 3}.00`, family) },
+          { row: flaggedLine, column: headers[8], value: ` ${url} ` },
+          { row: flaggedLine, column: headers[9], value: localDigits('009', family) },
+        ];
+        const fixed = await analyzeSimpleFile(source, { edits });
+        expect(fixed).toMatchObject({ status: 'pass', rowCount: 2, blockingItems: [], rollbackCsvBytes: source.bytes });
+        expect(parseCsv(decodeCsv(fixed.fixedCsvBytes!).text).records.map(({ cells }) => cells)).toEqual([
+          headers,
+          [...first.slice(0, 5), `${base}.50`, '', first[7], url, '007'],
+          [...second.slice(0, 3), 'Forest Green', second[4], second[5], `${base + 3}.00`, '', url, '009'],
+        ]);
+      },
+    ), { seed: seed + 4305, numRuns: 200 });
+  }, 120_000);
+
+  it('preserves sparse worksheet evidence in the review workbook and verifies both repaired byte formats', async () => {
+    const headers = ['Handle', 'Title', 'Variant SKU', 'Variant Price', 'Cost per item', 'Image Src', 'Variant Inventory Qty'];
+    const part = 'xl/worksheets/sheet1.xml';
+    await checkAsyncFuzz(fc.asyncProperty(
+      fc.array(noteLabel, { minLength: 1, maxLength: 8 }), fc.nat(7), gap, fc.nat(999_999), digitFamily,
+      async (notes, offset, stride, id, family) => {
+        const base = id + 10;
+        const url = `https://example.invalid/cup-%2F${id}.png?part=%2B01&size=2`;
+        const clean = [`cup-${id}`, 'Tea cup', `000${id}1`, `${base}.45`, `${base}.44`, ` ${url} `, localDigits('003', family)];
+        const flagged = [`pot-${id}`, 'طقم شاي 茶具', `000${id}2-${localDigits('012', family)}`,
+          localDigits(`${base}.450000`, family), localDigits(`${base}.450001`, family), url, localDigits('0009', family)];
+        const headerLine = notes.length + offset + 1;
+        const cleanLine = headerLine + stride;
+        const flaggedLine = cleanLine + stride;
+        const matrix = [...notes.map((label, index) => [`${label} catalog ${index}, ${id}`]), headers, clean, flagged];
+        const lines = [...notes.map((_, index) => index + 1), headerLine, cleanLine, flaggedLine];
+        const entries = unzipSync(buildSimpleXlsx('Catalog', matrix[0], matrix.slice(1).map(cells => ({ cells }))));
+        entries[part] = strToU8(strFromU8(entries[part]).replace(/<row r="(\d+)">(.*?)<\/row>/g, (_, ordinal, cells) => {
+          const line = lines[Number(ordinal) - 1];
+          const positioned = cells.replace(/r="([A-Z]+)\d+"/g, (_: string, column: string) => `r="${column}${line}"`);
+          return `<row r="${line}">${positioned}</row>`;
+        }));
+        const source = { filename: `supplier-${id}.xlsx`, bytes: zipSync(entries, { mtime: new Date(2026, 0, 1) }) };
+        const held = await analyzeSimpleFile(source);
+        expect(held).toMatchObject({ status: 'blocked', activeWorksheet: 'Catalog', platform: 'shopify-products', rowCount: 2,
+          blockedRowCount: 1, fixedCsvBytes: null, buildFixedXlsx: null });
+        expect(held.blockingItems).toEqual([expect.objectContaining({ code: 'below-cost-price', row: flaggedLine,
+          column: headers[3], rawToken: flagged[3], canEdit: true })]);
+        const [sheet] = openWorkbook(held.buildReviewXlsx(reviewCopy)).readSheets(reviewCopy.sheetName);
+        expect(sheet.rows.map(({ cells }) => cells.map(({ value }) => value))).toEqual([
+          ['Row', 'Action', 'Column', 'Details', ...headers],
+          [String(flaggedLine), 'below-cost-price', headers[3], `${flaggedLine} [${flagged[3]}]`, ...flagged],
+          [String(cleanLine), '', '', '', ...clean],
+        ]);
+        expect(sheet.rows[1].cells[6]).toEqual({ value: flagged[2], kind: 'text' });
+
+        const fixed = await analyzeSimpleFile(source, {
+          edits: [{ row: flaggedLine, column: headers[4], value: localDigits(`${base}.450000`, family) }],
+        });
+        expect(fixed).toMatchObject({ status: 'pass', rowCount: 2, blockingItems: [] });
+        const expected = [headers, [...clean.slice(0, 5), url, '003'],
+          [...flagged.slice(0, 3), `${base}.450000`, `${base}.450000`, url, '0009']];
+        expect(parseCsv(decodeCsv(fixed.fixedCsvBytes!).text).records.map(({ cells }) => cells)).toEqual(expected);
+        expect(openWorkbook(fixed.buildFixedXlsx!()).readSheets()[0].rows.map(({ cells }) => cells.map(({ value }) => value))).toEqual(expected);
+      },
+    ), { seed: seed + 4306, numRuns: 200 });
+  }, 120_000);
+
+  it('accounts for 4,000 added accepted cases with zero discards', () => {
+    const added = {
+      accepted: fuzzExecutions.accepted - prior.accepted,
+      discarded: fuzzExecutions.discarded - prior.discarded,
+      properties: fuzzExecutions.properties - prior.properties,
+    };
+    expect(added).toEqual({ accepted: 4_000, discarded: 0, properties: 7 });
+    console.info(`P5-IM deterministic fuzz: ${added.accepted} accepted, ${added.discarded} discarded across ${added.properties} properties.`);
+  });
+});
+
+it('accounts for all 100,360 seeded executions without skips', () => {
+  expect(fuzzExecutions).toEqual({ accepted: 100_360, discarded: 0, properties: 169 });
   console.info(`Deterministic fuzz: ${fuzzExecutions.accepted} accepted, ${fuzzExecutions.discarded} discarded across ${fuzzExecutions.properties} properties.`);
 });

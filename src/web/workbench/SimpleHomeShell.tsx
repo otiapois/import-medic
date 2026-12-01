@@ -57,6 +57,8 @@ const FIX_LABELS: Record<SimpleFixedGroup['labelKey'], UiMessage> = {
   'date-amount-normalized': 'Dates & amounts standardized',
   'inline-edited': 'Inline edits applied locally',
   'leading-banner-rows': 'Skipped {count} leading banner rows',
+  'arabic-indic-digits': 'Arabic-Indic digits converted to 0–9',
+  'image-url-whitespace': 'Whitespace trimmed from image URLs',
   'generic-fix': 'Automatic formatting cleanup',
 };
 
@@ -78,6 +80,13 @@ const BLOCKER_TITLES: Record<SimpleBlockingItem['titleKey'], UiMessage> = {
   'variant-duplicate-options': 'Duplicate variant options',
   'variant-missing-option': 'Variant option is missing',
   'variant-missing-parent-title': 'Parent product title is missing',
+  'inverted-compare-at-price': 'Compare-at price is below the selling price',
+  'invalid-sale-price': 'Sale price must be below the regular price',
+  'below-cost-price': 'Selling price is below cost',
+  'active-zero-price': 'Active product has a zero price',
+  'extreme-discount': 'Compare-at price is at least five times the selling price',
+  'invalid-image-path': 'Image path needs a web URL',
+  'invalid-stock-quantity': 'Stock quantity needs a whole number of zero or more',
   'generic-blocker': 'Row needs manual check in source',
 };
 
@@ -375,6 +384,13 @@ export function SimpleHomeShell({
       document.getElementById(`p1-inline-${item.id}`)?.focus();
       return;
     }
+    const guardrailPrice = item.titleKey === 'inverted-compare-at-price' || item.titleKey === 'invalid-sale-price' ||
+      item.titleKey === 'below-cost-price' || item.titleKey === 'active-zero-price' || item.titleKey === 'extreme-discount';
+    if (guardrailPrice && !/^(?:[0-9٠-٩۰-۹]+(?:\.[0-9٠-٩۰-۹]+)?|\.[0-9٠-٩۰-۹]+)$/u.test(raw)) {
+      setInlineErrors(prev => ({ ...prev, [item.id]: 'Enter the verified amount using digits and a period for decimals.' }));
+      document.getElementById(`p1-inline-${item.id}`)?.focus();
+      return;
+    }
     if (item.titleKey === 'price-invalid') {
       const cleaned = raw.replace(/^[$€£¥\s]+|[\s,]+$/g, '').replace(/,/g, '');
       const parsedPrice = Number(cleaned);
@@ -506,6 +522,20 @@ export function SimpleHomeShell({
         return t('Enter the verified option value for this variant.');
       case 'variant-missing-parent-title':
         return t('Enter the product title on the first row for this product.');
+      case 'inverted-compare-at-price':
+        return t('Check both values in the source. Enter a compare-at price at least as high as the selling price.');
+      case 'invalid-sale-price':
+        return t('Enter a verified sale price below the regular price.');
+      case 'below-cost-price':
+        return t('Check the original cost and enter the verified selling price.');
+      case 'active-zero-price':
+        return t('Check the verified selling price for this active product.');
+      case 'extreme-discount':
+        return t('Check the source for a misplaced decimal and enter the verified compare-at price.');
+      case 'invalid-image-path':
+        return t('Enter a complete HTTP or HTTPS image address.');
+      case 'invalid-stock-quantity':
+        return t('Enter the verified stock quantity as a whole number of zero or more.');
       case 'sku-scientific':
         return t('Spreadsheet rounded this SKU. Restore the original digits from your source sheet.');
       case 'date-ambiguous':

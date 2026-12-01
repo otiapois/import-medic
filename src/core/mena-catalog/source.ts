@@ -101,15 +101,22 @@ export function canSuffixMenaSku(value: string): boolean {
   return value !== '' && !ambiguousIdentity(value) && !scientific.test(value) && !dateIdentity(value);
 }
 
-export function isMenaImageUrl(value: string): boolean {
-  if (!/^https?:\/\/[^/?#]/i.test(value) || identityControl.test(value) || /[\s\\|;，،；<>"]/u.test(value) || /%(?![0-9a-f]{2})/i.test(value)) return false;
+export function isHttpImageUrl(value: string): boolean {
+  if (!/^https?:\/\/[^/?#]/i.test(value) || /^https?:\/\/[^/?#]*@/i.test(value) ||
+    identityControl.test(value) || /[\s\\<>"]/u.test(value) || /%(?![0-9a-f]{2})/i.test(value)) return false;
   try {
     const url = new URL(value);
     const host = url.hostname.replace(/\.$/, '');
-    return host !== '' && !host.split('.').includes('') && url.username === '' && url.password === '';
+    // A parsed IPv6 address already has validated brackets and components.
+    return host.startsWith('[') || host.length <= 253 &&
+      host.split('.').every(label => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label));
   } catch {
     return false;
   }
+}
+
+export function isMenaImageUrl(value: string): boolean {
+  return !/[|;，،；]/u.test(value) && isHttpImageUrl(value);
 }
 
 function scanRecord(

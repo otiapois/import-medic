@@ -1,5 +1,11 @@
 # Changelog
 
+## v4.4.0 (P5-IM)
+
+- Hold active catalog rows with inverted discounts, below-cost prices, zero selling prices, or compare-at prices at least five times the selling price. Review findings at their original rows before downloading store files.
+- Convert Arabic-Indic and Extended Arabic-Indic digits in numeric catalog columns and trim valid image links. Hold invalid image paths and negative, fractional, or non-numeric inventory. Keep original rows in the red-marked review workbook.
+- Keep cold initial entry JS unchanged (`6,068 B` raw / `2.77 kB` gzip) and `13/13` static SEO landings at `0 B` client JS, crossing the **`100,360` fixed-seed fuzz milestone** (`0` discarded) alongside `1,410` unit tests and `382` real Microsoft Edge E2E checks.
+
 ## v4.3.0 (P4-IM)
 
 - On the homepage, detect recognizable catalog or accounting headers within the first 16 rows. Skip confirmed supplier notes and blank rows above the header. Keep the original physical row numbers in the review cards, inline edits, and red-marked workbook.

@@ -6,7 +6,7 @@
 
 [Open Hosted Workbench (GitHub Pages)](https://otiapois.github.io/import-medic/) · [Full Advanced Mode (`?mode=advanced`)](https://otiapois.github.io/import-medic/?mode=advanced) · [SmartBio Tools Mirror](https://www.smartbiocreator.top/tools/import-medic/)
 
-> **New in `v4.3.0`**. The homepage can skip confirmed supplier notes above a recognized header. Variant checks flag duplicate option combinations, missing option values, and missing parent titles within a Shopify handle or explicit Salla or Zid product group. Inline repairs and the review XLSX point to the original rows.
+> **New in `v4.4.0`**. The homepage checks catalog prices, discounts, stock counts, and image links before releasing store files. It converts Arabic-Indic digits in numeric fields and trims valid image links. Review holds in English, Arabic, or Simplified Chinese at their original spreadsheet rows.
 
 ### What broke your import? (5-Second Pain Router)
 

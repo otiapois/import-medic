@@ -1,5 +1,11 @@
 # Subsystem: Platform Import Profiles (`src/core/profiles/`)
 
+## Homepage catalog guardrails
+
+The homepage checks Shopify, Salla, Zid, and generic CSV with recognizable catalog headings. The [price audit](../../src/core/pricing/price-guardrails.ts) compares exact decimal values in matched price, sale, cost, and compare-at columns. For active products, review a compare-at below the selling price, a sale at or above the regular price, selling below cost, a zero selling price, and a compare-at at least five times a positive selling price. Explicit draft and archived rows are exempt from pricing review. Missing optional prices leave their comparisons unavailable.
+
+The [media and stock audit](../../src/core/catalog/media-stock-guard.ts) converts both Arabic-Indic digit families in recognized money and stock cells, keeps text identifiers intact, and trims whitespace around valid HTTP or HTTPS image links. Image and stock holds retain the original text and physical row. Stock uses nonnegative whole units, with the exact Zid unlimited value in its native stock columns.
+
 ## Shopify products
 
 ImportMedic requires `Handle` and `Title` for its combined product and variant workflow. It recognizes current Shopify headings including `URL handle`, `Description`, `SKU`, `Price`, `Compare-at price`, `Published on online store`, and `Product image URL`, alongside legacy headings. Known aliases are mapped to the supported legacy headings. Other columns are retained. Shopify asks for UTF-8 with LF record separators and supports legacy headings. [Shopify product CSV format](https://help.shopify.com/en/manual/products/import-export/using-csv)

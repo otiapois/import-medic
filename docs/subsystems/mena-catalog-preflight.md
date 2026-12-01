@@ -47,6 +47,8 @@ The default homepage can check extra supplier columns that explicitly link varia
 
 The homepage compares used `Variant` or `Option`, `Size`, and `Weight` fields within each provable group. Review duplicates and missing option values at their source rows. The title check requires an identifiable anchor. The regular name, SKU, and price checks still apply per row. All active holds withhold the shop-ready CSV and XLSX.
 
+The homepage also normalizes the two Arabic-Indic digit families in recognized monetary and inventory fields, then runs the catalog price and stock checks. A Zid `Stock` or `المخزون` cell can retain the exact `infinite` token. Image checks use link syntax locally. Confirm image reachability and permissions during store import. [Homepage guardrails](platform-rules.md#homepage-catalog-guardrails)
+
 ## Inline repair
 
 Supported findings on current-file records offer a correction inside the review. Each edit matches the exact existing cell at a physical CSV line and literal header. Embedded line breaks in the target cell require source-file correction.

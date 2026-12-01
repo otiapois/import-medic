@@ -6,7 +6,7 @@
 
 [打开 GitHub Pages 线上工作台](https://otiapois.github.io/import-medic/) · [完整高级工作台 (`?mode=advanced`)](https://otiapois.github.io/import-medic/?mode=advanced) · [SmartBio 国内镜像](https://www.smartbiocreator.top/tools/import-medic/)
 
-> **`v4.3.0` 更新**。首页可跳过确认位于表头之前的供应商说明。Shopify、Salla 和 Zid 的变体检查按明确的商品标识识别重复选项组合、缺失选项值和缺失的主商品标题。行内修改与标红 XLSX 核对表均保留原始行号。
+> **`v4.4.0` 更新**。首页在生成店铺导入文件前检查售价、折扣、库存和图片链接，并将数值字段中的两套阿拉伯-印度数字转换为 0–9，清理有效图片链接两端的空格。中文、英文和阿语核对表均保留原始行号。
 
 ### 5 秒按导入痛点直达
 
