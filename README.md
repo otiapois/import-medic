@@ -6,7 +6,7 @@
 
 [Open Hosted Workbench (GitHub Pages)](https://otiapois.github.io/import-medic/) · [Full Advanced Mode (`?mode=advanced`)](https://otiapois.github.io/import-medic/?mode=advanced) · [SmartBio Tools Mirror](https://www.smartbiocreator.top/tools/import-medic/)
 
-> **New in `v4.4.0`**. The homepage checks catalog prices, discounts, stock counts, and image links before releasing store files. It converts Arabic-Indic digits in numeric fields and trims valid image links. Review holds in English, Arabic, or Simplified Chinese at their original spreadsheet rows.
+> **New in `v4.5.0`**. The homepage checks GS1 barcodes, shipping weights, and repeated handles for standalone products. It holds identifiers in scientific notation and keeps leading zeros in Excel downloads. Review issues in English, Arabic, or Simplified Chinese at their original spreadsheet rows.
 
 ### What broke your import? (5-Second Pain Router)
 

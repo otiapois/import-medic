@@ -6,7 +6,7 @@
 
 [打开 GitHub Pages 线上工作台](https://otiapois.github.io/import-medic/) · [完整高级工作台 (`?mode=advanced`)](https://otiapois.github.io/import-medic/?mode=advanced) · [SmartBio 国内镜像](https://www.smartbiocreator.top/tools/import-medic/)
 
-> **`v4.4.0` 更新**。首页在生成店铺导入文件前检查售价、折扣、库存和图片链接，并将数值字段中的两套阿拉伯-印度数字转换为 0–9，清理有效图片链接两端的空格。中文、英文和阿语核对表均保留原始行号。
+> **`v4.5.0` 更新**。首页检查 GS1 条码、运费重量和独立商品的重复链接标识。科学计数法标识会拦截导出，Excel 下载保留条码和 SKU 的前导零。中文、英文和阿语核对表均保留原始行号。
 
 ### 5 秒按导入痛点直达
 

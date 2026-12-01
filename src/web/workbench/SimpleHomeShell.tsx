@@ -59,6 +59,8 @@ const FIX_LABELS: Record<SimpleFixedGroup['labelKey'], UiMessage> = {
   'leading-banner-rows': 'Skipped {count} leading banner rows',
   'arabic-indic-digits': 'Arabic-Indic digits converted to 0–9',
   'image-url-whitespace': 'Whitespace trimmed from image URLs',
+  'barcode-separators': 'Spaces and dashes removed from valid barcodes',
+  'weight-unit-suffix': 'Matching shipping weight units removed',
   'generic-fix': 'Automatic formatting cleanup',
 };
 
@@ -87,6 +89,13 @@ const BLOCKER_TITLES: Record<SimpleBlockingItem['titleKey'], UiMessage> = {
   'extreme-discount': 'Compare-at price is at least five times the selling price',
   'invalid-image-path': 'Image path needs a web URL',
   'invalid-stock-quantity': 'Stock quantity needs a whole number of zero or more',
+  'scientific-barcode': 'Barcode damaged by spreadsheet formatting',
+  'invalid-gtin-check-digit': 'Barcode check digit is invalid',
+  'invalid-gtin-format': 'Barcode format needs a check',
+  'duplicate-barcode': 'Barcode is shared by different products',
+  'invalid-shipping-weight': 'Shipping weight needs a number of zero or more',
+  'shipping-unit-mismatch': 'Shipping weight unit does not match the column',
+  'duplicate-standalone-handle': 'Standalone products share a handle',
   'generic-blocker': 'Row needs manual check in source',
 };
 
@@ -536,6 +545,29 @@ export function SimpleHomeShell({
         return t('Enter a complete HTTP or HTTPS image address.');
       case 'invalid-stock-quantity':
         return t('Enter the verified stock quantity as a whole number of zero or more.');
+      case 'scientific-barcode':
+        return t('Recover the exact original barcode. The spreadsheet may have rounded its digits.');
+      case 'invalid-gtin-check-digit':
+        if (item.expectedCheckDigit !== undefined) {
+          return t('Expected last digit: {digit}. Check the full barcode against the original before replacing it.', { digit: item.expectedCheckDigit });
+        }
+        return t('Use the exact original barcode with its leading zeros.');
+      case 'invalid-gtin-format':
+        return t('Use the exact original barcode with its leading zeros.');
+      case 'duplicate-barcode':
+        return item.relatedRow === undefined
+          ? t('Use the exact original barcode with its leading zeros.')
+          : t('Also used on row {row}. Enter the verified barcode for this product.', { row: item.relatedRow });
+      case 'invalid-shipping-weight':
+        return t('Check the original weight and enter a nonnegative number.');
+      case 'shipping-unit-mismatch':
+        return item.expectedUnit
+          ? t('This column uses {unit}. Check the original weight unit before entering the verified amount.', { unit: item.expectedUnit })
+          : t('Check the original weight unit before entering an amount for this column.');
+      case 'duplicate-standalone-handle':
+        return item.relatedRow === undefined
+          ? t('Check this cell in your original file and enter the verified value.')
+          : t('Also used on row {row}. Give these standalone products different store handles.', { row: item.relatedRow });
       case 'sku-scientific':
         return t('Spreadsheet rounded this SKU. Restore the original digits from your source sheet.');
       case 'date-ambiguous':

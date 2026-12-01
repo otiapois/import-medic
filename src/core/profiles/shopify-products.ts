@@ -54,7 +54,7 @@ const imageUrl = z.string().regex(/^https?:\/\/[^\s\\]+$/i);
 const status = z.enum(['active', 'draft', 'archived']);
 const published = new Map([['true', 'TRUE'], ['yes', 'TRUE'], ['1', 'TRUE'], ['false', 'FALSE'], ['no', 'FALSE'], ['0', 'FALSE']]);
 
-function slugify(value: string): string {
+export function normalizeShopifyHandle(value: string): string {
   return value.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 }
 
@@ -78,7 +78,7 @@ export function repairShopify(table: Table, journal: Journal): void {
   const handles = groupByCell(validRows, handleIndex);
   const normalizedHandles = new Map<string, string[]>();
   for (const raw of handles.keys()) {
-    const slug = slugify(raw);
+    const slug = normalizeShopifyHandle(raw);
     if (slug === '') continue;
     const incoming = normalizedHandles.get(slug) ?? [];
     incoming.push(raw);
@@ -95,7 +95,7 @@ export function repairShopify(table: Table, journal: Journal): void {
     const line = row.source.line;
     const handle = row.cells[handleIndex];
     const title = row.cells[titleIndex];
-    const slug = slugify(handle);
+    const slug = normalizeShopifyHandle(handle);
     const continuation = handle !== '' && previous === handle;
     if (handle.trim() === '') {
       journal.issue('missing-handle', line, 'Handle', handle, 'Enter the product handle. Repeat it on each variant or image row.', { editable: true });

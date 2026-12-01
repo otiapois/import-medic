@@ -34,7 +34,7 @@ const singleImageHeaders = new Set([
 ]);
 const arabicDigitOrder = '٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹';
 
-function normalizeArabicDigits(value: string): string {
+export function normalizeArabicDigits(value: string): string {
   const normalized = value.replace(/[٠-٩۰-۹]/gu, digit => String(arabicDigitOrder.indexOf(digit) % 10));
   return normalized !== value && guardSpreadsheetCell(normalized) === normalized ? normalized : value;
 }

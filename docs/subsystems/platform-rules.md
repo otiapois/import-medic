@@ -6,6 +6,10 @@ The homepage checks Shopify, Salla, Zid, and generic CSV with recognizable catal
 
 The [media and stock audit](../../src/core/catalog/media-stock-guard.ts) converts both Arabic-Indic digit families in recognized money and stock cells, keeps text identifiers intact, and trims whitespace around valid HTTP or HTTPS image links. Image and stock holds retain the original text and physical row. Stock uses nonnegative whole units, with the exact Zid unlimited value in its native stock columns.
 
+The barcode audit checks supported GS1 widths with Mod 10. Valid codes can lose separator spaces and dashes while keeping every digit. Review flags identify scientific notation in barcodes and SKUs, bad check digits, and a barcode assigned to different catalog records. Check-digit hints require confirmation against the original identifier. An Excel cell with a scientific display format also requires confirmation. Worksheets keep barcode and SKU columns as text in both review and ready exports. [Homepage barcode guard](../../src/core/catalog/barcode-guard.ts)
+
+The shipping audit accepts nonnegative decimal weights and removes a suffix only when it matches the unit declared in the column header. It converts the two Arabic-Indic digit families in supported weight fields and retains the amount's decimal text. Check the source when the unit differs or the heading provides no unit. Repeated handles on independent product rows hold downloads while eligible Shopify variants and linked WooCommerce variations retain their group. [Homepage shipping guard](../../src/core/catalog/shipping-guard.ts)
+
 ## Shopify products
 
 ImportMedic requires `Handle` and `Title` for its combined product and variant workflow. It recognizes current Shopify headings including `URL handle`, `Description`, `SKU`, `Price`, `Compare-at price`, `Published on online store`, and `Product image URL`, alongside legacy headings. Known aliases are mapped to the supported legacy headings. Other columns are retained. Shopify asks for UTF-8 with LF record separators and supports legacy headings. [Shopify product CSV format](https://help.shopify.com/en/manual/products/import-export/using-csv)

@@ -17,7 +17,9 @@ import { parseBigCommerceBaseline } from '../../../src/core/bigcommerce-price-di
 import { SIGNOFF_ACCENTS, brandSignoffHtml, type SignoffBrand } from '../../../src/core/branding/signoff-brand';
 import { brandCatalogMigrationReports, buildCatalogMigration, type CatalogPlatform } from '../../../src/core/catalog-migrator/engine';
 import { auditCatalogHygiene, validateGtin } from '../../../src/core/catalog-hygiene/engine';
+import { auditBarcodes } from '../../../src/core/catalog/barcode-guard';
 import { auditMediaAndStock } from '../../../src/core/catalog/media-stock-guard';
+import { auditShippingAndHandles } from '../../../src/core/catalog/shipping-guard';
 import { allocateLandedCost, allocationMethods } from '../../../src/core/landed-cost/allocator';
 import { readInvoice } from '../../../src/core/landed-cost/source';
 import { mergeMultiFiles } from '../../../src/core/merge/multi-file-merger';
@@ -84,6 +86,7 @@ import type { WholesaleIssue } from '../../../src/core/wholesale-pricelist/types
 import { LAUNCH_ROUTES } from '../../../src/web/seo/routes';
 import { analyzeSimpleFile, type SimpleReviewXlsxCopy } from '../../../src/web/workbench/simpleHomeEngine';
 import { buildSimpleXlsx } from '../../../src/web/workbench/simpleXlsxExport';
+import { gs1CheckDigit } from '../../core/p6-catalog-fixtures';
 import { syntheticBomBaseline } from './bom-fixtures';
 
 
@@ -5032,4 +5035,265 @@ describe('P5-IM seeded catalog guardrail replay', () => {
 it('accounts for all 100,360 seeded executions without skips', () => {
   expect(fuzzExecutions).toEqual({ accepted: 100_360, discarded: 0, properties: 169 });
   console.info(`Deterministic fuzz: ${fuzzExecutions.accepted} accepted, ${fuzzExecutions.discarded} discarded across ${fuzzExecutions.properties} properties.`);
+});
+
+describe('P6-IM seeded barcode, shipping weight and handle replay', () => {
+  let prior: typeof fuzzExecutions;
+  beforeAll(() => { prior = { ...fuzzExecutions }; });
+
+  const platform = 'shopify-products';
+  const firstLine = fc.integer({ min: 2, max: 1_000_000 });
+  const gap = fc.integer({ min: 1, max: 400 });
+  const productId = fc.nat(999_999);
+  const asGtin = (payload: string) => payload + gs1CheckDigit(payload);
+
+  it('checks independent GS1 values, exact leading zeros and only safe barcode separators', () => {
+    checkFuzz(fc.property(
+      firstLine, gap, fc.constantFrom(8, 12, 13, 14), fc.array(fc.nat(9), { minLength: 12, maxLength: 12 }),
+      fc.constantFrom('Variant Barcode', 'Barcode', 'GTIN', 'الباركود', '条形码'),
+      fc.constantFrom('-', ' ', '\u00a0', '\u202f'), fc.integer({ min: 1, max: 9 }),
+      (line, stride, width, digits, barcodeColumn, separator, corruption) => {
+        const gtin = asGtin(`0${digits.join('').slice(0, width - 2)}`);
+        const separated = `${gtin.slice(0, 4)}${separator}${gtin.slice(4)}`;
+        const badCheckDigit = gtin.slice(0, -1) + (Number(gtin.at(-1)) + corruption) % 10;
+        const headers = ['SKU', barcodeColumn, 'Note'];
+        const rows = [
+          { line, cells: Object.freeze(['00123', separated, separated]) },
+          { line: line + stride, cells: Object.freeze(['00124', badCheckDigit, gtin]) },
+        ];
+        const result = auditBarcodes({ platform: 'generic-csv', headers, rows });
+        expect(result.rows).toEqual([{ line, cells: ['00123', gtin, separated] }, rows[1]]);
+        expect(rows[0].cells[1]).toBe(separated);
+        expect(result.fixes).toEqual([expect.objectContaining({ code: 'barcode-separators', rowNumber: line,
+          column: barcodeColumn, before: separated, after: gtin })]);
+        expect(result.issues).toEqual([expect.objectContaining({ code: 'invalid-gtin-check-digit', rowNumber: line + stride,
+          column: barcodeColumn, rawValue: badCheckDigit, expectedCheckDigit: gtin.at(-1) })]);
+        expect(auditBarcodes({ platform: 'generic-csv', headers, rows: [result.rows[0]] })).toEqual({
+          rows: [result.rows[0]], fixes: [], issues: [],
+        });
+      },
+    ), { seed: seed + 4400, numRuns: 1_450 });
+  });
+
+  it('holds whole scientific identifiers verbatim while preserving ordinary textual SKU and barcode data', () => {
+    checkFuzz(fc.property(
+      firstLine, gap, productId, fc.constantFrom('+', '-', ''), fc.constantFrom('E', 'e'),
+      fc.constantFrom('+', '-', ''), fc.nat(9_999_999), fc.constantFrom('', ' ', '\u00a0'),
+      (line, stride, id, mantissaSign, exponentLetter, exponentSign, exponent, padding) => {
+        const token = `${padding}${mantissaSign}00${id}.001${exponentLetter}${exponentSign}${exponent}${padding}`;
+        const custom = `part-${id}E9`;
+        const sku = `000${id}e`;
+        const headers = ['Variant SKU', 'Variant Barcode', 'Note'];
+        const rows = [
+          { line, cells: [token, token, token] },
+          { line: line + stride, cells: [sku, custom, token] },
+        ];
+        const result = auditBarcodes({ platform, headers, rows });
+        expect(result.rows).toEqual(rows);
+        expect(result.fixes).toEqual([]);
+        expect(result.issues).toHaveLength(2);
+        expect(result.issues).toEqual(expect.arrayContaining([
+          expect.objectContaining({ code: 'scientific-sku', rowNumber: line, column: headers[0], rawValue: token }),
+          expect.objectContaining({ code: 'scientific-barcode', rowNumber: line, column: headers[1], rawValue: token }),
+        ]));
+      },
+    ), { seed: seed + 4401, numRuns: 1_150 });
+  });
+
+  it('links distinct barcode owners across GS1 lengths without duplicating evidence for an exact same SKU', () => {
+    checkFuzz(fc.property(
+      firstLine, gap, productId, fc.constantFrom(12, 13, 14),
+      (line, stride, id, equivalentWidth) => {
+        const original = asGtin(`1${String(id).padStart(6, '0')}`);
+        const equivalent = original.padStart(equivalentWidth, '0');
+        expect(gs1CheckDigit(equivalent.slice(0, -1))).toBe(equivalent.at(-1));
+        const headers = ['Handle', 'Variant SKU', 'Variant Barcode'];
+        const rows = [
+          ['original', `001${id}`, original],
+          ['original', `001${id}`, equivalent],
+          ['different', `002${id}`, equivalent],
+          ['unrelated', `003${id}`, asGtin(`2${String(id).padStart(6, '0')}`)],
+        ].map((cells, index) => ({ line: line + index * stride, cells }));
+        const result = auditBarcodes({ platform, headers, rows });
+        expect(result.rows).toEqual(rows);
+        expect(result.fixes).toEqual([]);
+        expect(result.issues).toEqual([
+          expect.objectContaining({ code: 'duplicate-barcode', rowNumber: rows[0].line, column: headers[2],
+            rawValue: original, relatedRow: rows[2].line }),
+          expect.objectContaining({ code: 'duplicate-barcode', rowNumber: rows[2].line, column: headers[2],
+            rawValue: equivalent, relatedRow: rows[0].line }),
+        ]);
+      },
+    ), { seed: seed + 4402, numRuns: 1_000 });
+  });
+
+  it('accepts only declared weight units and preserves the exact decimal, scale, and untouched cells', () => {
+    checkFuzz(fc.property(
+      firstLine, gap, fc.bigInt({ min: 0n, max: 10n ** 25n - 1n }), fc.array(fc.nat(9), { minLength: 1, maxLength: 18 }),
+      fc.constantFrom('٠١٢٣٤٥٦٧٨٩', '۰۱۲۳۴۵۶۷۸۹'), fc.constantFrom(
+        ['Variant Grams', 'g', 'kg'], ['Weight value (grams)', 'g', 'oz'],
+        ['Weight (kg)', 'kg', 'lb'], ['Shipping weight (kg)', 'kg', 'g'],
+      ),
+      (line, stride, units, fraction, family, [weightColumn, unit, otherUnit]) => {
+        const decimal = `00${units}.${fraction.join('')}`;
+        const localized = decimal.replace(/[0-9]/g, digit => family[Number(digit)]);
+        const safe = `${localized} ${unit}`;
+        const mismatch = `${localized} ${otherUnit}`;
+        const invalid = `${units}.00E+10`;
+        const headers = [weightColumn, 'Variant Weight Unit', 'Length', 'SKU'];
+        const rows = [safe, mismatch, invalid, decimal, localized].map((value, index) => ({
+          line: line + index * stride, cells: Object.freeze([value, 'lb', localized, `00${index}`]),
+        }));
+        const result = auditShippingAndHandles({ platform, headers, rows });
+        expect(result.rows).toEqual(rows.map((row, index) => index === 0 || index === 4
+          ? { line: row.line, cells: [decimal, ...row.cells.slice(1)] } : row));
+        expect(rows[0].cells[0]).toBe(safe);
+        expect(result.fixes).toEqual([
+          expect.objectContaining({ code: 'weight-unit-suffix', rowNumber: rows[0].line, column: weightColumn, before: safe, after: decimal }),
+          expect.objectContaining({ code: 'arabic-indic-digits', rowNumber: rows[4].line, column: weightColumn, before: localized, after: decimal }),
+        ]);
+        expect(result.issues).toEqual([
+          expect.objectContaining({ code: 'shipping-unit-mismatch', rowNumber: rows[1].line, column: weightColumn,
+            rawValue: mismatch, expectedUnit: unit }),
+          expect.objectContaining({ code: 'invalid-shipping-weight', rowNumber: rows[2].line, column: weightColumn, rawValue: invalid }),
+        ]);
+      },
+    ), { seed: seed + 4403, numRuns: 1_200 });
+  });
+
+  it('flags independent same-handle products while excluding real variants and image-only continuation rows', () => {
+    checkFuzz(fc.property(
+      firstLine, gap, productId, fc.constantFrom('Handle', 'URL handle'), fc.boolean(),
+      (line, stride, id, handleColumn, sentinel) => {
+        const handle = `tea-${id}`;
+        const variant = `pot-${id}`;
+        const [optionName, optionValue] = sentinel ? ['Title', 'Default Title'] : ['', ''];
+        const headers = [handleColumn, 'Title', 'Variant SKU', 'Option1 Name', 'Option1 Value', 'Image Src'];
+        const rows = [
+          [handle, 'Tea', `0001${id}`, optionName, optionValue, ''],
+          [handle, '', '', '', '', `https://example.invalid/${id}.jpg`],
+          [variant, 'Pot', `0002${id}`, 'Color', 'Blue', ''],
+          [variant, '', `0003${id}`, '', 'Red', ''],
+          [handle, 'Another tea', `0004${id}`, optionName, optionValue, ''],
+        ].map((cells, index) => ({ line: line + index * stride, cells }));
+        const result = auditShippingAndHandles({ platform, headers, rows });
+        expect(result.rows).toEqual(rows);
+        expect(result.fixes).toEqual([]);
+        expect(result.issues).toEqual([expect.objectContaining({ code: 'duplicate-standalone-handle',
+          rowNumber: rows[4].line, column: handleColumn, rawValue: handle, relatedRow: rows[0].line })]);
+      },
+    ), { seed: seed + 4404, numRuns: 900 });
+  });
+
+  const headers = ['Handle', 'Title', 'Variant SKU', 'Variant Barcode', 'Variant Grams', 'Variant Price'];
+  const noteLabel = fc.constantFrom('Notes:', 'ملاحظات:', '备注：');
+  const titles = fc.constantFrom('Tea set', 'طقم شاي', '茶具');
+
+  function replayRows(id: number, title: string, scientific: string) {
+    const suffix = String(id).padStart(6, '0');
+    const firstGtin = asGtin(`00123${suffix}`);
+    const secondGtin = asGtin(`00456${suffix}`);
+    const clean = [`tea-${id}`, title, `001${suffix}`, `${firstGtin.slice(0, 6)}-${firstGtin.slice(6)}`, '١٠٠.٠٠ g', '١٩.٥٠'];
+    const flagged = [`pot-${id}`, 'Tea pot', `002${suffix}`, scientific, '0002.500 kg', '20.50'];
+    const expected = [headers, [...clean.slice(0, 3), firstGtin, '100.00', '19.50'],
+      [...flagged.slice(0, 3), secondGtin, '0002.500', '20.50']];
+    return { clean, flagged, expected };
+  }
+
+  async function verifyPhysicalReplay(
+    source: { filename: string; bytes: Uint8Array }, cleanLine: number, flaggedLine: number,
+    { clean, flagged, expected }: ReturnType<typeof replayRows>, workbook: boolean,
+  ) {
+    const held = await analyzeSimpleFile(source);
+    expect(held).toMatchObject({ status: 'blocked', platform, rowCount: 2, blockedRowCount: 1,
+      fixedCsvBytes: null, buildFixedXlsx: null });
+    expect(held.blockingItems).toHaveLength(2);
+    expect(held.blockingItems).toEqual(expect.arrayContaining([
+      expect.objectContaining({ code: 'scientific-barcode', row: flaggedLine, column: headers[3], rawToken: flagged[3], canEdit: true }),
+      expect.objectContaining({ code: 'shipping-unit-mismatch', row: flaggedLine, column: headers[4], rawToken: flagged[4], canEdit: true }),
+    ]));
+    expect(held.blockingItems.find(({ code }) => code === 'scientific-barcode')?.suggestedFix).toBeUndefined();
+    const review = held.buildReviewXlsx({ sheetName: 'Review', rowHeader: 'Row', actionHeader: 'Action', columnHeader: 'Column',
+      detailsHeader: 'Details', formatTitle: item => item.code, formatDetail: item => String(item.row) });
+    const [sheet] = openWorkbook(review).readSheets('Review');
+    const [reviewHeader, reviewFlagged, reviewClean] = sheet.rows.map(({ cells }) => cells.map(({ value }) => value));
+    expect(sheet.rows).toHaveLength(3);
+    expect(reviewHeader).toEqual(['Row', 'Action', 'Column', 'Details', ...headers]);
+    expect(reviewFlagged[0]).toBe(String(flaggedLine));
+    expect(reviewFlagged[1]?.split(' | ').sort()).toEqual(['scientific-barcode', 'shipping-unit-mismatch']);
+    expect(reviewFlagged.slice(4)).toEqual(flagged);
+    expect(reviewClean).toEqual([String(cleanLine), '', '', '', ...clean]);
+    expect(sheet.rows[2].cells[6]).toEqual({ value: clean[2], kind: 'text' });
+
+    const repaired = await analyzeSimpleFile(source, { edits: [
+      { row: flaggedLine, column: headers[3], value: expected[2][3] },
+      { row: flaggedLine, column: headers[4], value: `${expected[2][4]} g` },
+    ] });
+    expect(repaired).toMatchObject({ status: 'pass', platform, rowCount: 2, blockingItems: [] });
+    expect(parseCsv(decodeCsv(repaired.fixedCsvBytes!).text).records.map(({ cells }) => cells)).toEqual(expected);
+    if (workbook) {
+      const [reopened] = openWorkbook(repaired.buildFixedXlsx!()).readSheets();
+      expect(reopened.rows.map(({ cells }) => cells.map(({ value }) => value))).toEqual(expected);
+      expect(reopened.rows[2].cells[3]).toEqual({ value: expected[2][3], kind: 'text' });
+    }
+  }
+
+  it('finds new holds at the original CSV line after notes and a quoted newline', async () => {
+    await checkAsyncFuzz(fc.asyncProperty(
+      fc.array(noteLabel, { minLength: 1, maxLength: 8 }), productId, titles, fc.constantFrom('\n', '\r\n'), fc.boolean(),
+      async (notes, id, title, newline, bom) => {
+        const rows = replayRows(id, `${title},${newline}boxed`, `${id}.012E+7`);
+        const matrix = [...notes.map(label => [`${label} supplier file, ${id}`]), headers, rows.clean, rows.flagged];
+        const source = { filename: 'supplier.csv', bytes: bytes((bom ? '\uFEFF' : '') + Papa.unparse(matrix, { newline })) };
+        const cleanLine = notes.length + 2;
+        await verifyPhysicalReplay(source, cleanLine, cleanLine + 2, rows, false);
+      },
+    ), { seed: seed + 4405, numRuns: 150 });
+  }, 120_000);
+
+  it('keeps sparse XLSX row anchors and holds cells with an explicit scientific number format', async () => {
+    await checkAsyncFuzz(fc.asyncProperty(
+      fc.array(noteLabel, { minLength: 1, maxLength: 8 }), fc.nat(7), gap, productId, titles, fc.boolean(),
+      async (notes, offset, stride, id, title, numericFormat) => {
+        const rawToken = numericFormat ? asGtin(`84721${String(id).padStart(6, '0')}`) : `${id}.012E+7`;
+        const rows = replayRows(id, title, rawToken);
+        const headerLine = notes.length + offset + 1;
+        const cleanLine = headerLine + stride;
+        const flaggedLine = cleanLine + stride;
+        const lines = [...notes.map((_, index) => index + 1), headerLine, cleanLine, flaggedLine];
+        const matrix = [...notes.map(label => [`${label} supplier file, ${id}`]), headers, rows.clean, rows.flagged];
+        const parts = unzipSync(buildSimpleXlsx('Catalog', matrix[0], matrix.slice(1).map(cells => ({ cells }))));
+        const sheet = 'xl/worksheets/sheet1.xml';
+        parts[sheet] = strToU8(strFromU8(parts[sheet]).replace(/<row r="(\d+)">(.*?)<\/row>/g, (_, ordinal, cells) => {
+          const line = lines[Number(ordinal) - 1];
+          let placed = cells.replace(/r="([A-Z]+)\d+"/g, (_: string, column: string) => `r="${column}${line}"`);
+          if (numericFormat && line === flaggedLine) {
+            placed = placed.replace(new RegExp(`<c r="D${line}"[^>]*>.*?<\\/c>`), `<c r="D${line}" t="n" s="2"><v>${rawToken}</v></c>`);
+          }
+          return `<row r="${line}">${placed}</row>`;
+        }));
+        if (numericFormat) {
+          const styles = 'xl/styles.xml';
+          parts[styles] = strToU8(strFromU8(parts[styles]).replace('<xf numFmtId="49" fontId="2"', '<xf numFmtId="11" fontId="2"'));
+        }
+        const source = { filename: 'supplier.xlsx', bytes: zipSync(parts, { mtime: new Date(2026, 0, 1) }) };
+        await verifyPhysicalReplay(source, cleanLine, flaggedLine, rows, true);
+      },
+    ), { seed: seed + 4406, numRuns: 150 });
+  }, 120_000);
+
+  it('accounts for 6,000 added accepted cases with zero discards', () => {
+    const added = {
+      accepted: fuzzExecutions.accepted - prior.accepted,
+      discarded: fuzzExecutions.discarded - prior.discarded,
+      properties: fuzzExecutions.properties - prior.properties,
+    };
+    expect(added).toEqual({ accepted: 6_000, discarded: 0, properties: 7 });
+    console.info(`P6-IM deterministic fuzz: ${added.accepted} accepted, ${added.discarded} discarded across ${added.properties} properties.`);
+  });
+});
+
+it('accounts for all 106,360 seeded executions without skips', () => {
+  expect(fuzzExecutions).toEqual({ accepted: 106_360, discarded: 0, properties: 176 });
+  console.info(`Deterministic fuzz total: ${fuzzExecutions.accepted} accepted, ${fuzzExecutions.discarded} discarded across ${fuzzExecutions.properties} properties.`);
 });

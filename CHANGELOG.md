@@ -1,5 +1,11 @@
 # Changelog
 
+## v4.5.0 (P6-IM)
+
+- Validate GS1 check digits and flag shared barcodes and spreadsheet scientific notation in SKU and barcode fields. Remove separators from valid barcodes and keep leading zeros as text in Excel downloads.
+- Clean matching shipping-weight suffixes and Arabic-Indic digits. Hold negative or nonnumeric weights, conflicting units, and repeated handles for standalone products. Review each hold at its original source row before exporting.
+- Keep cold initial entry JS unchanged (`6,068 B` raw / `2.77 kB` gzip) and `13/13` static SEO landings at `0 B` client JS, verified across `1,459` unit tests, `106,360` fixed-seed fuzz executions (`0` discarded), `388` real Microsoft Edge E2E checks, and a `100,000`-row local throughput benchmark (`74,206 rows/sec` core / `18,004 rows/sec` E2E).
+
 ## v4.4.0 (P5-IM)
 
 - Hold active catalog rows with inverted discounts, below-cost prices, zero selling prices, or compare-at prices at least five times the selling price. Review findings at their original rows before downloading store files.

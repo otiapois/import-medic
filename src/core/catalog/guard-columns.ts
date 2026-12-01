@@ -1,4 +1,4 @@
-export type CatalogGuardPlatform = 'shopify-products' | 'salla-v1' | 'zid-v1' | 'generic-csv';
+export type CatalogGuardPlatform = 'shopify-products' | 'woocommerce-products' | 'salla-v1' | 'zid-v1' | 'generic-csv';
 
 export interface CatalogGuardRow {
   line: number;
@@ -13,6 +13,11 @@ export interface CatalogGuardInput {
 
 export function catalogHeaderKey(header: string): string {
   return header.normalize('NFKC').toLowerCase().replace(/[-_]+/g, ' ').trim().replace(/\s+/g, ' ');
+}
+
+export function shopifyVariantOption(value: string): string {
+  const option = value.trim().replace(/\s+/gu, ' ').toLowerCase();
+  return option === 'default title' ? '' : option;
 }
 
 const moneyAliases = {

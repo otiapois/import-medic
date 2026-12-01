@@ -1,6 +1,8 @@
 import { sha256 } from '../../core/audit/custody';
+import { auditBarcodes, isBarcodeHeader, isCatalogSkuHeader, type BarcodeFix, type BarcodeIssue } from '../../core/catalog/barcode-guard';
 import { catalogHeaderKey } from '../../core/catalog/guard-columns';
 import { auditMediaAndStock, type MediaStockFix, type MediaStockIssue } from '../../core/catalog/media-stock-guard';
+import { auditShippingAndHandles, type ShippingFix, type ShippingIssue } from '../../core/catalog/shipping-guard';
 import { decodeCsv, hasMalformedCsvQuotes, parseCsv, serializeCsvRecords, type CsvRecord } from '../../core/csv';
 import { inspectMojibake } from '../../core/encoding/mojibake-inspector';
 import { getSourceColumn, repairCsvWithBytes } from '../../core/index';
@@ -34,6 +36,8 @@ export interface SimpleAnalyzeOptions {
   skippedRows?: readonly number[];
 }
 
+type CatalogFix = MediaStockFix | BarcodeFix | ShippingFix;
+
 export interface SimpleFixedGroup {
   code: string;
   count: number;
@@ -49,7 +53,7 @@ export interface SimpleFixedGroup {
     | 'date-amount-normalized'
     | 'inline-edited'
     | 'leading-banner-rows'
-    | MediaStockFix['code']
+    | CatalogFix['code']
     | 'generic-fix';
   fallbackLabel: string;
   before?: string;
@@ -80,6 +84,8 @@ export interface SimpleBlockingItem {
     | VariantMatrixDiagnostic['code']
     | PriceGuardrailIssue['code']
     | MediaStockIssue['code']
+    | Exclude<BarcodeIssue['code'], 'scientific-sku'>
+    | ShippingIssue['code']
     | 'generic-blocker';
   fallbackTitle: string;
   detail: string;
@@ -87,6 +93,8 @@ export interface SimpleBlockingItem {
   suggestedToken?: string;
   suggestedFix?: string;
   relatedRow?: number;
+  expectedCheckDigit?: string;
+  expectedUnit?: ShippingIssue['expectedUnit'];
   canEdit: boolean;
   canSkip: boolean;
 }
@@ -138,11 +146,17 @@ type FileBlocker = Extract<SimpleBlockingItem['titleKey'],
 const UTF8_BOM = new Uint8Array([0xef, 0xbb, 0xbf]);
 const encoder = new TextEncoder();
 const catalogIdentities = new Set([
-  'sku', 'variant sku', 'product sku', 'handle', 'url handle', 'product id', 'product name', 'item code', 'vendor sku',
+  'sku', 'variant sku', 'product sku', 'handle', 'url handle', 'slug', 'product slug', 'product handle', 'product id', 'product name', 'item code', 'vendor sku',
   'رمز المنتج', 'رمز المنتج (sku)', 'رمز المخزون (sku)', 'اسم المنتج', 'اسم المنتج بالعربي',
   '货号', 'sku编码', '商品编码', '商品名称', '品名',
 ]);
 const nativeMediaIssueCodes = new Set(['invalid-image-url', 'invalid-images', 'invalid-inventory-qty', 'invalid-quantity']);
+const catalogFixLabels: Record<CatalogFix['code'], string> = {
+  'arabic-indic-digits': 'Arabic-Indic digits converted to 0–9',
+  'image-url-whitespace': 'Whitespace trimmed from image URLs',
+  'barcode-separators': 'Spaces and dashes removed from valid barcodes',
+  'weight-unit-suffix': 'Matching shipping weight units removed',
+};
 const catalogLocation = (row: number, column: string) => `${row}:${catalogHeaderKey(column)}`;
 
 function ensureUtf8Bom(bytes: Uint8Array): Uint8Array {
@@ -316,6 +330,7 @@ function applyUserEditsToCsv(
     headers,
     headerLine,
     rows,
+    editsByLine: editMap,
     appliedEdits,
     skippedCount,
     skippedBannerRows,
@@ -460,6 +475,7 @@ export async function analyzeSimpleFile(
   let worksheetLines: number[] | undefined;
   let skippedBannerRows = 0;
   const xlsxBlockers: SimpleBlockingItem[] = [];
+  const scientificCells = new Map<number, Set<number>>();
 
   if (legacyWorkbook || zippedWorkbook || /\.xlsx$/i.test(filename)) {
     try {
@@ -524,6 +540,12 @@ export async function analyzeSimpleFile(
             });
             outRow.push('');
           } else {
+            const column = headerLabels[col] ?? '';
+            if (row !== header && cell.scientific && (isBarcodeHeader(column) || isCatalogSkuHeader(column))) {
+              let columns = scientificCells.get(row.line);
+              if (!columns) scientificCells.set(row.line, columns = new Set());
+              columns.add(col);
+            }
             outRow.push(cell.value ?? '');
           }
         }
@@ -571,16 +593,27 @@ export async function analyzeSimpleFile(
   const detectedPlatform = detectPlatform(headerCells);
   const platform: SimplePlatformKind = options.overridePlatform ?? detectedPlatform;
   const catalogInput = platform === 'shopify-products' || platform === 'salla-v1' || platform === 'zid-v1' ||
-    (platform === 'generic-csv' && headerCells.some(header => catalogIdentities.has(catalogHeaderKey(header))))
+    (platform === 'generic-csv' && headerCells.some(header =>
+      catalogIdentities.has(catalogHeaderKey(header)) || isCatalogSkuHeader(header) || isBarcodeHeader(header)))
     ? { platform, headers: headerCells, rows: edited.rows }
     : undefined;
   const media = catalogInput && auditMediaAndStock(catalogInput);
+  if (edited.appliedEdits > 0) {
+    for (const [line, columns] of scientificCells) {
+      for (const column of columns) {
+        if (edited.editsByLine.get(line)?.has(column)) columns.delete(column);
+      }
+    }
+  }
+  const barcodes = catalogInput && auditBarcodes({ ...catalogInput, rows: media?.rows ?? edited.rows, scientificCells });
+  const shipping = catalogInput && auditShippingAndHandles({ ...catalogInput, rows: barcodes?.rows ?? media?.rows ?? edited.rows });
+  const catalogFixes: CatalogFix[] = [...(media?.fixes ?? []), ...(barcodes?.fixes ?? []), ...(shipping?.fixes ?? [])];
+  const preparedRows = shipping?.rows ?? barcodes?.rows ?? media?.rows ?? edited.rows;
   // Retain original record syntax whenever decoding is uncertain or a rewrite could hide a broken record.
-  const normalization = media && media.fixes.length > 0 && intake.encoding !== 'windows-1252' && edited.malformedLines.length === 0 &&
-    sourceTable.records.every(record => !record.parseError && !hasMalformedCsvQuotes(record, ','))
-    ? media : undefined;
+  const normalization = catalogFixes.length > 0 && intake.encoding !== 'windows-1252' && edited.malformedLines.length === 0 &&
+    sourceTable.records.every(record => !record.parseError && !hasMalformedCsvQuotes(record, ','));
   const preparedText = normalization
-    ? serializeCsvRecords([headerCells, ...normalization.rows.map(row => row.cells)], 'shopify-products', ',', worksheetLines !== undefined)
+    ? serializeCsvRecords([headerCells, ...preparedRows.map(row => row.cells)], 'shopify-products', ',', worksheetLines !== undefined)
     : intake.text;
   const workingCsvBytes = normalization
     ? encoder.encode(intake.encoding === 'utf-8-bom' ? '\ufeff' + preparedText : preparedText)
@@ -620,14 +653,14 @@ export async function analyzeSimpleFile(
     });
   }
 
-  const normalizations = normalization?.fixes ?? [];
+  const normalizations = normalization ? catalogFixes : [];
   const groupedFixes = new Map<string, SimpleFixedGroup>();
   for (const fix of normalizations) {
     const group = groupedFixes.get(fix.code);
     if (group) group.count++;
     else groupedFixes.set(fix.code, {
       code: fix.code, labelKey: fix.code, count: 1,
-      fallbackLabel: fix.code === 'arabic-indic-digits' ? 'Arabic-Indic digits converted to 0–9' : 'Whitespace trimmed from image URLs',
+      fallbackLabel: catalogFixLabels[fix.code],
       before: fix.before, after: fix.after,
     });
   }
@@ -635,28 +668,36 @@ export async function analyzeSimpleFile(
 
   const sourceValues = new Map(normalizations.map(fix => [catalogLocation(fix.rowNumber, fix.column), fix.before]));
   const priceIssues = catalogInput
-    ? auditPriceGuardrails({ ...catalogInput, rows: normalization?.rows ?? edited.rows })
+    ? auditPriceGuardrails({ ...catalogInput, rows: normalization ? preparedRows : edited.rows })
       .map(issue => ({ ...issue, rawValue: sourceValues.get(catalogLocation(issue.rowNumber, issue.column)) ?? issue.rawValue }))
     : [];
   const mediaIssues = media?.issues ?? [];
-  const guardrailIssues = [...priceIssues, ...mediaIssues];
+  const barcodeIssues = barcodes?.issues ?? [];
+  const guardrailIssues = [...priceIssues, ...mediaIssues, ...barcodeIssues, ...(shipping?.issues ?? [])];
+  const catalogIssueCodes = new Set<string>(guardrailIssues.map(issue => issue.code));
   const catalogAuditIssues = [
     ...guardrailIssues,
     ...malformedCatalogRows.map(rowNumber => ({ code: 'invalid-csv', rowNumber, column: '(record)', rawValue: '' })),
   ];
   const mediaLocations = new Set(mediaIssues.map(issue => catalogLocation(issue.rowNumber, issue.column)));
-  const repeatsMediaFinding = (code: string, row: number, column: string) =>
-    nativeMediaIssueCodes.has(code) && mediaLocations.has(catalogLocation(row, column));
+  const scientificSkuLocations = new Set(barcodeIssues.filter(issue => issue.code === 'scientific-sku')
+    .map(issue => catalogLocation(issue.rowNumber, issue.column)));
+  const repeatsCatalogFinding = (code: string, row: number, column: string) =>
+    (nativeMediaIssueCodes.has(code) && mediaLocations.has(catalogLocation(row, column))) ||
+    ((code === 'scientific-identifier' || code === 'scientific-sku') && scientificSkuLocations.has(catalogLocation(row, column)));
   for (const issue of guardrailIssues) {
     blockingItems.push({
       id: `${issue.code}-${issue.rowNumber}-${issue.column}`,
       row: issue.rowNumber,
       column: issue.column,
       code: issue.code,
-      titleKey: issue.code,
+      titleKey: issue.code === 'scientific-sku' ? 'sku-scientific' : issue.code,
       fallbackTitle: 'Check the catalog value',
       detail: 'Verify the value in the original catalog before exporting.',
       rawToken: issue.rawValue,
+      ...('relatedRow' in issue && { relatedRow: issue.relatedRow }),
+      ...('expectedCheckDigit' in issue && { expectedCheckDigit: issue.expectedCheckDigit }),
+      ...('expectedUnit' in issue && { expectedUnit: issue.expectedUnit }),
       canEdit: headerCells.filter(header => header === issue.column).length === 1,
       canSkip: true,
     });
@@ -686,10 +727,10 @@ export async function analyzeSimpleFile(
   }
 
   // Keep XLSX blockers only if their row wasn't edited or skipped
-  const editedRowCols = new Set(edits.map(e => `${e.row}:${normalizeHeader(e.column)}`));
   const skippedSet = new Set(skippedRows);
   for (const xb of xlsxBlockers) {
-    if (!(xb.canSkip && skippedSet.has(xb.row)) && !(xb.canEdit && editedRowCols.has(`${xb.row}:${normalizeHeader(xb.column)}`))) {
+    const confirmed = xb.canEdit && edited.editsByLine.get(xb.row)?.has(findColumnIndex(headerCells, xb.column));
+    if (!(xb.canSkip && skippedSet.has(xb.row)) && !confirmed) {
       blockingItems.push(xb);
     }
   }
@@ -789,11 +830,11 @@ export async function analyzeSimpleFile(
 
     const groupMap = new Map<string, SimpleFixedGroup>();
     const nativeDiagnostics: MenaCatalogDiagnostic[] = [];
-    let replacedMediaBlockers = 0;
+    const replacedFindings = { BLOCKER: 0, REVIEW_REQUIRED: 0 };
     for (const diagnostic of result.diagnostics) {
       const diag = { ...diagnostic, rowNumber: toOriginalRow(diagnostic.rowNumber) };
-      if (diag.severity === 'BLOCKER' && repeatsMediaFinding(diag.code, diag.rowNumber, diag.column)) {
-        replacedMediaBlockers++;
+      if (diag.severity !== 'SAFE_AUTO_FIX' && repeatsCatalogFinding(diag.code, diag.rowNumber, diag.column)) {
+        replacedFindings[diag.severity]++;
         continue;
       }
       nativeDiagnostics.push(diag);
@@ -883,6 +924,9 @@ export async function analyzeSimpleFile(
           variant: '',
           message: 'Verify the value in the original catalog before exporting.',
           before: issue.rawValue,
+          ...('relatedRow' in issue && { relatedRow: issue.relatedRow }),
+          ...('expectedCheckDigit' in issue && { expectedCheckDigit: issue.expectedCheckDigit }),
+          ...('expectedUnit' in issue && { expectedUnit: issue.expectedUnit }),
         })),
         ...normalizations.map(fix => ({
           severity: 'SAFE_AUTO_FIX' as const,
@@ -893,7 +937,7 @@ export async function analyzeSimpleFile(
           column: fix.column,
           sku: '',
           variant: '',
-          message: fix.code === 'arabic-indic-digits' ? 'Converted Arabic-Indic digits to 0–9.' : 'Trimmed whitespace around the image URL.',
+          message: catalogFixLabels[fix.code],
           before: fix.before,
           after: fix.after,
           applied: fixedCsvBytes !== null,
@@ -907,7 +951,8 @@ export async function analyzeSimpleFile(
       summary: {
         ...result.summary,
         ...(blockingItems.length > 0 && { exportedRows: 0, withheldRows: result.summary.rows }),
-        blockers: result.summary.blockers - replacedMediaBlockers + variantIssues.length + catalogAuditIssues.length,
+        blockers: result.summary.blockers - replacedFindings.BLOCKER + variantIssues.length + catalogAuditIssues.length,
+        reviewRequired: result.summary.reviewRequired - replacedFindings.REVIEW_REQUIRED,
         safeAutoFixes: result.summary.safeAutoFixes + normalizations.length,
       },
     });
@@ -956,8 +1001,7 @@ export async function analyzeSimpleFile(
       } else {
         const origRow = toOriginalRow(issue.row);
         if (issue.code === 'missing-title' && missingParentRows.has(origRow)) continue;
-        if (nativeMediaIssueCodes.has(issue.code) &&
-          repeatsMediaFinding(issue.code, origRow, getSourceColumn(corePlatform, headerCells, issue.column) ?? issue.column)) continue;
+        if (repeatsCatalogFinding(issue.code, origRow, getSourceColumn(corePlatform, headerCells, issue.column) ?? issue.column)) continue;
         const colIdx = findColumnIndex(headerCells, issue.column);
         const canEdit = isDataRow(origRow) && colIdx >= 0;
         const isDup = issue.code.includes('duplicate');
@@ -1027,7 +1071,7 @@ export async function analyzeSimpleFile(
   const dedupedBlockers: SimpleBlockingItem[] = [];
   const seenBlockers = new Set<string>();
   for (const item of blockingItems.sort((a, b) => a.row - b.row)) {
-    const location = item.code.startsWith('variant-') || item.code === 'invalid-image-path' || item.code === 'invalid-stock-quantity'
+    const location = item.code.startsWith('variant-') || catalogIssueCodes.has(item.code)
       ? `${item.row}:${item.column}` : item.row;
     const key = `${location}:${item.code}:${item.rawToken ?? ''}`;
     if (seenBlockers.has(key)) continue;
