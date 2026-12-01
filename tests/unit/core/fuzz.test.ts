@@ -63,6 +63,7 @@ import type { VatIssue } from '../../../src/core/vat-audit/types';
 import { buildStockTransfer } from '../../../src/core/stock-transfer/engine';
 import { readStockTransferBaseline } from '../../../src/core/stock-transfer/source';
 import { parseWooCommerceBaseline } from '../../../src/core/woocommerce-price-diff';
+import { auditVariantMatrix } from '../../../src/core/variants/variant-matrix';
 import { inspectImport } from '../../../src/core/verify-import/inspector';
 import { brandSupplierDeltaReports, buildSupplierDelta, inspectSupplierDeltaSource } from '../../../src/core/supplier-delta/engine';
 import { mapSupplierCatalog, normalizeSupplierList, supplierMapperTargets, type SupplierMapperInput } from '../../../src/core/supplier-mapper/engine';
@@ -72,6 +73,7 @@ import { deriveGuidedStepState, generateStarterCsv, getGuidedTask, GUIDED_TASK_G
   type GuidedStepStatus, type GuidedTaskId } from '../../../src/core/ux/guided-tasks';
 import { runPriceComparison, simulatePriceScenarios, type PriceComparison, type WhatIfScenario } from '../../../src/core/whatif/simulator';
 import { listWorkbookSheets, openWorkbook } from '../../../src/core/xlsx';
+import { detectHeaderRowIndex } from '../../../src/core/xlsx/header-row-detector';
 import { inspectWorkbook } from '../../../src/core/xlsx/workbook-inspector';
 import { parseBom, rollupBom, type BomCost } from '../../../src/core/bom/rollup';
 import { buildWholesalePriceList, type WholesaleOptions, type WholesaleTier } from '../../../src/core/wholesale-pricelist/engine';
@@ -79,6 +81,7 @@ import { readWholesaleBaseline } from '../../../src/core/wholesale-pricelist/sou
 import type { WholesaleIssue } from '../../../src/core/wholesale-pricelist/types';
 import { LAUNCH_ROUTES } from '../../../src/web/seo/routes';
 import { analyzeSimpleFile } from '../../../src/web/workbench/simpleHomeEngine';
+import { buildSimpleXlsx } from '../../../src/web/workbench/simpleXlsxExport';
 import { syntheticBomBaseline } from './bom-fixtures';
 
 
@@ -4464,7 +4467,265 @@ describe('P3-IM seeded byte replay', () => {
   });
 });
 
-it('accounts for all 92,160 seeded executions without skips', () => {
-  expect(fuzzExecutions).toEqual({ accepted: 92_160, discarded: 0, properties: 156 });
+describe('P4-IM seeded header and variant replay', () => {
+  let prior: typeof fuzzExecutions;
+  beforeAll(() => { prior = { ...fuzzExecutions }; });
+
+  const headerLayouts = fc.constantFrom(
+    ['Handle', 'Title', 'Variant SKU', 'Variant Price'],
+    ['URL handle', 'Title', 'SKU', 'Price'],
+    ['Product Name', 'SKU', 'Price'],
+    ['اسم المنتج', 'رمز المنتج (SKU)', 'السعر'],
+    ['اسم المنتج بالعربي', 'رمز المخزون (SKU)', 'السعر'],
+    ['商品编码', '商品名称', '单价', '库存'],
+    ['رمز المنتج', 'اسم المنتج', 'السعر'],
+    ['Date', 'Description', 'Amount'],
+    ['تاريخ المعاملة', 'الوصف', 'المبلغ'],
+    ['交易日期', '摘要', '交易金额'],
+    ['Gross', 'Fee', 'Net', 'Currency'],
+  );
+  const noteLabel = fc.constantFrom('Notes:', 'ملاحظات:', '备注：');
+  const normalizedPairs = fc.constantFrom(
+    ['  Ocean  Blue ', 'ocean blue', 'Forest green'],
+    ['  أخضر   فاتح ', 'أخضر فاتح', 'أزرق'],
+    ['白  瓷', ' 白 瓷 ', '青瓷'],
+  );
+  const blank = fc.constantFrom('', ' ', '\t');
+
+  it('finds literal commerce and accounting headers after zero to eight notes in three languages', () => {
+    checkFuzz(fc.property(
+      headerLayouts, fc.array(fc.tuple(noteLabel, fc.constantFrom('empty', 'combined', 'split')), { maxLength: 8 }), fc.nat(999_999),
+      fc.nat(9), fc.boolean(),
+      (layout, notes, id, rotation, padHeaders) => {
+        const offset = rotation % layout.length;
+        const header = [...layout.slice(offset), ...layout.slice(0, offset)]
+          .map(label => padHeaders ? ` ${label} ` : label);
+        const prefix = notes.map(([label, display], index) => {
+          const value = `export ${id}-${index}`;
+          if (display === 'empty') return ['', ''];
+          return display === 'combined' ? [`${label} ${value}`] : [label, value];
+        });
+        const data = [`00123-${id}`, 'Tea set', '10.50', '12'].slice(0, header.length);
+        expect(detectHeaderRowIndex([...prefix, header, data])).toBe(prefix.length);
+        expect(detectHeaderRowIndex([header, data, ...prefix])).toBe(0);
+      },
+    ), { seed: seed + 4200, numRuns: 950 });
+  });
+
+  it('keeps recognized row zero and rejects ambiguous, unsafe or out-of-range header promotion', () => {
+    checkFuzz(fc.property(
+      headerLayouts, noteLabel, fc.nat(999_999), fc.integer({ min: 16, max: 21 }),
+      fc.constantFrom(' Variant   SKU ', 'SKU'), fc.boolean(),
+      (firstHeader, label, id, overLimit, repeatedSku, noteFirst) => {
+        const catalogHeader = ['Handle', 'Title', 'Variant SKU', 'Variant Price'];
+        const note = [`${label} export ${id}`];
+        const product = [`teapot-${id}`, 'Tea set', '00123', '10.50'];
+        const bankHeader = ['Date', 'Description', 'Credit', 'Debit'];
+        expect(detectHeaderRowIndex([firstHeader, product, catalogHeader, bankHeader])).toBe(0);
+        expect(detectHeaderRowIndex([...(noteFirst ? [note] : []), product, catalogHeader, product])).toBeUndefined();
+        expect(detectHeaderRowIndex([note, ['=HYPERLINK("https://example.invalid")'], catalogHeader, product])).toBeUndefined();
+        expect(detectHeaderRowIndex([note, [...catalogHeader, repeatedSku], [...product, '00999']])).toBeUndefined();
+        expect(detectHeaderRowIndex([note, catalogHeader, bankHeader, product])).toBeUndefined();
+        const excessivePrefix = Array.from({ length: overLimit }, (_, index) => [`${label} ${id}-${index}`]);
+        expect(detectHeaderRowIndex([...excessivePrefix, catalogHeader, product])).toBeUndefined();
+      },
+    ), { seed: seed + 4201, numRuns: 850 });
+  });
+
+  it('checks one to three Shopify option dimensions with physical evidence and exact handle scope', () => {
+    checkFuzz(fc.property(
+      fc.integer({ min: 1, max: 3 }), normalizedPairs, blank, fc.integer({ min: 2, max: 1_000_000 }),
+      fc.integer({ min: 1, max: 300 }), fc.boolean(), fc.boolean(),
+      (depth, [original, equivalent, alternate], empty, firstLine, gap, missingTitle, newSchema) => {
+        const valueColumns = Array.from({ length: depth }, (_, index) => `Option${index + 1} ${newSchema ? 'value' : 'Value'}`);
+        const headers = [newSchema ? 'URL handle' : 'Handle', 'Title', newSchema ? 'SKU' : 'Variant SKU',
+          newSchema ? 'Price' : 'Variant Price', newSchema ? 'Product image URL' : 'Image Src', ...valueColumns];
+        const handle = `tea-set-${firstLine}`;
+        const optionTail = ['Medium', 'Matte'].slice(0, depth - 1);
+        const tuple = [original, ...optionTail];
+        const distinct = depth === 1 ? [alternate] : [original, 'Large', ...optionTail.slice(1)];
+        const missing = [...distinct.slice(0, -1), empty];
+        const rows = [
+          { line: firstLine, cells: [handle, missingTitle ? empty : 'Tea Set', '00123', '10.50', '', ...tuple] },
+          { line: firstLine + gap, cells: [handle, '', '00124', '10.50', '', ...distinct] },
+          { line: firstLine + 2 * gap, cells: [handle, '', '', '', 'https://example.invalid/detail.jpg'] },
+          { line: firstLine + 3 * gap, cells: [handle, '', '00125', '11.50', '', equivalent, ...optionTail] },
+          { line: firstLine + 4 * gap, cells: [handle, '', '00126', '11.50', '', ...missing] },
+          { line: firstLine + 5 * gap, cells: [handle.toUpperCase(), 'Another set', '00127', '12.00', '', ...tuple] },
+          { line: firstLine + 6 * gap, cells: ['single', 'Single product', '00128', '12.00', '', 'Default Title'] },
+          { line: firstLine + 7 * gap, cells: ['no-options', 'Without options', '00129', '12.00'] },
+        ];
+        const issues = auditVariantMatrix({ platform: 'shopify-products', headers, rows });
+        expect(issues.map(({ code, rowNumber, column }) => [code, rowNumber, column])).toEqual([
+          ...(missingTitle ? [['variant-missing-parent-title', firstLine, 'Title']] : []),
+          ['variant-duplicate-options', rows[3].line, valueColumns[0]],
+          ['variant-missing-option', rows[4].line, valueColumns[depth - 1]],
+        ]);
+        expect(issues.find(({ code }) => code === 'variant-duplicate-options')).toMatchObject({
+          rawValue: equivalent, relatedRow: firstLine,
+        });
+      },
+    ), { seed: seed + 4202, numRuns: 950 });
+  });
+
+  it('requires explicit Salla and Zid parent evidence and retains localized variant findings', () => {
+    checkFuzz(fc.property(
+      fc.constantFrom('salla-v1', 'zid-v1'), fc.constantFrom('shared-id', 'parent-id', 'parent-sku'), fc.boolean(),
+      normalizedPairs, blank, fc.integer({ min: 2, max: 1_000_000 }), fc.integer({ min: 1, max: 300 }),
+      fc.boolean(), fc.boolean(),
+      (platform, link, arabic, [original, equivalent, alternate], empty, firstLine, gap, missingTitle, reverse) => {
+        const aliases = menaCatalogHeaders[platform];
+        const locale = Number(arabic);
+        const name = aliases.name[locale];
+        const sku = aliases.sku[locale];
+        const option = aliases.variant[locale];
+        const size = aliases.size[locale];
+        const productId = arabic ? 'معرف المنتج' : 'Product ID';
+        const parent = link === 'parent-sku' ? (arabic ? 'رمز المنتج الأب' : 'Parent SKU')
+          : (arabic ? 'معرف المنتج الأب' : 'Parent ID');
+        const headers = [name, sku, option, size, ...(link === 'parent-sku' ? [parent] : [productId]),
+          ...(link === 'parent-id' ? [parent] : [])];
+        const shared = link === 'shared-id';
+        const groupId = `group-${firstLine}`;
+        const parentKey = link === 'parent-sku' ? '00123' : groupId;
+        const parentName = missingTitle ? empty : (arabic ? 'طقم شاي' : 'Tea Set');
+        const groupCells = (id: string, parentReference = '') => {
+          if (link === 'parent-sku') return [parentReference];
+          return shared ? [id] : [id, parentReference];
+        };
+        const childLinks = (id: string) => shared ? groupCells(groupId) : groupCells(id, parentKey);
+        const row = (offset: number, cells: string[]) => ({ line: firstLine + offset * gap, cells: reverse ? cells.reverse() : cells });
+        const rows = [
+          row(0, [parentName, '00123', shared ? original : '', shared ? 'Large' : '', ...groupCells(groupId)]),
+          row(1, ['', '00124', shared ? alternate : original, 'Large', ...childLinks('a')]),
+          row(2, ['', '00125', equivalent, 'Large', ...childLinks('b')]),
+          row(3, ['', '00126', alternate, empty, ...childLinks('c')]),
+          row(4, ['Standalone', '00127', equivalent, 'Large', ...groupCells('unrelated')]),
+        ];
+        if (reverse) headers.reverse();
+        const issues = auditVariantMatrix({ platform, headers, rows });
+        expect(issues.map(({ code, rowNumber, column }) => [code, rowNumber, column])).toEqual([
+          ...(missingTitle ? [['variant-missing-parent-title', firstLine, name]] : []),
+          ['variant-duplicate-options', rows[2].line, option],
+          ['variant-missing-option', rows[3].line, size],
+        ]);
+        expect(issues.find(({ code }) => code === 'variant-duplicate-options')).toMatchObject({
+          rawValue: equivalent, relatedRow: rows[shared ? 0 : 1].line,
+        });
+        const withoutLinks = [name, sku, option, size];
+        expect(auditVariantMatrix({ platform, headers: withoutLinks, rows: rows.slice(1, 3).map(({ line }) => ({
+          line, cells: ['Tea Set', '00123', equivalent, 'Large'],
+        })) })).toEqual([]);
+      },
+    ), { seed: seed + 4203, numRuns: 850 });
+  });
+
+  it('carries sparse workbook row numbers into a reopened review and an inline repair', async () => {
+    const columns = ['Handle', 'Title', 'Option1 Name', 'Option1 Value', 'Variant SKU', 'Variant Price'];
+    const part = 'xl/worksheets/sheet1.xml';
+    await checkAsyncFuzz(fc.asyncProperty(
+      fc.array(noteLabel, { maxLength: 8 }), fc.nat(7), fc.integer({ min: 1, max: 400 }),
+      fc.integer({ min: 1, max: 1_000_000 }), fc.constantFrom('Tea set', 'طقم شاي', '茶具'),
+      normalizedPairs, fc.boolean(),
+      async (notes, offset, gap, id, name, [original, equivalent, alternate], missing) => {
+        const handle = `pot-${id}`;
+        const matrix = [
+          ...notes.map((label, index) => [`${label} catalog ${index}-${id}`]),
+          columns,
+          [handle, name, 'Color', original, '00123', '10.50'],
+          [handle, '', '', missing ? '' : equivalent, '00124', '11.50'],
+        ];
+        const headerLine = notes.length + offset + 1;
+        const firstLine = headerLine + gap;
+        const flaggedLine = firstLine + gap;
+        const lines = [...notes.map((_, index) => index + 1), headerLine, firstLine, flaggedLine];
+        const entries = unzipSync(buildSimpleXlsx('Catalog', matrix[0], matrix.slice(1).map(cells => ({ cells }))));
+        entries[part] = strToU8(strFromU8(entries[part]).replace(/<row r="(\d+)">(.*?)<\/row>/g, (_, ordinal, cells) => {
+          const line = lines[Number(ordinal) - 1];
+          const placed = cells.replace(/r="([A-Z]+)\d+"/g, (_: string, column: string) => `r="${column}${line}"`);
+          return `<row r="${line}">${placed}</row>`;
+        }));
+        const archive = zipSync(entries, { mtime: new Date(2026, 0, 1) });
+        const source = { filename: `catalog-${id}.xlsx`, bytes: archive };
+        const result = await analyzeSimpleFile(source);
+        const code = missing ? 'variant-missing-option' : 'variant-duplicate-options';
+        expect(result).toMatchObject({ status: 'blocked', activeWorksheet: 'Catalog', platform: 'shopify-products',
+          rowCount: 2, blockedRowCount: 1, fixedCsvBytes: null, buildFixedXlsx: null });
+        expect(result.blockingItems).toHaveLength(1);
+        expect(result.blockingItems[0]).toMatchObject({ code, row: flaggedLine, column: 'Option1 Value', canEdit: true });
+        if (!missing) expect(result.blockingItems[0]).toMatchObject({ rawToken: equivalent, relatedRow: firstLine });
+        const review = result.buildReviewXlsx({
+          sheetName: 'Source review', rowHeader: 'Row', actionHeader: 'Action', columnHeader: 'Column', detailsHeader: 'Details',
+          formatTitle: item => item.code, formatDetail: item => item.detail,
+        });
+        const [sheet] = openWorkbook(review).readSheets('Source review');
+        const [reviewHeader, flagged, clean] = sheet.rows.map(({ cells }) => cells.map(({ value }) => value));
+        expect(sheet.rows).toHaveLength(3);
+        expect(reviewHeader).toEqual(['Row', 'Action', 'Column', 'Details', ...columns]);
+        expect(flagged.slice(0, 3)).toEqual([String(flaggedLine), code, 'Option1 Value']);
+        expect(flagged.slice(4)).toEqual(matrix.at(-1));
+        expect(clean).toEqual([String(firstLine), '', '', '', ...matrix.at(-2)!]);
+        expect(sheet.rows[2].cells[8]).toEqual({ value: '00123', kind: 'text' });
+
+        const repaired = await analyzeSimpleFile(source, { edits: [{ row: flaggedLine, column: 'Option1 Value', value: alternate }] });
+        expect(repaired).toMatchObject({ status: 'pass', rowCount: 2, blockingItems: [] });
+        expect(parseCsv(decodeCsv(repaired.fixedCsvBytes!).text).records.map(({ cells }) => cells)).toEqual([
+          columns, matrix.at(-2), [handle, '', '', alternate, '00124', '11.50'],
+        ]);
+      },
+    ), { seed: seed + 4204, numRuns: 400 });
+  }, 120_000);
+
+  it('retains CSV lines for both variant and price issues after notes and a quoted newline', async () => {
+    const headers = ['Handle', 'Title', 'Option1 Value', 'Variant SKU', 'Variant Price'];
+    await checkAsyncFuzz(fc.asyncProperty(
+      fc.array(noteLabel, { maxLength: 8 }), fc.nat(999_999), normalizedPairs,
+      fc.constantFrom('\n', '\r\n'), fc.boolean(), fc.constantFrom('Tea set', 'طقم شاي', '茶具'),
+      async (notes, id, [original, equivalent, alternate], newline, bom, label) => {
+        const handle = `teapot-${id}`;
+        const rows = [
+          [handle, `${label},${newline}20 cm`, original, '00123', '10.50'],
+          [handle, '', equivalent, '00124', '11.50'],
+          [`other-${id}`, label, '', '00125', 'check-price'],
+        ];
+        const preamble = notes.map(note => [`${note} catalog, ${id}`]);
+        const source = { filename: `catalog-${id}.csv`, bytes: bytes((bom ? '\uFEFF' : '') +
+          Papa.unparse([...preamble, headers, ...rows], { newline })) };
+        const firstLine = notes.length + 2;
+        const variantLine = firstLine + 2;
+        const priceLine = variantLine + 1;
+        const initial = await analyzeSimpleFile(source);
+        expect(initial).toMatchObject({ status: 'blocked', platform: 'shopify-products', rowCount: 3,
+          blockedRowCount: 2, fixedCsvBytes: null, rollbackCsvBytes: source.bytes });
+        expect(initial.blockingItems.map(({ code, row, column, relatedRow }) => [code, row, column, relatedRow])).toEqual([
+          ['variant-duplicate-options', variantLine, 'Option1 Value', firstLine],
+          ['invalid-price', priceLine, 'Variant Price', undefined],
+        ]);
+        expect(initial.fixedGroups.find(group => group.code === 'leading-banner-rows')?.count ?? 0).toBe(notes.length);
+        const edited = await analyzeSimpleFile(source, { edits: [
+          { row: variantLine, column: 'Option1 Value', value: alternate },
+          { row: priceLine, column: 'Variant Price', value: '12.50' },
+        ] });
+        expect(edited).toMatchObject({ status: 'pass', rowCount: 3, blockingItems: [] });
+        expect(parseCsv(decodeCsv(edited.fixedCsvBytes!).text).records.map(({ cells }) => cells)).toEqual([
+          headers, rows[0], [handle, '', alternate, '00124', '11.50'], [`other-${id}`, label, '', '00125', '12.50'],
+        ]);
+      },
+    ), { seed: seed + 4205, numRuns: 200 });
+  }, 120_000);
+
+  it('accounts for 4,200 added accepted cases with zero discards', () => {
+    const added = {
+      accepted: fuzzExecutions.accepted - prior.accepted,
+      discarded: fuzzExecutions.discarded - prior.discarded,
+      properties: fuzzExecutions.properties - prior.properties,
+    };
+    expect(added).toEqual({ accepted: 4_200, discarded: 0, properties: 6 });
+    console.info(`P4-IM deterministic fuzz: ${added.accepted} accepted, ${added.discarded} discarded across ${added.properties} properties.`);
+  });
+});
+
+it('accounts for all 96,360 seeded executions without skips', () => {
+  expect(fuzzExecutions).toEqual({ accepted: 96_360, discarded: 0, properties: 162 });
   console.info(`Deterministic fuzz: ${fuzzExecutions.accepted} accepted, ${fuzzExecutions.discarded} discarded across ${fuzzExecutions.properties} properties.`);
 });

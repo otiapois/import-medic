@@ -56,6 +56,7 @@ const FIX_LABELS: Record<SimpleFixedGroup['labelKey'], UiMessage> = {
   'header-normalized': 'Store column headers matched',
   'date-amount-normalized': 'Dates & amounts standardized',
   'inline-edited': 'Inline edits applied locally',
+  'leading-banner-rows': 'Skipped {count} leading banner rows',
   'generic-fix': 'Automatic formatting cleanup',
 };
 
@@ -74,6 +75,9 @@ const BLOCKER_TITLES: Record<SimpleBlockingItem['titleKey'], UiMessage> = {
   'empty-worksheet': 'This worksheet has no data rows',
   'worksheet-too-large': 'This worksheet is too large to check here',
   'legacy-xls': 'Legacy .xls binary format detected',
+  'variant-duplicate-options': 'Duplicate variant options',
+  'variant-missing-option': 'Variant option is missing',
+  'variant-missing-parent-title': 'Parent product title is missing',
   'generic-blocker': 'Row needs manual check in source',
 };
 
@@ -494,6 +498,14 @@ export function SimpleHomeShell({
         return t('Enter a valid price (for example 125.00), or skip this row.');
       case 'duplicate-sku':
         return t('Each product needs a unique SKU. Change this SKU or skip the duplicate row.');
+      case 'variant-duplicate-options':
+        return item.relatedRow === undefined
+          ? t('Check the original file for the correct option combination.')
+          : t('These options also appear on row {row}. Check the original file for the correct values.', { row: item.relatedRow });
+      case 'variant-missing-option':
+        return t('Enter the verified option value for this variant.');
+      case 'variant-missing-parent-title':
+        return t('Enter the product title on the first row for this product.');
       case 'sku-scientific':
         return t('Spreadsheet rounded this SKU. Restore the original digits from your source sheet.');
       case 'date-ambiguous':
@@ -1046,7 +1058,7 @@ export function SimpleHomeShell({
                       <li key={group.code}>
                         <span className="p1-x p1-num"><bdi className="p1-ltr">×{group.count}</bdi></span>
                         <div className="p1-item-copy">
-                          <b>{t(FIX_LABELS[group.labelKey])}</b>
+                          <b>{t(FIX_LABELS[group.labelKey], { count: group.count })}</b>
                           {group.before !== undefined && group.after !== undefined && group.labelKey !== 'encoding-utf8-bom' ? (
                             <small>
                               <code dir="ltr">{group.before}</code>{' '}

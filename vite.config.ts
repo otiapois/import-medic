@@ -9,7 +9,7 @@ import { normalizeSiteBase, unmountSitePath } from './src/web/seo/base-path.mjs'
 const base = normalizeSiteBase(process.env.VITE_BASE);
 const rawLimit = 6_500;
 const gzipLimit = 3_000;
-const deferredCore = /\/src\/core\/(?:csv\.ts$|formula-guard\.ts$|index\.ts$|ux\/guided-catalog\.ts$|(?:repair|profiles|shopify-price-diff|woocommerce-price-diff|bigcommerce-price-diff|worker|audit|cli|encoding|templates|xlsx|supplier-mapper|inline-repair|merge|qbo|supplier|diff|seo-alt)\/)/;
+const deferredCore = /\/src\/core\/(?:csv\.ts$|formula-guard\.ts$|index\.ts$|ux\/guided-catalog\.ts$|(?:repair|profiles|shopify-price-diff|woocommerce-price-diff|bigcommerce-price-diff|worker|audit|cli|encoding|templates|xlsx|variants|supplier-mapper|inline-repair|merge|qbo|supplier|diff|seo-alt)\/)/;
 const deferredLibraries = /\/node_modules\/(?:fast-xml-parser|zod|papaparse|react|react-dom|scheduler)\//;
 const deferredWeb = /\/src\/web\/(?:workbench\/(?:ActiveAccountingSession|ActiveRepairSession|ActivePriceDiffSession|GuidedTaskHost|SignoffBrandingEditor|EncodingInspectorPanel|StarterTemplatesSlot|CliRecipeSlot|SupplierMapperPanel|MultiFileMergerPanel|QboPreflightPanel|SupplierPresetSlot|SheetDiffPanel|AltTextAuditorPanel|samples|priceStudioDemos|kitBomDemo|preparePriceFiles|workerSession)\.tsx?$|(?:home-client|repair-client|studio-client|hydrate)\.tsx$|pages\/(?:Utf8LandingShell|TemplatesLandingShell)\.tsx$|seo\/static-landings\.ts$|i18n\/(?:ar|zh-CN)\.ts$|workers\/catalogSession\.ts$)/;
 

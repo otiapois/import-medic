@@ -1,5 +1,11 @@
 # Changelog
 
+## v4.3.0 (P4-IM)
+
+- On the homepage, detect recognizable catalog or accounting headers within the first 16 rows. Skip confirmed supplier notes and blank rows above the header. Keep the original physical row numbers in the review cards, inline edits, and red-marked workbook.
+- Check option combinations within the same Shopify handle or an explicit Salla or Zid product group. Hold duplicate combinations, missing option values, and blank anchor titles for source review. Resume CSV and XLSX downloads after corrections pass validation.
+- Keep cold initial entry JS unchanged (`6,068 B` raw / `2.77 kB` gzip) and `13/13` static SEO landings at `0 B` client JS, backed by `1,330` unit tests, `96,360` fixed-seed fuzz executions, and `376` real Microsoft Edge E2E checks.
+
 ## v4.2.0 (P3-IM)
 
 - Inspect Excel workbooks locally on the default homepage. Recommend a populated, visible product worksheet and let the user switch before exporting. Support XLSX and Excel 97–2003 BIFF8 XLS, preserve text SKUs such as `00123`, and withhold store-ready CSV and XLSX files for encrypted or damaged workbooks.

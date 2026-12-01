@@ -6,7 +6,7 @@
 
 [Open Hosted Workbench (GitHub Pages)](https://otiapois.github.io/import-medic/) · [Full Advanced Mode (`?mode=advanced`)](https://otiapois.github.io/import-medic/?mode=advanced) · [SmartBio Tools Mirror](https://www.smartbiocreator.top/tools/import-medic/)
 
-> **New in `v4.2.0`**: Minimalist single-dropzone default view with **multi-sheet `.xlsx` & legacy BIFF8 `.xls` 1-click worksheet selection** (recommends the best visible product sheet, excludes hidden sheets, fails closed on encrypted workbooks), in-place inline repair (Undo / Skip), red-marked `.xlsx` colleague review exports, 3-way `English / العربية / 简体中文` isolation (`🌐` header switcher), and the full 26+ workflow studio preserved at `?mode=advanced`.
+> **New in `v4.3.0`**. The homepage can skip confirmed supplier notes above a recognized header. Variant checks flag duplicate option combinations, missing option values, and missing parent titles within a Shopify handle or explicit Salla or Zid product group. Inline repairs and the review XLSX point to the original rows.
 
 ### What broke your import? (5-Second Pain Router)
 

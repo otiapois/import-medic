@@ -1,8 +1,10 @@
-import { decodeCsv, parseCsv, serializeCsvRecords } from '../../core/csv';
+import { decodeCsv, hasMalformedCsvQuotes, parseCsv, serializeCsvRecords, type CsvRecord } from '../../core/csv';
 import { inspectMojibake } from '../../core/encoding/mojibake-inspector';
 import { repairCsvWithBytes } from '../../core/index';
 import { createMenaCatalogAudit, runMenaCatalogPreflight } from '../../core/mena-catalog/engine';
 import type { PlatformId } from '../../core/types';
+import { auditVariantMatrix, type VariantMatrixDiagnostic } from '../../core/variants/variant-matrix';
+import { detectHeaderRowIndex, headerScanLimit } from '../../core/xlsx/header-row-detector';
 import { inspectWorkbook, isCompoundWorkbook, type WorksheetMetadata } from '../../core/xlsx/workbook-inspector';
 import { buildSimpleXlsx, type XlsxExportRow } from './simpleXlsxExport';
 
@@ -41,6 +43,7 @@ export interface SimpleFixedGroup {
     | 'header-normalized'
     | 'date-amount-normalized'
     | 'inline-edited'
+    | 'leading-banner-rows'
     | 'generic-fix';
   fallbackLabel: string;
   before?: string;
@@ -68,12 +71,14 @@ export interface SimpleBlockingItem {
     | 'empty-worksheet'
     | 'worksheet-too-large'
     | 'legacy-xls'
+    | VariantMatrixDiagnostic['code']
     | 'generic-blocker';
   fallbackTitle: string;
   detail: string;
   rawToken?: string;
   suggestedToken?: string;
   suggestedFix?: string;
+  relatedRow?: number;
   canEdit: boolean;
   canSkip: boolean;
 }
@@ -146,7 +151,7 @@ function detectPlatform(headers: readonly string[]): SimplePlatformKind {
   const has = (...names: string[]) => names.some(name => set.has(name));
 
   if (has('handle', 'url handle', 'variant sku', 'variant price')) return 'shopify-products';
-  if (has('arabic name', 'اسم المنتج بالعربي', 'stock', 'المخزون') && has('sku', 'رمز المخزون (sku)')) return 'zid-v1';
+  if (has('arabic name', 'اسم المنتج بالعربي') && has('price', 'السعر', 'stock', 'المخزون') && has('sku', 'رمز المخزون (sku)')) return 'zid-v1';
   if (has('product name', 'اسم المنتج') && has('price', 'السعر') && has('sku', 'رمز المنتج (sku)')) return 'salla-v1';
   if (has('balance_transaction_id', 'created_utc') || (has('gross') && has('fee') && has('net'))) return 'stripe-paypal';
   if (has('date', 'post date') && has('description', 'memo') && (has('amount') || (has('debit') && has('credit')))) {
@@ -205,15 +210,47 @@ function findColumnIndex(headers: readonly string[], columnName: string): number
   return -1;
 }
 
+function delimitedHeaderIndex(records: readonly CsvRecord[], delimiter: ',' | '\t'): number {
+  const candidates = records.slice(0, headerScanLimit).filter(record => record.line <= headerScanLimit);
+  const candidate = detectHeaderRowIndex(candidates.map(({ cells }) => cells));
+  if (!candidate) return 0;
+  return records.slice(0, candidate + 1).some(record => record.parseError || hasMalformedCsvQuotes(record, delimiter))
+    ? 0 : candidate;
+}
+
+function fromCsvLine(bytes: Uint8Array, { text, encoding }: ReturnType<typeof decodeCsv>, line: number): Uint8Array {
+  let start = 0;
+  let physical = 1;
+  for (const ending of text.matchAll(/\r\n|\r|\n/g)) {
+    if (++physical === line) {
+      start = ending.index + ending[0].length;
+      break;
+    }
+  }
+  // Preserve the original BOM, encoding, and record bytes after the selected header.
+  const bom = encoding === 'utf-16le' ? 2 : encoding === 'utf-8-bom' ? 3 : 0;
+  const prefix = encoding === 'utf-16le' ? start * 2 :
+    encoding === 'windows-1252' ? start : encoder.encode(text.slice(0, start)).length;
+  const tail = bytes.subarray(bom + prefix);
+  if (bom === 0) return tail;
+  const output = new Uint8Array(bom + tail.length);
+  output.set(bytes.subarray(0, bom));
+  output.set(tail, bom);
+  return output;
+}
+
 function applyUserEditsToCsv(
   rawCsvBytes: Uint8Array,
   edits: readonly SimpleInlineEdit[],
   skippedRows: readonly number[],
   worksheetLines?: readonly number[],
-): { bytes: Uint8Array; headers: string[]; rows: { line: number; cells: string[] }[]; appliedEdits: number; skippedCount: number } {
+) {
   const decoded = decodeCsv(rawCsvBytes);
-  const parsed = parseCsv(decoded.text);
-  const headerRecord = parsed.records[0];
+  const { records } = parseCsv(decoded.text);
+  const headerIndex = worksheetLines ? 0 : delimitedHeaderIndex(records, ',');
+  const headerRecord = records[headerIndex];
+  const headerLine = worksheetLines?.[0] ?? headerRecord?.line ?? 1;
+  const skippedBannerRows = headerIndex > 0 ? headerLine - 1 : 0;
   const headers = headerRecord ? [...headerRecord.cells] : [];
   const skipSet = new Set(skippedRows);
 
@@ -232,7 +269,7 @@ function applyUserEditsToCsv(
   let appliedEdits = 0;
   let skippedCount = 0;
   const rows: { line: number; cells: string[] }[] = [];
-  for (const [index, record] of parsed.records.slice(1).entries()) {
+  for (const [index, record] of records.slice(headerIndex + 1).entries()) {
     const line = worksheetLines?.[index + 1] ?? record.line;
     if (skipSet.has(line)) {
       skippedCount += 1;
@@ -250,17 +287,18 @@ function applyUserEditsToCsv(
     rows.push({ line, cells });
   }
 
-  if (appliedEdits === 0 && skippedCount === 0) {
-    return { bytes: rawCsvBytes, headers, rows, appliedEdits: 0, skippedCount: 0 };
-  }
-
-  const reserialized = serializeCsvRecords([headers, ...rows.map(r => r.cells)], 'shopify-products', ',', worksheetLines !== undefined);
+  const edited = appliedEdits > 0 || skippedCount > 0;
+  const bytes = edited
+    ? encoder.encode(serializeCsvRecords([headers, ...rows.map(r => r.cells)], 'shopify-products', ',', worksheetLines !== undefined))
+    : headerIndex > 0 ? fromCsvLine(rawCsvBytes, decoded, headerLine) : rawCsvBytes;
   return {
-    bytes: encoder.encode(reserialized),
+    bytes,
     headers,
+    headerLine,
     rows,
     appliedEdits,
     skippedCount,
+    skippedBannerRows,
   };
 }
 
@@ -399,6 +437,7 @@ export async function analyzeSimpleFile(
   let baseCsvBytes = bytes;
   let workbookSelection: WorkbookSelection = { worksheets: [] };
   let worksheetLines: number[] | undefined;
+  let skippedBannerRows = 0;
   const xlsxBlockers: SimpleBlockingItem[] = [];
 
   if (legacyWorkbook || zippedWorkbook || /\.xlsx$/i.test(filename)) {
@@ -414,16 +453,21 @@ export async function analyzeSimpleFile(
         activeWorksheet: sheet?.name,
       };
       if (!sheet) return makeFileBlockedResult(filename, bytes, 'unavailable-worksheet', 'Choose a visible worksheet in the Excel workbook.', workbookSelection);
-      if (sheet.rowCount < 2) return makeFileBlockedResult(filename, bytes, 'empty-worksheet', 'Choose a worksheet with at least one row below the headers.', workbookSelection);
-      if (sheet.rowCount * sheet.columnCount > 2_000_000) {
+      const headerIndex = sheet.headerRowIndex ?? 0;
+      const rows = sheet.rows.slice(headerIndex);
+      if (rows.length < 2) return makeFileBlockedResult(filename, bytes, 'empty-worksheet', 'Choose a worksheet with at least one row below the headers.', workbookSelection);
+      const width = headerIndex > 0
+        ? rows.reduce((greatest, row) => Math.max(greatest, row.cells.length), 0)
+        : sheet.columnCount;
+      if (rows.length * width > 2_000_000) {
         return makeFileBlockedResult(filename, bytes, 'worksheet-too-large', 'Choose a smaller worksheet or split it into smaller files.', workbookSelection);
       }
-      const width = sheet.columnCount;
-      const header = sheet.rows[0];
+      const header = rows[0];
       const headerLabels = Array.from({ length: width }, (_, index) => header.cells[index]?.value ?? '');
-      worksheetLines = sheet.rows.map(({ line }) => line);
+      worksheetLines = rows.map(({ line }) => line);
+      if (sheet.headerRowIndex !== undefined) skippedBannerRows = header.line - 1;
       const matrix: string[][] = [];
-      for (const row of sheet.rows) {
+      for (const row of rows) {
         const outRow: string[] = [];
         for (let col = 0; col < width; col++) {
           const cell = row.cells[col];
@@ -479,9 +523,18 @@ export async function analyzeSimpleFile(
       );
     }
   } else if (/\.tsv$/i.test(filename)) {
-    const inspected = await inspectMojibake(bytes, { delimiter: '\t' });
+    const decoded = decodeCsv(bytes);
+    const { records } = parseCsv(decoded.text, '\t');
+    const headerIndex = delimitedHeaderIndex(records, '\t');
+    const headerLine = records[headerIndex]?.line ?? 1;
+    const tsvBytes = headerIndex > 0 ? fromCsvLine(bytes, decoded, headerLine) : bytes;
+    const inspected = await inspectMojibake(tsvBytes, { delimiter: '\t' });
     if (inspected.output) {
       baseCsvBytes = inspected.output;
+      if (headerIndex > 0) {
+        skippedBannerRows = headerLine - 1;
+        worksheetLines = records.slice(headerIndex).map(({ line }) => line);
+      }
     }
   }
 
@@ -489,6 +542,7 @@ export async function analyzeSimpleFile(
   const edits = options.edits ?? [];
   const skippedRows = options.skippedRows ?? [];
   const edited = applyUserEditsToCsv(baseCsvBytes, edits, skippedRows, worksheetLines);
+  skippedBannerRows += edited.skippedBannerRows;
   const workingCsvBytes = edited.bytes;
 
   onStep?.(1);
@@ -498,13 +552,12 @@ export async function analyzeSimpleFile(
   const decoded = decodeCsv(workingCsvBytes);
   const parsed = parseCsv(decoded.text);
   const workingLineToOriginal = new Map<number, number>();
-  if (worksheetLines) workingLineToOriginal.set(1, worksheetLines[0]);
-  edited.rows.forEach((entry, index) => {
-    const workingLine = worksheetLines ? parsed.records[index + 1].line : index + 2;
-    workingLineToOriginal.set(workingLine, entry.line);
+  parsed.records.forEach((record, index) => {
+    const originalLine = index === 0 ? edited.headerLine : edited.rows[index - 1]?.line;
+    if (originalLine !== undefined) workingLineToOriginal.set(record.line, originalLine);
   });
   const toOriginalRow = (workingRow: number) => workingLineToOriginal.get(workingRow) ?? workingRow;
-  const isDataRow = (originalRow: number) => originalRow > (worksheetLines?.[0] ?? 1);
+  const isDataRow = (originalRow: number) => originalRow > edited.headerLine;
   const headerCells = parsed.records[0]?.cells ?? [];
   const detectedPlatform = detectPlatform(headerCells);
   const platform: SimplePlatformKind = options.overridePlatform ?? detectedPlatform;
@@ -513,6 +566,37 @@ export async function analyzeSimpleFile(
 
   const fixedGroups: SimpleFixedGroup[] = [];
   const blockingItems: SimpleBlockingItem[] = [];
+  if (skippedBannerRows > 0) {
+    fixedGroups.push({
+      code: 'leading-banner-rows',
+      count: skippedBannerRows,
+      labelKey: 'leading-banner-rows',
+      fallbackLabel: `Skipped ${skippedBannerRows} leading banner rows`,
+    });
+  }
+
+  const variantIssues = platform === 'shopify-products' || platform === 'salla-v1' || platform === 'zid-v1'
+    ? auditVariantMatrix({ platform, headers: headerCells, rows: edited.rows })
+    : [];
+  const missingParentRows = new Set<number>();
+  for (const item of variantIssues) {
+    if (item.code === 'variant-missing-parent-title') missingParentRows.add(item.rowNumber);
+    const fallbackTitle = item.code === 'variant-duplicate-options' ? 'Duplicate variant options' :
+      item.code === 'variant-missing-option' ? 'Variant option is missing' : 'Parent product title is missing';
+    blockingItems.push({
+      id: `${item.code}-${item.rowNumber}-${item.column}`,
+      row: item.rowNumber,
+      column: item.column,
+      code: item.code,
+      titleKey: item.code,
+      fallbackTitle,
+      detail: fallbackTitle,
+      rawToken: item.rawValue,
+      relatedRow: item.relatedRow,
+      canEdit: headerCells.includes(item.column),
+      canSkip: true,
+    });
+  }
 
   // Keep XLSX blockers only if their row wasn't edited or skipped
   const editedRowCols = new Set(edits.map(e => `${e.row}:${normalizeHeader(e.column)}`));
@@ -564,7 +648,7 @@ export async function analyzeSimpleFile(
   if (platform === 'generic-csv') {
     rowCount = mojibakeResult.rowCount;
     for (const diag of mojibakeResult.diagnostics) {
-      const origRow = diag.line !== null ? toOriginalRow(diag.line) : 1;
+      const origRow = diag.line !== null ? toOriginalRow(diag.line) : edited.headerLine;
       const colName = diag.column !== null ? (headerCells[diag.column - 1] ?? `Column ${diag.column}`) : '';
       blockingItems.push({
         id: `enc-${diag.code}-${origRow}-${diag.column ?? 0}`,
@@ -626,6 +710,7 @@ export async function analyzeSimpleFile(
         }
       } else {
         const origRow = toOriginalRow(diag.rowNumber);
+        if (diag.code === 'missing-name' && missingParentRows.has(origRow)) continue;
         const colName = diag.column && !diag.column.startsWith('(') ? diag.column : '';
         const isDup = diag.code.includes('duplicate');
         blockingItems.push({
@@ -666,7 +751,35 @@ export async function analyzeSimpleFile(
     if (result.rollback) {
       rollbackCsvBytes = result.rollback.bytes;
     }
-    buildAuditJson = () => createMenaCatalogAudit(menaInput, result);
+    buildAuditJson = () => createMenaCatalogAudit(menaInput, {
+      ...result,
+      diagnostics: [
+        ...result.diagnostics.map(diagnostic => ({ ...diagnostic, rowNumber: toOriginalRow(diagnostic.rowNumber) })),
+        ...variantIssues.map(issue => ({
+          severity: 'BLOCKER' as const,
+          code: issue.code,
+          sourceRole: 'current' as const,
+          sourceFile: filename,
+          rowNumber: issue.rowNumber,
+          column: issue.column,
+          sku: '',
+          variant: issue.rawValue ?? '',
+          message: 'Confirm the variant options or parent title in the original file.',
+          relatedRow: issue.relatedRow,
+        })),
+      ],
+      ...(blockingItems.length > 0 && {
+        status: 'blocked' as const,
+        parts: [],
+        rollback: null,
+        summary: {
+          ...result.summary,
+          exportedRows: 0,
+          withheldRows: result.summary.rows,
+          blockers: result.summary.blockers + variantIssues.length,
+        },
+      }),
+    });
   } else {
     const corePlatform: PlatformId = platform;
     const repairOptions =
@@ -711,6 +824,7 @@ export async function analyzeSimpleFile(
         }
       } else {
         const origRow = toOriginalRow(issue.row);
+        if (issue.code === 'missing-title' && missingParentRows.has(origRow)) continue;
         const colIdx = findColumnIndex(headerCells, issue.column);
         const canEdit = isDataRow(origRow) && colIdx >= 0;
         const isDup = issue.code.includes('duplicate');
@@ -764,11 +878,12 @@ export async function analyzeSimpleFile(
       platform: result.platform,
       detectedEncoding: result.detectedEncoding,
       rowCount: result.rows.length,
-      canDownload: result.canDownload,
+      canDownload: blockingItems.length === 0 && result.canDownload,
       fixedCount: result.changes.length,
       manualReviewCount: blockingItems.length,
-      changes: result.changes.slice(0, 200),
-      issues: result.issues.slice(0, 200),
+      changes: result.changes.slice(0, 200).map(change => ({ ...change, row: toOriginalRow(change.row) })),
+      issues: result.issues.slice(0, 200).map(issue => ({ ...issue, row: toOriginalRow(issue.row) })),
+      ...(variantIssues.length > 0 && { variantMatrix: variantIssues }),
     }, null, 2) + '\n';
   }
 
@@ -777,7 +892,8 @@ export async function analyzeSimpleFile(
   const dedupedBlockers: SimpleBlockingItem[] = [];
   const seenBlockers = new Set<string>();
   for (const item of blockingItems.sort((a, b) => a.row - b.row)) {
-    const key = `${item.row}:${item.code}:${item.rawToken ?? ''}`;
+    const location = item.code.startsWith('variant-') ? `${item.row}:${item.column}` : item.row;
+    const key = `${location}:${item.code}:${item.rawToken ?? ''}`;
     if (seenBlockers.has(key)) continue;
     seenBlockers.add(key);
     dedupedBlockers.push(item);
@@ -796,7 +912,10 @@ export async function analyzeSimpleFile(
     }
     const flaggedRows: XlsxExportRow[] = [];
     const cleanRows: XlsxExportRow[] = [];
-    for (const entry of edited.rows) {
+    const reviewRows = skippedBannerRows > 0 && issuesByRow.has(edited.headerLine)
+      ? [{ line: edited.headerLine, cells: edited.headers }, ...edited.rows]
+      : edited.rows;
+    for (const entry of reviewRows) {
       const rowIssues = issuesByRow.get(entry.line);
       if (rowIssues?.length) {
         const actions = rowIssues.map(i => copy.formatTitle(i)).join(' | ');

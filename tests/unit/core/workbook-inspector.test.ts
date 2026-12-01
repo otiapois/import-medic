@@ -58,6 +58,61 @@ it('inspects every worksheet in order and recommends the first strongest visible
   expect(legacy.readSheets(alternate)[0].rows[1].cells[2]).toEqual({ value: '7777', kind: 'number' });
 });
 
+it('scores an XLSX catalog behind safe notes while preserving its original rows and cells', () => {
+  const entries = unzipSync(bytes);
+  const products = 'xl/worksheets/sheet2.xml';
+  entries[products] = strToU8(strFromU8(entries[products]).replace('<sheetData>',
+    '<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Notes: March catalog</t></is></c></row>',
+  ));
+  const inspection = inspectWorkbook(zipSync(entries));
+  const [, catalog, other] = inspection.worksheets;
+  expect(inspection.recommendedSheet).toBe('Products');
+  expect(catalog.headerMatchScore).toBe(other.headerMatchScore);
+  expect(catalog).toMatchObject({ headerRowIndex: 1, rowCount: 4, columnCount: 4, schema: 'shopify-products' });
+  expect(catalog.rows.map(row => row.line)).toEqual([1, 4, 8, 9]);
+  expect(catalog.rows[0].cells[0]).toEqual({ kind: 'text', value: 'Notes: March catalog' });
+  expect(catalog.rows[2].cells[2]).toEqual({ kind: 'text', value: '00123' });
+});
+
+it('keeps the worksheet header offset within physical lines 1–16 and retains unsafe prefix cells', () => {
+  const cells = (...values: string[]) => values.map(value => ({ kind: 'text' as const, value }));
+  const header = cells('Handle', 'Title', 'Variant SKU', 'Variant Price');
+  const data = cells('wheel', 'Wheel', '0001', '12.00');
+  const inspection = inspectWorkbookSheets([
+    { name: 'Leading blank lines', visibility: 'visible', rows: [{ line: 16, cells: header }, { line: 19, cells: data }] },
+    { name: 'Too far down', visibility: 'visible', rows: [{ line: 17, cells: header }, { line: 20, cells: data }] },
+    {
+      name: 'Formula in note', visibility: 'visible', rows: [
+        { line: 1, cells: [{ kind: 'formula', value: 'Notes: Catalog', formula: '"Notes: Catalog"' }] },
+        { line: 2, cells: header }, { line: 3, cells: data },
+      ],
+    },
+    {
+      name: 'Unsupported note value', visibility: 'visible', rows: [
+        { line: 1, cells: [...cells('Notes'), { kind: 'unsupported', value: null }] },
+        { line: 2, cells: header }, { line: 3, cells: data },
+      ],
+    },
+  ]);
+  expect(inspection.worksheets.map(sheet => [sheet.headerRowIndex, sheet.schema])).toEqual([
+    [0, 'shopify-products'], [undefined, 'shopify-products'], [undefined, 'generic-csv'], [undefined, 'generic-csv'],
+  ]);
+  expect(inspection.worksheets[2].rows[0].cells[0]).toHaveProperty('kind', 'formula');
+  expect(inspection.worksheets[3].rows[0].cells[1]).toHaveProperty('kind', 'unsupported');
+});
+
+it('prioritizes an occupied catalog over a header-only catalog with front matter', () => {
+  const inspected = inspectWorkbookSheets([
+    { name: 'Template', rows: [['Product catalog'], ['Handle', 'Title', 'Variant SKU', 'Variant Price']] },
+    { name: 'Products', rows: [['SKU编码', '品名', '单价'], ['00123', '齿轮', '23.00']] },
+  ].map(({ name, rows }) => ({
+    name, visibility: 'visible',
+    rows: rows.map((row, index) => ({ line: index + 1, cells: row.map(value => ({ value, kind: 'text' })) })),
+  })));
+  expect(inspected.worksheets[0]).toMatchObject({ headerRowIndex: 1, rowCount: 2, schema: 'shopify-products' });
+  expect(inspected.recommendedSheet).toBe('Products');
+});
+
 function changeZip(source: Uint8Array, edit: (view: DataView, central: number, local: number) => void): Uint8Array {
   const changed = new Uint8Array(source);
   const view = new DataView(changed.buffer);

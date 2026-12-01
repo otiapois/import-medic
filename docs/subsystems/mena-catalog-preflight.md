@@ -41,6 +41,12 @@ Each part repeats the original headers and uses UTF-8 with a BOM. Bytes are coun
 
 A batch can emit at most 1,000 current-catalog parts and 50,000,000 bytes across those parts, including each repeated BOM and header. A batch exceeding either limit holds the catalog and rollback CSVs. Use a larger part limit or preflight a smaller source batch.
 
+## Homepage variant checks
+
+The default homepage can check extra supplier columns that explicitly link variants. Repeated, exact `Product ID` values group a flat sheet at its first row. A `Parent ID` or `Parent SKU` can link child rows to one explicit product or SKU record. Recognized Arabic identifier headers are also supported. Check the current store template and mapping before importing these columns.
+
+The homepage compares used `Variant` or `Option`, `Size`, and `Weight` fields within each provable group. Review duplicates and missing option values at their source rows. The title check requires an identifiable anchor. The regular name, SKU, and price checks still apply per row. All active holds withhold the shop-ready CSV and XLSX.
+
 ## Inline repair
 
 Supported findings on current-file records offer a correction inside the review. Each edit matches the exact existing cell at a physical CSV line and literal header. Embedded line breaks in the target cell require source-file correction.

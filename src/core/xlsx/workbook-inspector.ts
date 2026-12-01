@@ -1,5 +1,6 @@
 import type { SourceCell } from '../shopify-price-diff/types';
 import { menaCatalogHeaders } from '../mena-catalog/source';
+import { detectHeaderRowIndex, headerScanLimit } from './header-row-detector';
 import { openWorkbook, type ParsedWorkbookSheet } from './index';
 import { isCompoundWorkbook, parseLegacyWorkbook } from './legacy-xls';
 
@@ -17,7 +18,9 @@ export interface WorksheetMetadata {
   headerMatchScore: number;
 }
 
-export interface WorksheetInspection extends WorksheetMetadata, ParsedWorkbookSheet {}
+export interface WorksheetInspection extends WorksheetMetadata, ParsedWorkbookSheet {
+  headerRowIndex?: number;
+}
 
 export interface WorkbookInspection {
   worksheets: WorksheetInspection[];
@@ -86,8 +89,13 @@ export function inspectWorkbookSheets(sheets: readonly ParsedWorkbookSheet[]): W
       return nonblank;
     });
 
+    const candidates = rows.slice(0, headerScanLimit).filter(row => row.line <= headerScanLimit);
+    const detected = detectHeaderRowIndex(candidates.map(({ cells }) => cells.map(cell => cell.value ?? '')));
+    const headerRowIndex = detected !== undefined && !candidates.slice(0, detected + 1).some(({ cells }) =>
+      cells.some(({ kind }) => kind === 'formula' || kind === 'unsupported')) ? detected : undefined;
+
     const headers = new Set<string>();
-    rows[0]?.cells.forEach(cell => {
+    rows[headerRowIndex ?? 0]?.cells.forEach(cell => {
       if (cell.kind === 'text' && cell.value !== null) headers.add(normalizeHeader(cell.value));
     });
     const hasHeader = (aliases: readonly string[]) => aliases.some(alias => headers.has(normalizeHeader(alias)));
@@ -105,12 +113,13 @@ export function inspectWorkbookSheets(sheets: readonly ParsedWorkbookSheet[]): W
     const productHeaders = schema === 'shopify-products' || schema === 'salla-v1' || schema === 'zid-v1' ||
       (hasHeader(supplierHeaders[0]) && supplierHeaders.slice(1).some(hasHeader));
     // Populated tabs come first, then catalogs, then the schema score. Ties keep workbook order.
-    const priority = Math.min(rows.length, 2) * 100 + Number(productHeaders) * 40 + headerMatchScore;
+    const tableRowCount = rows.length - (headerRowIndex ?? 0);
+    const priority = Math.min(tableRowCount, 2) * 100 + Number(productHeaders) * 40 + headerMatchScore;
     if (sheet.visibility === 'visible' && priority > bestPriority) {
       bestPriority = priority;
       recommendedSheet = sheet.name;
     }
-    return { ...sheet, rows, rowCount: rows.length, columnCount, schema, headerMatchScore };
+    return { ...sheet, rows, rowCount: rows.length, columnCount, schema, headerMatchScore, headerRowIndex };
   });
   return { worksheets, recommendedSheet };
 }

@@ -6,7 +6,7 @@
 
 [打开 GitHub Pages 线上工作台](https://otiapois.github.io/import-medic/) · [完整高级工作台 (`?mode=advanced`)](https://otiapois.github.io/import-medic/?mode=advanced) · [SmartBio 国内镜像](https://www.smartbiocreator.top/tools/import-medic/)
 
-> **`v4.2.0` 更新**：极简单拖放默认首屏新增**多工作表 `.xlsx` 与老版 BIFF8 `.xls` 一键切表**（自动推荐最优可见商品表、排除隐藏工作表、加密工作簿安全阻断），支持行内原位修复（撤销/跳过）、标红 `.xlsx` 同事核对单导出、页眉 `🌐` 三语全隔离切换；原有 26+ 专业工作流完整保留在 `?mode=advanced`。
+> **`v4.3.0` 更新**。首页可跳过确认位于表头之前的供应商说明。Shopify、Salla 和 Zid 的变体检查按明确的商品标识识别重复选项组合、缺失选项值和缺失的主商品标题。行内修改与标红 XLSX 核对表均保留原始行号。
 
 ### 5 秒按导入痛点直达
 
