@@ -68,6 +68,11 @@ const BLOCKER_TITLES: Record<SimpleBlockingItem['titleKey'], UiMessage> = {
   'formula-cell': 'Formula cell cannot be guessed',
   'missing-required': 'Required store column or value missing',
   'invalid-file': 'File could not be read locally',
+  'invalid-xlsx': 'Excel workbook is damaged or unsupported',
+  'encrypted-workbook': 'Excel workbook is password-protected',
+  'unavailable-worksheet': 'No visible worksheet selected',
+  'empty-worksheet': 'This worksheet has no data rows',
+  'worksheet-too-large': 'This worksheet is too large to check here',
   'legacy-xls': 'Legacy .xls binary format detected',
   'generic-blocker': 'Row needs manual check in source',
 };
@@ -133,10 +138,13 @@ export function SimpleHomeShell({
   const [characterKeys, setCharacterKeys] = useState(true);
 
   const runToken = useRef(0);
+  const resultToken = useRef(0);
   const toastTimer = useRef<number | undefined>(undefined);
   const menuRef = useRef<HTMLDivElement>(null);
   const langRef = useRef<HTMLDivElement>(null);
   const shortcutsButton = useRef<HTMLButtonElement>(null);
+  const changingWorksheet = worksheet !== undefined && worksheet !== result?.activeWorksheet;
+  const activeSheet = result?.worksheetMetadata?.find(({ name }) => name === result.activeWorksheet);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -251,6 +259,7 @@ export function SimpleHomeShell({
         if (runToken.current !== token) return;
       }
 
+      resultToken.current = token;
       setResult(nextResult);
       const nextDrafts: Record<string, string> = {};
       for (const item of nextResult.blockingItems) {
@@ -273,6 +282,7 @@ export function SimpleHomeShell({
       setFileError('Choose an Excel (.xlsx/.xls), CSV, or TSV file.');
       return;
     }
+    const token = ++runToken.current;
     setSampleMode(null);
     setOverridePlatform(undefined);
     setWorksheet(undefined);
@@ -281,21 +291,24 @@ export function SimpleHomeShell({
     setHistory([]);
     setAdvOpen(false);
     // Transition to processing UI immediately (<100ms feedback!) before reading large files.
-    setPendingFile({ filename: file.name, bytes: new Uint8Array(file.size > 0 ? 0 : 0) });
+    setPendingFile({ filename: file.name, bytes: new Uint8Array(0) });
     setStepIndex(0);
     setPhase('processing');
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
+      if (runToken.current !== token) return;
       const fileData = { filename: file.name, bytes };
       setPendingFile(fileData);
       await executeAnalysis(fileData, { animate: true });
     } catch {
+      if (runToken.current !== token) return;
       setPhase('idle');
       setFileError('File could not be read locally');
     }
   }, [executeAnalysis]);
 
   const runSample = useCallback(async (mode: 'block' | 'pass', animate = true, targetLocale: SimpleLocale = selected) => {
+    const token = ++runToken.current;
     setSampleMode(mode);
     setOverridePlatform(undefined);
     setWorksheet(undefined);
@@ -315,6 +328,7 @@ export function SimpleHomeShell({
       setPhase('processing');
     }
     const engine = await import('./simpleHomeEngine');
+    if (runToken.current !== token) return;
     const sample = mode === 'block' ? engine.buildSimpleBlockedSample(targetLocale) : engine.buildSimplePassSample(targetLocale);
     setPendingFile(sample);
     await executeAnalysis(sample, { animate });
@@ -347,7 +361,7 @@ export function SimpleHomeShell({
   }, [handleUserFiles]);
 
   const applyInlineEdit = useCallback((item: SimpleBlockingItem) => {
-    if (!pendingFile) return;
+    if (!pendingFile || resultToken.current !== runToken.current) return;
     const raw = (draftValues[item.id] ?? '').trim();
     if (!raw) {
       setInlineErrors(prev => ({
@@ -390,7 +404,7 @@ export function SimpleHomeShell({
   }, [draftValues, edits, executeAnalysis, history, overridePlatform, pendingFile, skippedRows, worksheet]);
 
   const skipBlockerRow = useCallback((item: SimpleBlockingItem) => {
-    if (!pendingFile) return;
+    if (!pendingFile || resultToken.current !== runToken.current) return;
     const nextSkipped = [...skippedRows, item.row];
     const nextHistory: HistoryEntry[] = [...history, { kind: 'skip', row: item.row }];
     setSkippedRows(nextSkipped);
@@ -405,7 +419,7 @@ export function SimpleHomeShell({
   }, [edits, executeAnalysis, history, overridePlatform, pendingFile, skippedRows, worksheet]);
 
   const undoLastChange = useCallback(() => {
-    if (!pendingFile || history.length === 0) return;
+    if (!pendingFile || resultToken.current !== runToken.current || history.length === 0) return;
     const last = history[history.length - 1];
     const nextHistory = history.slice(0, -1);
     let nextEdits = edits;
@@ -428,7 +442,7 @@ export function SimpleHomeShell({
   }, [edits, executeAnalysis, history, overridePlatform, pendingFile, skippedRows, worksheet]);
 
   const changeFormat = useCallback((nextPlatform: SimplePlatformKind) => {
-    if (!pendingFile) return;
+    if (!pendingFile || resultToken.current !== runToken.current) return;
     setOverridePlatform(nextPlatform);
     void executeAnalysis(pendingFile, {
       overridePlatform: nextPlatform,
@@ -442,17 +456,17 @@ export function SimpleHomeShell({
   const changeWorksheet = useCallback((nextSheet: string) => {
     if (!pendingFile) return;
     setWorksheet(nextSheet);
+    setOverridePlatform(undefined);
     setEdits([]);
     setSkippedRows([]);
     setHistory([]);
+    setDraftValues({});
+    setToast('');
     void executeAnalysis(pendingFile, {
-      overridePlatform,
       worksheet: nextSheet,
-      edits: [],
-      skippedRows: [],
       animate: false,
     });
-  }, [executeAnalysis, overridePlatform, pendingFile]);
+  }, [executeAnalysis, pendingFile]);
 
   const resetToIdle = useCallback(() => {
     runToken.current += 1;
@@ -492,13 +506,23 @@ export function SimpleHomeShell({
         return t('Fill in the missing required value, or skip this row.');
       case 'invalid-file':
         return t('File could not be read locally');
+      case 'invalid-xlsx':
+        return t('Save a fresh .xlsx or CSV UTF-8 copy in Excel, then try again.');
+      case 'encrypted-workbook':
+        return t('Open the workbook in Excel and save an unprotected copy before uploading it.');
+      case 'unavailable-worksheet':
+        return t('Choose a visible worksheet in the Excel workbook.');
+      case 'empty-worksheet':
+        return t('Choose a worksheet with at least one row below the headers.');
+      case 'worksheet-too-large':
+        return t('Choose a smaller worksheet or split it into smaller files.');
       default:
         return t('Check this cell in your original file and enter the verified value.');
     }
   }, [t]);
 
   const handlePrimaryAction = useCallback(async () => {
-    if (!result) return;
+    if (!result || resultToken.current !== runToken.current) return;
     if (result.status === 'pass' && result.fixedCsvBytes) {
       downloadFile(result.fixedFilename, new Uint8Array(result.fixedCsvBytes).buffer, 'text/csv;charset=utf-8');
       showToast(t('Downloaded {filename}.', { filename: result.fixedFilename }));
@@ -523,13 +547,15 @@ export function SimpleHomeShell({
   }, [formatBlockerDetail, result, selected, showToast, t]);
 
   const handleCopyChecklist = useCallback(async () => {
-    if (!result || result.blockingItems.length === 0) return;
+    const token = runToken.current;
+    if (!result || resultToken.current !== token || result.blockingItems.length === 0) return;
     const header = t('Checklist for {filename}', { filename: result.filename });
     const lines = result.blockingItems.map(item =>
       `- ${t('Row {count}', { count: item.row })}${item.column ? ` · ${item.column}` : ''}: ${t(BLOCKER_TITLES[item.titleKey])}${item.rawToken ? ` [${item.rawToken}]` : ''} — ${formatBlockerDetail(item)}`,
     );
     const checklist = `${header}\n${lines.join('\n')}\n`;
     const ok = await copyPlainTextChecklist(checklist);
+    if (runToken.current !== token) return;
     setCopiedChecklist(true);
     if (ok) {
       showToast(t('Copied {count} risky rows. Paste them anywhere.', { count: result.blockedRowCount }));
@@ -537,7 +563,7 @@ export function SimpleHomeShell({
   }, [formatBlockerDetail, result, showToast, t]);
 
   const handleDownloadFixedXlsx = useCallback(() => {
-    if (!result?.buildFixedXlsx) return;
+    if (!result?.buildFixedXlsx || resultToken.current !== runToken.current) return;
     const bytes = result.buildFixedXlsx(t('Fixed Catalog'));
     downloadFile(
       result.fixedXlsxFilename,
@@ -548,14 +574,16 @@ export function SimpleHomeShell({
   }, [result, showToast, t]);
 
   const handleDownloadRollback = useCallback(() => {
-    if (!result) return;
+    if (!result?.rollbackCsvBytes || resultToken.current !== runToken.current) return;
     downloadFile(result.rollbackFilename, new Uint8Array(result.rollbackCsvBytes).buffer, 'text/csv;charset=utf-8');
     showToast(t('Downloaded {filename}.', { filename: result.rollbackFilename }));
   }, [result, showToast, t]);
 
   const handleDownloadAudit = useCallback(async () => {
-    if (!result) return;
+    const token = runToken.current;
+    if (!result || resultToken.current !== token) return;
     const json = await result.buildAuditJson();
+    if (runToken.current !== token) return;
     downloadFile(result.auditFilename, json, 'application/json;charset=utf-8');
     showToast(t('Downloaded {filename}.', { filename: result.auditFilename }));
   }, [result, showToast, t]);
@@ -904,7 +932,7 @@ export function SimpleHomeShell({
 
         {/* State 3: Real Two-Tier Triage Result */}
         {phase === 'result' && result ? (
-          <section className="p1-result" data-testid="p1-result" data-status={result.status} aria-live="polite">
+          <section className="p1-result" data-testid="p1-result" data-status={result.status} aria-live="polite" aria-busy={changingWorksheet || undefined}>
             <div className="p1-banner">
               <span className="p1-bic" data-tone={result.status === 'pass' ? 'ok' : 'warn'} aria-hidden="true">
                 {result.status === 'pass' ? (
@@ -938,13 +966,18 @@ export function SimpleHomeShell({
                 <div className="p1-meta">
                   <span><bdi className="p1-ltr">{result.filename}</bdi></span>
                   <span aria-hidden="true">·</span>
-                  <span>{t('{rows} rows', { rows: result.rowCount })}</span>
+                  {activeSheet ? (
+                    <span data-testid="p3-worksheet-dimensions">
+                      {t('{rows} worksheet rows · {columns} columns', { rows: activeSheet.rowCount, columns: activeSheet.columnCount })}
+                    </span>
+                  ) : <span>{t('{rows} rows', { rows: result.rowCount })}</span>}
                   <label className="p1-format-pill">
                     <span>{t('Auto-detected format')}:</span>
                     <select
                       data-testid="p1-format-select"
                       aria-label={t('Store format')}
                       value={result.platform}
+                      disabled={changingWorksheet}
                       onChange={event => changeFormat(event.currentTarget.value as SimplePlatformKind)}
                     >
                       {PLATFORM_ORDER_BY_LOCALE[selected].map(value => (
@@ -953,12 +986,13 @@ export function SimpleHomeShell({
                     </select>
                   </label>
                   {result.worksheets.length > 1 ? (
-                    <label className="p1-format-pill">
+                    <label className="p1-format-pill" style={{ maxInlineSize: '100%' }}>
                       <span>{t('Change worksheet')}:</span>
                       <select
                         data-testid="p1-sheet-select"
                         aria-label={t('Visible worksheet')}
-                        value={result.activeWorksheet ?? result.worksheets[0]}
+                        value={worksheet ?? result.activeWorksheet ?? result.worksheets[0]}
+                        style={{ minInlineSize: 0 }}
                         onChange={event => changeWorksheet(event.currentTarget.value)}
                       >
                         {result.worksheets.map(name => (
@@ -966,6 +1000,9 @@ export function SimpleHomeShell({
                         ))}
                       </select>
                     </label>
+                  ) : activeSheet ? <bdi>{activeSheet.name}</bdi> : null}
+                  {result.worksheets.length > 1 && activeSheet?.name === result.recommendedWorksheet && !changingWorksheet ? (
+                    <span data-testid="p3-worksheet-recommended">{t('Recommended worksheet')}</span>
                   ) : null}
                 </div>
               </div>
@@ -1074,6 +1111,7 @@ export function SimpleHomeShell({
                                       <input
                                         id={`p1-inline-${item.id}`}
                                         type="text"
+                                        disabled={changingWorksheet}
                                         required
                                         aria-required="true"
                                         aria-invalid={inlineErrors[item.id] ? 'true' : undefined}
@@ -1103,6 +1141,7 @@ export function SimpleHomeShell({
                                         type="button"
                                         className="p1-inline-apply"
                                         data-testid="p1-inline-apply"
+                                        disabled={changingWorksheet}
                                         onClick={() => applyInlineEdit(item)}
                                       >
                                         {t('Apply')}
@@ -1114,6 +1153,7 @@ export function SimpleHomeShell({
                                       type="button"
                                       className="p1-inline-skip"
                                       data-testid="p1-inline-skip"
+                                    disabled={changingWorksheet}
                                       onClick={() => skipBlockerRow(item)}
                                     >
                                       {t('Skip row')}
@@ -1165,6 +1205,7 @@ export function SimpleHomeShell({
                     type="button"
                     className="p1-btn p1-btn-secondary"
                     data-testid="p1-download-xlsx"
+                    disabled={changingWorksheet}
                     onClick={handleDownloadFixedXlsx}
                   >
                     {t('Download Excel (.xlsx)')}
@@ -1175,6 +1216,7 @@ export function SimpleHomeShell({
                     type="button"
                     className="p1-btn p1-btn-secondary"
                     data-testid="p1-copy-checklist"
+                    disabled={changingWorksheet}
                     data-copied={copiedChecklist ? 'true' : undefined}
                     onClick={() => void handleCopyChecklist()}
                   >
@@ -1185,6 +1227,7 @@ export function SimpleHomeShell({
                   type="button"
                   className="p1-btn p1-btn-primary"
                   data-testid="p1-primary-action"
+                  disabled={changingWorksheet}
                   onClick={() => void handlePrimaryAction()}
                 >
                   {result.status === 'pass' ? (
@@ -1220,14 +1263,16 @@ export function SimpleHomeShell({
               </button>
               {advOpen ? (
                 <div id="p1-adv-panel" role="region" aria-label={t('Advanced')} className="p1-adv-body">
-                  <button type="button" className="p1-adv-action" data-testid="p1-adv-rollback" onClick={handleDownloadRollback}>
-                    <span className="p1-adv-head">
-                      <span>{t('Backup of original sheet (undo)')}</span>
-                    </span>
-                    <span className="p1-adv-desc">
-                      {t('Original unmodified rows so you can restore your store if an upload looks wrong.')}
-                    </span>
-                  </button>
+                  {result.rollbackCsvBytes ? (
+                    <button type="button" className="p1-adv-action" data-testid="p1-adv-rollback" disabled={changingWorksheet} onClick={handleDownloadRollback}>
+                      <span className="p1-adv-head">
+                        <span>{t('Backup of original sheet (undo)')}</span>
+                      </span>
+                      <span className="p1-adv-desc">
+                        {t('Original unmodified rows so you can restore your store if an upload looks wrong.')}
+                      </span>
+                    </button>
+                  ) : null}
                   <button type="button" className="p1-adv-action" onClick={() => navigateTool('/#task=sheet-diff')}>
                     <span className="p1-adv-head">
                       <span>{t('Cell-by-cell comparison')}</span>
@@ -1236,7 +1281,7 @@ export function SimpleHomeShell({
                       {t('Compare two price or catalog files side by side and spot stripped leading zeros.')}
                     </span>
                   </button>
-                  <button type="button" className="p1-adv-action" data-testid="p1-adv-audit" onClick={() => void handleDownloadAudit()}>
+                  <button type="button" className="p1-adv-action" data-testid="p1-adv-audit" disabled={changingWorksheet} onClick={() => void handleDownloadAudit()}>
                     <span className="p1-adv-head">
                       <span>{t('Download verification log')}</span>
                     </span>

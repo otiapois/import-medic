@@ -1,9 +1,9 @@
-import { decodeCsv, parseCsv, serializeCsv } from '../../core/csv';
+import { decodeCsv, parseCsv, serializeCsvRecords } from '../../core/csv';
 import { inspectMojibake } from '../../core/encoding/mojibake-inspector';
 import { repairCsvWithBytes } from '../../core/index';
 import { createMenaCatalogAudit, runMenaCatalogPreflight } from '../../core/mena-catalog/engine';
 import type { PlatformId } from '../../core/types';
-import { openWorkbook } from '../../core/xlsx/index';
+import { inspectWorkbook, isCompoundWorkbook, type WorksheetMetadata } from '../../core/xlsx/workbook-inspector';
 import { buildSimpleXlsx, type XlsxExportRow } from './simpleXlsxExport';
 
 export type SimplePlatformKind =
@@ -62,6 +62,11 @@ export interface SimpleBlockingItem {
     | 'formula-cell'
     | 'missing-required'
     | 'invalid-file'
+    | 'invalid-xlsx'
+    | 'encrypted-workbook'
+    | 'unavailable-worksheet'
+    | 'empty-worksheet'
+    | 'worksheet-too-large'
     | 'legacy-xls'
     | 'generic-blocker';
   fallbackTitle: string;
@@ -99,6 +104,8 @@ export interface SimpleTriageResult {
   detectedPlatform: SimplePlatformKind;
   worksheets: readonly string[];
   activeWorksheet?: string;
+  worksheetMetadata?: readonly WorksheetMetadata[];
+  recommendedWorksheet?: string;
   detectedEncoding: string;
   fixedCount: number;
   blockedRowCount: number;
@@ -107,9 +114,13 @@ export interface SimpleTriageResult {
   fixedCsvBytes: Uint8Array | null;
   buildFixedXlsx: ((sheetName?: string) => Uint8Array) | null;
   buildReviewXlsx: (copy: SimpleReviewXlsxCopy) => Uint8Array;
-  rollbackCsvBytes: Uint8Array;
+  rollbackCsvBytes: Uint8Array | null;
   buildAuditJson: () => Promise<string>;
 }
+
+type WorkbookSelection = Pick<SimpleTriageResult, 'worksheets' | 'activeWorksheet' | 'worksheetMetadata' | 'recommendedWorksheet'>;
+type FileBlocker = Extract<SimpleBlockingItem['titleKey'],
+  'invalid-file' | 'legacy-xls' | 'invalid-xlsx' | 'encrypted-workbook' | 'unavailable-worksheet' | 'empty-worksheet' | 'worksheet-too-large'>;
 
 const UTF8_BOM = new Uint8Array([0xef, 0xbb, 0xbf]);
 const encoder = new TextEncoder();
@@ -128,11 +139,6 @@ function baseFileStem(filename: string): string {
 
 function normalizeHeader(value: string): string {
   return value.trim().toLowerCase().replace(/\s+/g, ' ');
-}
-
-function isLegacyBinaryXls(bytes: Uint8Array, filename: string): boolean {
-  const oleMagic = bytes.length >= 4 && bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0;
-  return oleMagic || (/\.xls$/i.test(filename) && !(bytes[0] === 0x50 && bytes[1] === 0x4b));
 }
 
 function detectPlatform(headers: readonly string[]): SimplePlatformKind {
@@ -203,6 +209,7 @@ function applyUserEditsToCsv(
   rawCsvBytes: Uint8Array,
   edits: readonly SimpleInlineEdit[],
   skippedRows: readonly number[],
+  worksheetLines?: readonly number[],
 ): { bytes: Uint8Array; headers: string[]; rows: { line: number; cells: string[] }[]; appliedEdits: number; skippedCount: number } {
   const decoded = decodeCsv(rawCsvBytes);
   const parsed = parseCsv(decoded.text);
@@ -225,13 +232,14 @@ function applyUserEditsToCsv(
   let appliedEdits = 0;
   let skippedCount = 0;
   const rows: { line: number; cells: string[] }[] = [];
-  for (const record of parsed.records.slice(1)) {
-    if (skipSet.has(record.line)) {
+  for (const [index, record] of parsed.records.slice(1).entries()) {
+    const line = worksheetLines?.[index + 1] ?? record.line;
+    if (skipSet.has(line)) {
       skippedCount += 1;
       continue;
     }
     const cells = [...record.cells];
-    const rowEdits = editMap.get(record.line);
+    const rowEdits = editMap.get(line);
     if (rowEdits) {
       for (const [colIdx, nextVal] of rowEdits) {
         while (cells.length <= colIdx) cells.push('');
@@ -239,14 +247,14 @@ function applyUserEditsToCsv(
         appliedEdits += 1;
       }
     }
-    rows.push({ line: record.line, cells });
+    rows.push({ line, cells });
   }
 
   if (appliedEdits === 0 && skippedCount === 0) {
     return { bytes: rawCsvBytes, headers, rows, appliedEdits: 0, skippedCount: 0 };
   }
 
-  const reserialized = serializeCsv(headers, rows.map(r => r.cells), 'shopify-products');
+  const reserialized = serializeCsvRecords([headers, ...rows.map(r => r.cells)], 'shopify-products', ',', worksheetLines !== undefined);
   return {
     bytes: encoder.encode(reserialized),
     headers,
@@ -375,35 +383,45 @@ export async function analyzeSimpleFile(
 
   onStep?.(0);
 
-  if (isLegacyBinaryXls(bytes, filename)) {
+  const zippedWorkbook = bytes[0] === 0x50 && bytes[1] === 0x4b;
+  const compoundWorkbook = isCompoundWorkbook(bytes);
+  const legacyWorkbook = compoundWorkbook && bytes.length >= 512;
+  const legacyConversion = 'Save an Excel 97–2003 workbook or a fresh .xlsx or UTF-8 CSV copy in Excel, then try again.';
+  if (!legacyWorkbook && (compoundWorkbook || (/\.xls$/i.test(filename) && !zippedWorkbook))) {
     return makeFileBlockedResult(
       filename,
       bytes,
       'legacy-xls',
-      'Legacy binary .xls format cannot be parsed directly in the browser. Open in Excel and save as .xlsx or .csv, then drop it back in.',
+      legacyConversion,
     );
   }
 
   let baseCsvBytes = bytes;
-  let worksheets: string[] = [];
-  let activeWorksheet: string | undefined;
+  let workbookSelection: WorkbookSelection = { worksheets: [] };
+  let worksheetLines: number[] | undefined;
   const xlsxBlockers: SimpleBlockingItem[] = [];
 
-  if (/\.xlsx$/i.test(filename) || (bytes[0] === 0x50 && bytes[1] === 0x4b)) {
+  if (legacyWorkbook || zippedWorkbook || /\.xlsx$/i.test(filename)) {
     try {
-      const workbook = openWorkbook(bytes);
-      worksheets = workbook.sheetNames;
-      const chosen = options.worksheet && worksheets.includes(options.worksheet) ? options.worksheet : worksheets[0];
-      activeWorksheet = chosen;
-      if (!chosen) {
-        return makeFileBlockedResult(filename, bytes, 'invalid-file', 'No visible worksheet found in this Excel workbook.');
+      const workbook = inspectWorkbook(bytes);
+      const visible = workbook.worksheets.filter(sheet => sheet.visibility === 'visible');
+      const sheet = visible.find(({ name }) => name === (options.worksheet ?? workbook.recommendedSheet));
+      workbookSelection = {
+        worksheets: visible.map(({ name }) => name),
+        worksheetMetadata: workbook.worksheets.map(({ name, visibility, rowCount, columnCount, schema, headerMatchScore }) =>
+          ({ name, visibility, rowCount, columnCount, schema, headerMatchScore })),
+        recommendedWorksheet: workbook.recommendedSheet,
+        activeWorksheet: sheet?.name,
+      };
+      if (!sheet) return makeFileBlockedResult(filename, bytes, 'unavailable-worksheet', 'Choose a visible worksheet in the Excel workbook.', workbookSelection);
+      if (sheet.rowCount < 2) return makeFileBlockedResult(filename, bytes, 'empty-worksheet', 'Choose a worksheet with at least one row below the headers.', workbookSelection);
+      if (sheet.rowCount * sheet.columnCount > 2_000_000) {
+        return makeFileBlockedResult(filename, bytes, 'worksheet-too-large', 'Choose a smaller worksheet or split it into smaller files.', workbookSelection);
       }
-      const [sheet] = workbook.readSheets(chosen);
-      if (!sheet || sheet.rows.length === 0) {
-        return makeFileBlockedResult(filename, bytes, 'invalid-file', 'The selected worksheet contains no data rows.');
-      }
-      const width = Math.max(...sheet.rows.map(row => row.cells.length), 1);
-      const headerLabels = sheet.rows[0]?.cells.map((c, idx) => (c?.value || `Column ${idx + 1}`)) ?? [];
+      const width = sheet.columnCount;
+      const header = sheet.rows[0];
+      const headerLabels = Array.from({ length: width }, (_, index) => header.cells[index]?.value ?? '');
+      worksheetLines = sheet.rows.map(({ line }) => line);
       const matrix: string[][] = [];
       for (const row of sheet.rows) {
         const outRow: string[] = [];
@@ -412,7 +430,7 @@ export async function analyzeSimpleFile(
           if (!cell || cell.kind === 'missing') {
             outRow.push('');
           } else if (cell.kind === 'formula') {
-            const colName = headerLabels[col] ?? `Column ${col + 1}`;
+            const colName = headerLabels[col] || `Column ${col + 1}`;
             xlsxBlockers.push({
               id: `xlsx-formula-${row.line}-${col}`,
               row: row.line,
@@ -422,12 +440,12 @@ export async function analyzeSimpleFile(
               fallbackTitle: 'Formula cell cannot be guessed',
               detail: 'Enter the verified plain value here or replace the formula in Excel.',
               rawToken: cell.formula ?? '=...',
-              canEdit: row.line >= 2,
-              canSkip: row.line >= 2,
+              canEdit: row !== header && findColumnIndex(headerLabels, colName) === col,
+              canSkip: row !== header,
             });
             outRow.push('');
           } else if (cell.kind === 'unsupported') {
-            const colName = headerLabels[col] ?? `Column ${col + 1}`;
+            const colName = headerLabels[col] || `Column ${col + 1}`;
             xlsxBlockers.push({
               id: `xlsx-unsupported-${row.line}-${col}`,
               row: row.line,
@@ -436,8 +454,8 @@ export async function analyzeSimpleFile(
               titleKey: 'generic-blocker',
               fallbackTitle: 'Unsupported Excel cell type',
               detail: 'Enter plain text or a number to replace this unsupported cell.',
-              canEdit: row.line >= 2,
-              canSkip: row.line >= 2,
+              canEdit: row !== header && findColumnIndex(headerLabels, colName) === col,
+              canSkip: row !== header,
             });
             outRow.push('');
           } else {
@@ -446,14 +464,18 @@ export async function analyzeSimpleFile(
         }
         matrix.push(outRow);
       }
-      const [headerRow, ...dataRows] = matrix;
-      baseCsvBytes = encoder.encode(serializeCsv(headerRow ?? [], dataRows, 'shopify-products'));
-    } catch {
+      baseCsvBytes = encoder.encode(serializeCsvRecords(matrix, 'shopify-products', ',', true));
+    } catch (error) {
+      const errorCode = error instanceof Error ? error.message : '';
+      if (errorCode === 'encrypted-workbook') {
+        return makeFileBlockedResult(filename, bytes, 'encrypted-workbook', 'Open the workbook in Excel and save an unprotected copy before uploading it.');
+      }
+      if (errorCode === 'unsupported-xls') return makeFileBlockedResult(filename, bytes, 'legacy-xls', legacyConversion);
       return makeFileBlockedResult(
         filename,
         bytes,
-        'invalid-file',
-        'This Excel file could not be read locally (it may be password-protected, macro-enabled, or malformed).',
+        'invalid-xlsx',
+        'Save a fresh .xlsx or CSV UTF-8 copy in Excel, then try again.',
       );
     }
   } else if (/\.tsv$/i.test(filename)) {
@@ -466,15 +488,8 @@ export async function analyzeSimpleFile(
   // Apply any in-place user edits & skipped rows cleanly before running the real core engine!
   const edits = options.edits ?? [];
   const skippedRows = options.skippedRows ?? [];
-  const edited = applyUserEditsToCsv(baseCsvBytes, edits, skippedRows);
+  const edited = applyUserEditsToCsv(baseCsvBytes, edits, skippedRows, worksheetLines);
   const workingCsvBytes = edited.bytes;
-
-  // Map working row index (2-based in reserialized CSV) back to original physical row number when rows were skipped
-  const workingLineToOriginal = new Map<number, number>();
-  edited.rows.forEach((entry, idx) => {
-    workingLineToOriginal.set(idx + 2, entry.line);
-  });
-  const toOriginalRow = (workingRow: number) => workingLineToOriginal.get(workingRow) ?? workingRow;
 
   onStep?.(1);
   const mojibakeResult = await inspectMojibake(workingCsvBytes);
@@ -482,6 +497,14 @@ export async function analyzeSimpleFile(
 
   const decoded = decodeCsv(workingCsvBytes);
   const parsed = parseCsv(decoded.text);
+  const workingLineToOriginal = new Map<number, number>();
+  if (worksheetLines) workingLineToOriginal.set(1, worksheetLines[0]);
+  edited.rows.forEach((entry, index) => {
+    const workingLine = worksheetLines ? parsed.records[index + 1].line : index + 2;
+    workingLineToOriginal.set(workingLine, entry.line);
+  });
+  const toOriginalRow = (workingRow: number) => workingLineToOriginal.get(workingRow) ?? workingRow;
+  const isDataRow = (originalRow: number) => originalRow > (worksheetLines?.[0] ?? 1);
   const headerCells = parsed.records[0]?.cells ?? [];
   const detectedPlatform = detectPlatform(headerCells);
   const platform: SimplePlatformKind = options.overridePlatform ?? detectedPlatform;
@@ -495,7 +518,7 @@ export async function analyzeSimpleFile(
   const editedRowCols = new Set(edits.map(e => `${e.row}:${normalizeHeader(e.column)}`));
   const skippedSet = new Set(skippedRows);
   for (const xb of xlsxBlockers) {
-    if (!skippedSet.has(xb.row) && !editedRowCols.has(`${xb.row}:${normalizeHeader(xb.column)}`)) {
+    if (!(xb.canSkip && skippedSet.has(xb.row)) && !(xb.canEdit && editedRowCols.has(`${xb.row}:${normalizeHeader(xb.column)}`))) {
       blockingItems.push(xb);
     }
   }
@@ -524,8 +547,8 @@ export async function analyzeSimpleFile(
         rawToken: hit.before,
         suggestedToken: hit.after,
         suggestedFix: hit.after,
-        canEdit: origRow >= 2 && colName !== '',
-        canSkip: origRow >= 2,
+        canEdit: isDataRow(origRow) && colName !== '',
+        canSkip: isDataRow(origRow),
       });
     }
   }
@@ -551,8 +574,8 @@ export async function analyzeSimpleFile(
         titleKey: classifyBlockerTitle(diag.code),
         fallbackTitle: colName || diag.code,
         detail: diag.message,
-        canEdit: origRow >= 2 && colName !== '',
-        canSkip: origRow >= 2,
+        canEdit: isDataRow(origRow) && colName !== '',
+        canSkip: isDataRow(origRow),
       });
     }
     if (mojibakeResult.output) {
@@ -574,11 +597,14 @@ export async function analyzeSimpleFile(
       return JSON.stringify(audit, null, 2) + '\n';
     };
   } else if (platform === 'salla-v1' || platform === 'zid-v1') {
-    const { result } = runMenaCatalogPreflight({
+    const menaInput = {
       preset: platform,
       source: { filename, bytes: workingCsvBytes },
       strict: true,
-    });
+      // This entry issues a single file. Keep the split workflow's smaller default in Advanced.
+      maxChunkBytes: 50_000_001,
+    };
+    const { result } = runMenaCatalogPreflight(menaInput);
     rowCount = result.summary.rows;
 
     const groupMap = new Map<string, SimpleFixedGroup>();
@@ -612,8 +638,8 @@ export async function analyzeSimpleFile(
           detail: diag.message,
           rawToken: diag.before || (isDup ? diag.sku : undefined),
           suggestedFix: isDup && diag.sku ? `${diag.sku}-2` : undefined,
-          canEdit: origRow >= 2 && colName !== '',
-          canSkip: origRow >= 2,
+          canEdit: isDataRow(origRow) && colName !== '',
+          canSkip: isDataRow(origRow),
         });
       }
     }
@@ -631,7 +657,7 @@ export async function analyzeSimpleFile(
       });
     }
 
-    if (blockingItems.length === 0 && result.parts.length > 0) {
+    if (blockingItems.length === 0 && result.parts.length === 1 && result.summary.exportedRows === rowCount) {
       fixedCsvBytes = ensureUtf8Bom(result.parts[0].bytes);
       const outParsed = parseCsv(decodeCsv(fixedCsvBytes).text);
       fixedHeaders = outParsed.records[0]?.cells ?? headerCells;
@@ -640,11 +666,7 @@ export async function analyzeSimpleFile(
     if (result.rollback) {
       rollbackCsvBytes = result.rollback.bytes;
     }
-    buildAuditJson = () => createMenaCatalogAudit({
-      preset: platform,
-      source: { filename, bytes: workingCsvBytes },
-      strict: true,
-    }, result);
+    buildAuditJson = () => createMenaCatalogAudit(menaInput, result);
   } else {
     const corePlatform: PlatformId = platform;
     const repairOptions =
@@ -690,7 +712,7 @@ export async function analyzeSimpleFile(
       } else {
         const origRow = toOriginalRow(issue.row);
         const colIdx = findColumnIndex(headerCells, issue.column);
-        const canEdit = origRow >= 2 && colIdx >= 0;
+        const canEdit = isDataRow(origRow) && colIdx >= 0;
         const isDup = issue.code.includes('duplicate');
         blockingItems.push({
           id: `core-${issue.code}-${origRow}-${issue.column}`,
@@ -703,7 +725,7 @@ export async function analyzeSimpleFile(
           rawToken: issue.rawValue || undefined,
           suggestedFix: isDup && issue.rawValue ? `${issue.rawValue}-2` : undefined,
           canEdit,
-          canSkip: origRow >= 2,
+          canSkip: isDataRow(origRow),
         });
       }
     }
@@ -812,8 +834,7 @@ export async function analyzeSimpleFile(
     rowCount,
     platform,
     detectedPlatform,
-    worksheets,
-    activeWorksheet,
+    ...workbookSelection,
     detectedEncoding,
     fixedCount,
     blockedRowCount: blockedRows.size || dedupedBlockers.length,
@@ -830,8 +851,9 @@ export async function analyzeSimpleFile(
 function makeFileBlockedResult(
   filename: string,
   bytes: Uint8Array,
-  titleKey: 'invalid-file' | 'legacy-xls',
+  titleKey: FileBlocker,
   detail: string,
+  workbookSelection: WorkbookSelection = { worksheets: [] },
 ): SimpleTriageResult {
   const stem = baseFileStem(filename);
   const blocker: SimpleBlockingItem = {
@@ -857,7 +879,7 @@ function makeFileBlockedResult(
     rowCount: 0,
     platform: 'generic-csv',
     detectedPlatform: 'generic-csv',
-    worksheets: [],
+    ...workbookSelection,
     detectedEncoding: 'unknown',
     fixedCount: 0,
     blockedRowCount: 1,
@@ -871,7 +893,7 @@ function makeFileBlockedResult(
         [copy.rowHeader, copy.actionHeader, copy.columnHeader, copy.detailsHeader, 'File'],
         [{ cells: ['1', copy.formatTitle(blocker), '', copy.formatDetail(blocker), filename], highlight: 'red' }],
       ),
-    rollbackCsvBytes: bytes,
+    rollbackCsvBytes: titleKey === 'legacy-xls' ? bytes : null,
     buildAuditJson: async () => JSON.stringify({ filename, status: 'blocked', issues: [blocker] }, null, 2) + '\n',
   };
 }

@@ -113,7 +113,7 @@ function StaticLandingShell({
             </a>
             <a href={sallaHref}>
               <strong>{arabic ? 'دليل فحص CSV لسلة وزد' : 'Salla & Zid CSV Pre-Flight'}</strong>
-              <span>{arabic ? 'فحص ترميز العربية والأصفار البادئة وتقسيم 5 MB' : 'Arabic UTF-8 BOM, leading-zero SKUs & < 5 MB splits'}</span>
+              <span>{arabic ? 'فحص ترميز العربية والأصفار البادئة وإخراج أجزاء CSV أقل من 5 MB' : 'Arabic UTF-8 BOM, leading-zero SKUs & CSV output parts under 5 MB'}</span>
             </a>
             <a href={page.tool === 'viewer' ? supplierHref : viewerHref}>
               <strong>

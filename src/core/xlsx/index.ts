@@ -1,6 +1,16 @@
-import { unzipSync } from 'fflate';
 import { XMLParser, XMLValidator } from 'fast-xml-parser';
 import type { SourceCell, SourceRow } from '../shopify-price-diff/types';
+import { builtinExcelFormat, spreadsheetNumberCell } from './spreadsheet-number';
+import { invalidWorkbook as invalid, unzipWorkbook, validPartPath } from './workbook-archive';
+
+export { isScientific } from './spreadsheet-number';
+
+export type WorksheetVisibility = 'visible' | 'hidden' | 'veryHidden';
+export interface ParsedWorkbookSheet {
+  name: string;
+  visibility: WorksheetVisibility;
+  rows: SourceRow[];
+}
 
 interface Relationship { '@_Id'?: string; '@_Type'?: string; '@_Target'?: string; '@_TargetMode'?: string }
 interface WorkbookSheet { '@_name'?: string; '@_id'?: string; '@_state'?: string }
@@ -9,6 +19,7 @@ interface XmlString { t?: TextNode; r?: { t?: TextNode }[] }
 interface XmlCell { '@_r'?: string; '@_t'?: string; '@_s'?: string; v?: string; is?: XmlString; f?: TextNode }
 interface XmlRow { '@_r'?: string; c?: XmlCell[] }
 interface XmlDocument {
+  Types?: unknown;
   workbook?: { sheets?: { sheet?: WorkbookSheet[] } };
   Relationships?: { Relationship?: Relationship[] };
   sst?: { si?: XmlString[] };
@@ -28,35 +39,14 @@ const xmlParser = new XMLParser({
   isArray: (name) => entriesAsArrays.has(name),
 });
 
-const invalid = (): never => { throw new Error('invalid-xlsx'); };
-const archiveSizeLimit = 16 * 1024 * 1024;
-const expandedSizeLimit = 64 * 1024 * 1024;
-const maxEntries = 512;
 const maxSheets = 32;
 const maxColumns = 16_384;
 const maxRows = 1_048_576;
 const maxCells = 400_000;
 const relationPrefix = /^(?:http:\/\/schemas\.openxmlformats\.org\/officeDocument\/2006\/relationships|http:\/\/purl\.oclc\.org\/ooxml\/officeDocument\/relationships)\//;
-const validPath = /^(?:[A-Za-z0-9_.[\]-]+\/)*[A-Za-z0-9_.[\]-]+\/?$/;
-
-function unzipWorkbook(bytes: Uint8Array): Record<string, Uint8Array> {
-  if (bytes.length < 22 || bytes.length > archiveSizeLimit || bytes[0] !== 0x50 || bytes[1] !== 0x4b) invalid();
-  const names = new Set<string>();
-  let expandedSize = 0;
-  return unzipSync(bytes, { filter({ name, size, originalSize, compression }) {
-    const key = name.toLowerCase();
-    expandedSize += originalSize;
-    if (!validPath.test(name) || name.split('/').some((part) => part === '.' || part === '..') || names.has(key) ||
-      names.size >= maxEntries || expandedSize > expandedSizeLimit || size > bytes.length ||
-      (compression !== 0 && compression !== 8) || (compression === 0 && size !== originalSize) ||
-      key.endsWith('vbaproject.bin')) invalid();
-    names.add(key);
-    return /\.(?:xml|rels)$/i.test(name);
-  } });
-}
 
 function partTarget(parent: string, target: string): string {
-  if (!validPath.test(target.replace(/^\//, '')) || target.endsWith('/')) invalid();
+  if (!validPartPath.test(target.replace(/^\//, '')) || target.endsWith('/')) invalid();
   const parts = target.startsWith('/') ? [] : parent.split('/').slice(0, -1);
   for (const step of target.replace(/^\//, '').split('/')) {
     if (step === '..') {
@@ -89,11 +79,10 @@ const spreadsheetText = (source: XmlString | undefined): string =>
   (source?.r ? source.r.map((part) => textNode(part.t)).join('') : textNode(source?.t))
     .replace(/_x([0-9a-f]{4})_/gi, (_, hex: string) => String.fromCharCode(Number.parseInt(hex, 16)));
 
-const scientificValue = /^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)[Ee][+-]?[0-9]+$/;
-export const isScientific = (value: string): boolean => scientificValue.test(value.trim());
+const numericValue = /^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[Ee][+-]?[0-9]+)?$/;
 
 function workbookCell(
-  cell: XmlCell, strings: readonly string[], formats: readonly string[],
+  cell: XmlCell, strings: readonly string[], formats: readonly string[], preserveNumericDisplay: boolean,
 ): SourceCell {
   const { '@_t': type, '@_s': style, v, is, f } = cell;
   if (v !== undefined && typeof v !== 'string') return invalid();
@@ -109,13 +98,11 @@ function workbookCell(
   if (type !== undefined && type !== 'n') return { value: stored, kind: 'unsupported' };
   if (stored === null) return { value: null, kind: 'missing' };
   const format = formats[Number(style ?? '0')] ?? '';
-  const scientific = isScientific(stored) || /[eE][+-]0/.test(format);
-  const currency = /\[\$([A-Z]{3}|[$€£¥₹])(?:-[^\]]+)?\]/.exec(format)?.[1] ??
-    /"([A-Z]{3})"/.exec(format)?.[1] ?? /[$€£¥₹]/.exec(format.replace(/\[\$-[^\]]+\]/g, ''))?.[0];
-  const formatTokens = format.replace(/\[[^\]]*]|"[^"]*"|\\./g, '');
-  if (/%|[ymdhs]/i.test(formatTokens) && !scientific) return { value: stored, kind: 'unsupported',
-    ...(/^[#0]+(?:\.[#0]+)?%$/.test(format) ? { percentFormat: true } : {}) };
-  return { value: stored, kind: 'number', ...(scientific ? { scientific } : {}), ...(currency ? { currency } : {}) };
+  if (preserveNumericDisplay && format !== '@') {
+    if (stored === '') return { value: null, kind: 'missing' };
+    if (!numericValue.test(stored)) return invalid();
+  }
+  return spreadsheetNumberCell(stored, format, preserveNumericDisplay);
 }
 
 function formatCodes(styles: XmlDocument['styleSheet']): string[] {
@@ -124,21 +111,21 @@ function formatCodes(styles: XmlDocument['styleSheet']): string[] {
     const raw = style['@_numFmtId'];
     const custom = formats.get(raw);
     if (custom !== undefined) return custom;
-    const id = Number(raw);
-    if ((id >= 5 && id <= 8) || id === 42 || id === 44) return '$0.00';
-    if (id === 9 || id === 10) return '0%';
-    if (id === 11 || id === 48) return '0.00E+00';
-    if ((id >= 14 && id <= 22) || (id >= 27 && id <= 36) || (id >= 45 && id <= 47) || (id >= 50 && id <= 58)) return 'yyyy-mm-dd';
-    return '';
+    return builtinExcelFormat(Number(raw));
   });
 }
 
 export function openWorkbook(bytes: Uint8Array) {
   const entries = unzipWorkbook(bytes);
   const xml = new Map<string, string>();
-  for (const [part, data] of Object.entries(entries)) {
+  for (const [part, data] of entries) {
     const encoding = data[0] === 0xff && data[1] === 0xfe ? 'utf-16le' : data[0] === 0xfe && data[1] === 0xff ? 'utf-16be' : 'utf-8';
-    const content = new TextDecoder(encoding, { fatal: true }).decode(data);
+    let content: string;
+    try {
+      content = new TextDecoder(encoding, { fatal: true }).decode(data);
+    } catch {
+      return invalid();
+    }
     if (/<!\s*(?:DOCTYPE|ENTITY)\b/i.test(content) || content.includes('\0')) invalid();
     xml.set(part, content);
   }
@@ -147,8 +134,13 @@ export function openWorkbook(bytes: Uint8Array) {
   const readXml = (part: string): XmlDocument => {
     const content = xml.get(part);
     if (!content || XMLValidator.validate(content) !== true) return invalid();
-    return xmlParser.parse(content) as XmlDocument;
+    try {
+      return xmlParser.parse(content) as XmlDocument;
+    } catch {
+      return invalid();
+    }
   };
+  if (readXml('[Content_Types].xml').Types === undefined) return invalid();
 
   const relations = new Map<string, ReturnType<typeof readLinks>>();
   for (const part of xml.keys()) {
@@ -174,7 +166,7 @@ export function openWorkbook(bytes: Uint8Array) {
   };
   const knownNames = new Set<string>();
   const sheetPaths = new Set<string>();
-  const worksheets: { name: string; path: string; visible: boolean }[] = [];
+  const worksheets: { name: string; path: string; visibility: WorksheetVisibility }[] = [];
   for (const { '@_name': name, '@_id': id, '@_state': state } of sheets) {
     const link = id && workbookLinks.get(id);
     if (!name || !link || knownNames.has(name.toLowerCase())) return invalid();
@@ -185,22 +177,30 @@ export function openWorkbook(bytes: Uint8Array) {
     const path = partTarget(workbookPart, link.target);
     if (sheetPaths.has(path) || !xml.has(path)) return invalid();
     sheetPaths.add(path);
-    worksheets.push({ name, path, visible: state === undefined || state === 'visible' });
+    worksheets.push({ name, path, visibility: state ?? 'visible' });
   }
-  const sheetNames = worksheets.filter(({ visible }) => visible).map(({ name }) => name);
-  return { sheetNames, readSheets };
+  const sheetNames = worksheets.filter(({ visibility }) => visibility === 'visible').map(({ name }) => name);
+  return { sheetNames, readSheets, readWorksheets };
 
   function readSheets(selectedName?: string) {
     const selected = selectedName === undefined ? worksheets :
-      worksheets.filter(({ name, visible }) => visible && name === selectedName);
+      worksheets.filter(({ name, visibility }) => visibility === 'visible' && name === selectedName);
     if (selectedName === undefined && selected.length === 0) return invalid();
     if (!selected.length) return [];
+    return read(selected, false).map(({ name, rows }) => ({ name, rows }));
+  }
+
+  function readWorksheets(): ParsedWorkbookSheet[] {
+    return read(worksheets, true);
+  }
+
+  function read(selected: typeof worksheets, preserveNumericDisplay: boolean): ParsedWorkbookSheet[] {
     const strings = part('sharedStrings')?.sst?.si?.map(spreadsheetText) ?? [];
     const formats = formatCodes(part('styles')?.styleSheet);
     let cellCount = 0;
-    const sheets = selected.map(({ name, path }) => {
+    return selected.map(({ name, path, visibility }) => {
       const worksheet = readXml(path).worksheet;
-      if (worksheet === undefined) return invalid();
+      if (worksheet?.sheetData === undefined || Array.isArray(worksheet.sheetData)) return invalid();
 
       const rows: SourceRow[] = [];
       let previousLine = 0;
@@ -225,16 +225,15 @@ export function openWorkbook(bytes: Uint8Array) {
             column--;
           }
           if (column >= maxColumns || cells[column]) invalid();
-          const source = workbookCell(cell, strings, formats);
+          const source = workbookCell(cell, strings, formats, preserveNumericDisplay);
           cells[column] = source;
           if (source.kind === 'formula' || source.kind === 'unsupported' || (source.value !== null && source.value !== '')) hasData = true;
         }
         while (cells.length && cells.at(-1)?.kind === 'missing') cells.pop();
         if (hasData) rows.push({ line, cells });
       }
-      return { name, rows };
+      return { name, visibility, rows };
     });
-    return sheets;
   }
 }
 

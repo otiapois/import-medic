@@ -6,7 +6,7 @@
 
 [Open Hosted Workbench (GitHub Pages)](https://otiapois.github.io/import-medic/) · [Full Advanced Mode (`?mode=advanced`)](https://otiapois.github.io/import-medic/?mode=advanced) · [SmartBio Tools Mirror](https://www.smartbiocreator.top/tools/import-medic/)
 
-> **New in `v4.1.0`**: Minimalist single-dropzone default view accepting `.xlsx`, `.xls`, `.csv`, and `.tsv` with in-place inline repair (Undo / Skip), red-marked `.xlsx` colleague review exports, 3-way language isolation (`🌐` header switcher), and the full 26+ workflow studio preserved at `?mode=advanced`.
+> **New in `v4.2.0`**: Minimalist single-dropzone default view with **multi-sheet `.xlsx` & legacy BIFF8 `.xls` 1-click worksheet selection** (recommends the best visible product sheet, excludes hidden sheets, fails closed on encrypted workbooks), in-place inline repair (Undo / Skip), red-marked `.xlsx` colleague review exports, 3-way `English / العربية / 简体中文` isolation (`🌐` header switcher), and the full 26+ workflow studio preserved at `?mode=advanced`.
 
 ### What broke your import? (5-Second Pain Router)
 
@@ -36,6 +36,10 @@ Switch between **English**, **العربية** (RTL), and **简体中文** in th
 - **Accounting Workbench (`Auto-Categorize`, `Payout vs Bank`, `RMA Returns`, `VAT & Invoice Sequence Auditor`)**: Repairs QBO/Stripe/PayPal/Xero/FreshBooks CSVs, reconciles payouts and returns by currency, audits VAT/GST sequences, and exports offline Bookkeeper Sign-Off HTML reports. [Diagnostic summary contract](docs/subsystems/commercial-and-seo.md#before-and-after-diagnostic-summary)
 
 </details>
+
+## Choose a worksheet on the homepage
+
+Drop an XLSX or Excel 97–2003 XLS file on the homepage. ImportMedic inspects its worksheets, then recommends a populated, visible tab with recognizable product headers when available. Use the worksheet picker to switch tabs before reviewing or downloading. The review and its downloads follow the selected tab. Text identifiers such as `00123` keep their zeros. For encrypted, damaged, or unsupported legacy files, the workbench gives a local diagnostic and withholds store-ready files. [Workbook contract](docs/subsystems/shopify-price-diff.md#xlsx-input)
 
 ## Run locally
 

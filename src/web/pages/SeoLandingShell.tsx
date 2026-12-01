@@ -79,7 +79,7 @@ export function SeoLandingShell({ page }: { page: SeoLandingPage }) {
             salla ? (
               <>
                 يفتح الملف التجريبي أداة الفحص باللغة الإنجليزية مباشرةً، ويفحص <Ltr>10</Ltr> صفوف واقعية مع حماية{' '}
-                <Ltr>UTF-8 BOM</Ltr> وتقسيم ملفات <Ltr>5 MB</Ltr> وحفظ الأصفار البادئة مثل <Ltr>00123</Ltr>
+                <Ltr>UTF-8 BOM</Ltr> وحفظ الأصفار البادئة مثل <Ltr>00123</Ltr> وإنشاء أجزاء CSV أقل من <Ltr>5 MB</Ltr>
               </>
             ) : (
               <>
@@ -91,7 +91,7 @@ export function SeoLandingShell({ page }: { page: SeoLandingPage }) {
             salla ? (
               <>
                 Launches the browser-local Salla &amp; Zid pre-flight immediately with a 10-row trap sample,{' '}
-                <Ltr>UTF-8 BOM</Ltr> Arabic protection, leading-zero <Ltr>00123</Ltr> guards, and <Ltr>&lt; 5 MB</Ltr> part splitting.
+                <Ltr>UTF-8 BOM</Ltr> Arabic protection, leading-zero <Ltr>00123</Ltr> guards, and CSV output parts under <Ltr>5 MB</Ltr>.
               </>
             ) : (
               <>
@@ -210,8 +210,8 @@ export function SeoLandingShell({ page }: { page: SeoLandingPage }) {
                   <dd>{arabic ? <><Ltr>47</Ltr> عمودًا + تراجع</> : <><Ltr>47</Ltr>-col + rollback</>}</dd>
                 </div>
                 <div>
-                  <dt>{arabic ? 'حماية سلة وزد' : 'Salla / Zid guard'}</dt>
-                  <dd>{arabic ? <><Ltr>UTF-8 BOM</Ltr> · <Ltr>&lt; 5 MB</Ltr></> : <><Ltr>UTF-8 BOM</Ltr> · <Ltr>&lt; 5 MB</Ltr></>}</dd>
+                  <dt>{arabic ? 'ملفات التصدير لسلة وزد' : 'Salla / Zid export'}</dt>
+                  <dd>{arabic ? <><Ltr>UTF-8 BOM</Ltr> · أجزاء CSV الناتجة أقل من <Ltr>5 MB</Ltr></> : <><Ltr>UTF-8 BOM</Ltr> · CSV output parts under <Ltr>5 MB</Ltr></>}</dd>
                 </div>
               </dl>
             </article>
@@ -265,10 +265,10 @@ export function SeoLandingShell({ page }: { page: SeoLandingPage }) {
                   </p>
                 </article>
                 <article className="seo-check-card">
-                  <h3>{arabic ? 'تقسيم آمن أقل من 5 MB ومقارنة الأسعار' : 'Under-5 MB splitting & price diff'}</h3>
+                  <h3>{arabic ? 'تقسيم ملفات التصدير ومقارنة الأسعار' : 'CSV export splitting & price comparison'}</h3>
                   <p>
                     {arabic ? (
-                      <>يقسّم الكتالوج الكبير تلقائيًا إلى أجزاء أقل من <Ltr>5 MB</Ltr> ويُخرج بطاقة مقارنة أسعار وملف تراجع <Ltr>CSV</Ltr>.</>
+                      <>يقسّم الكتالوج الكبير تلقائيًا. حجم أجزاء CSV الناتجة أقل من <Ltr>5 MB</Ltr>، ويمكن تنزيل بطاقة مقارنة الأسعار وملف تراجع <Ltr>CSV</Ltr>.</>
                     ) : (
                       <>Splits large catalogs strictly under <Ltr>5 MB</Ltr> per part and generates a printable price-change fact-check card plus rollback <Ltr>CSV</Ltr>.</>
                     )}

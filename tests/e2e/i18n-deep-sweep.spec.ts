@@ -227,7 +227,13 @@ for (const loc of LOCALES) {
     for (const taskId of subTasks) {
       await page.goto(path(`/?lang=${loc.param}#task=${taskId}`), { waitUntil: 'networkidle' });
       await expect(page.locator('html')).toHaveAttribute('lang', loc.code);
-      await page.waitForTimeout(250);
+      if (taskId === 'starter-templates') {
+        // The template's native CSV header samples retain their exact source language.
+        await expect(page.locator('.a12-tpl-headers bdi[lang="en"][dir="ltr"]')).toHaveCount(4);
+        await expect(page.locator('.a12-tpl-headers').first()).toBeVisible();
+      } else {
+        await page.waitForTimeout(250);
+      }
       await record(`subtask:${taskId}`);
     }
 

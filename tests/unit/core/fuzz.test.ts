@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { menaCatalogHeaders, preflightMenaCatalog, type MenaCatalogProgress } from '../../../src/core/mena-catalog/engine';
 import { readFileSync } from 'node:fs';
 import fc from 'fast-check';
+import { XMLParser, XMLValidator } from 'fast-xml-parser';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import Papa from 'papaparse';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -70,12 +71,14 @@ import { generateStoreCsvStarter, storeCsvStarterTargets } from '../../../src/co
 import { deriveGuidedStepState, generateStarterCsv, getGuidedTask, GUIDED_TASK_GROUPS,
   type GuidedStepStatus, type GuidedTaskId } from '../../../src/core/ux/guided-tasks';
 import { runPriceComparison, simulatePriceScenarios, type PriceComparison, type WhatIfScenario } from '../../../src/core/whatif/simulator';
-import { listWorkbookSheets } from '../../../src/core/xlsx';
+import { listWorkbookSheets, openWorkbook } from '../../../src/core/xlsx';
+import { inspectWorkbook } from '../../../src/core/xlsx/workbook-inspector';
 import { parseBom, rollupBom, type BomCost } from '../../../src/core/bom/rollup';
 import { buildWholesalePriceList, type WholesaleOptions, type WholesaleTier } from '../../../src/core/wholesale-pricelist/engine';
 import { readWholesaleBaseline } from '../../../src/core/wholesale-pricelist/source';
 import type { WholesaleIssue } from '../../../src/core/wholesale-pricelist/types';
 import { LAUNCH_ROUTES } from '../../../src/web/seo/routes';
+import { analyzeSimpleFile } from '../../../src/web/workbench/simpleHomeEngine';
 import { syntheticBomBaseline } from './bom-fixtures';
 
 
@@ -4126,7 +4129,342 @@ describe('A12 encoding, native starters, and offline recipes', () => {
   });
 });
 
-it('accounts for all 87,860 seeded executions without skips', () => {
-  expect(fuzzExecutions).toEqual({ accepted: 87_860, discarded: 0, properties: 145 });
+describe('P3-IM seeded byte replay', () => {
+  let prior: typeof fuzzExecutions;
+  beforeAll(() => {
+    prior = { ...fuzzExecutions };
+  });
+
+  const workbookPart = 'xl/workbook.xml';
+  const workbookRelationships = 'xl/_rels/workbook.xml.rels';
+  const sheetPart = (index: number) => 'xl/worksheets/sheet' + index + '.xml';
+  const workbookFixture = unzipSync(readFileSync(new URL('../../../fixtures/supplier-delta/synthetic-pricebook.xlsx', import.meta.url)));
+  const workbookXml = strFromU8(workbookFixture[workbookPart]);
+  const workbookDate = new Date(2026, 0, 1);
+  const shopifyHeader = ['Handle', 'Title', 'Variant SKU', 'Variant Price'];
+  const genericHeader = ['Column One', 'Column Two', 'Column Three', 'Column Four'];
+  const inlineXmlCell = (address: string, value: string) => '<c r="' + address + '" t="inlineStr"><is><t>' + value + '</t></is></c>';
+  const worksheetXml = (rows: string) => strToU8(
+    '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+    '<dimension ref="A1:XFD1048576"/><sheetData>' + rows + '</sheetData></worksheet>',
+  );
+  const zipHeaders = (archive: Uint8Array, path: string) => {
+    const view = new DataView(archive.buffer, archive.byteOffset, archive.byteLength);
+    const end = archive.byteLength - 22;
+    expect(view.getUint32(end, true)).toBe(0x06054b50);
+    for (let central = view.getUint32(end + 16, true); central < end;) {
+      expect(view.getUint32(central, true)).toBe(0x02014b50);
+      const nameLength = view.getUint16(central + 28, true);
+      const name = strFromU8(archive.subarray(central + 46, central + 46 + nameLength));
+      if (name === path) {
+        const local = view.getUint32(central + 42, true);
+        expect(view.getUint32(local, true)).toBe(0x04034b50);
+        return { view, central, local, data: local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true) };
+      }
+      central += 46 + nameLength + view.getUint16(central + 30, true) + view.getUint16(central + 32, true);
+    }
+    throw new Error('Missing ZIP entry ' + path);
+  };
+
+  it('inspects exact sparse worksheet metadata and selects the best visible schema in workbook order', () => {
+    checkFuzz(fc.property(
+      fc.nat(999_999), fc.integer({ min: 4, max: 1_048_576 }), fc.boolean(), fc.boolean(),
+      fc.constantFrom('earlier-match', 'later-match', 'visible-tie', 'hidden-only'),
+      (id, line, wide, hideCover, layout) => {
+        const sku = '000' + id;
+        const names = ['Instructions', '商品 ' + id, 'أسعار ' + id, 'Hidden_Notes', 'Archived_Notes'];
+        const metadata = workbookXml.replace('Q4_Prices', names[1]).replace('Q3_Prices', names[2])
+          .replace('name="Instructions"', hideCover ? 'name="Instructions" state="hidden"' : 'name="Instructions"');
+        const cover = worksheetXml('<row r="1"><c r="F1"/></row>');
+        const dataFor = (header: string[]) => {
+          const columns = ['A', 'B', 'C', 'D'];
+          const row = ['item-' + id, '中文 عربي café', sku, '0012.5000'];
+          return worksheetXml('<row r="1">' + header.map((value, index) => inlineXmlCell(columns[index] + '1', value)).join('') +
+            '</row><row r="3"><c r="F3"/></row><row r="' + line + '">' +
+            row.map((value, index) => inlineXmlCell(columns[index] + line, value)).join('') +
+            (wide ? inlineXmlCell('H' + line, '备注') : '') + '<c r="J' + line + '"/></row>');
+        };
+        const generic = dataFor(genericHeader);
+        const matched = dataFor(shopifyHeader);
+        const earlierMatches = layout === 'earlier-match' || layout === 'visible-tie';
+        const laterMatches = layout === 'later-match' || layout === 'visible-tie';
+        const archive = zipSync({
+          ...workbookFixture, [workbookPart]: strToU8(metadata), [sheetPart(1)]: cover,
+          [sheetPart(2)]: earlierMatches ? matched : generic, [sheetPart(3)]: laterMatches ? matched : generic,
+          [sheetPart(4)]: matched, [sheetPart(5)]: matched,
+        }, { mtime: workbookDate });
+        const inspection = inspectWorkbook(archive);
+        expect(inspection.worksheets.map(({ name, visibility }) => [name, visibility])).toEqual([
+          [names[0], hideCover ? 'hidden' : 'visible'], [names[1], 'visible'], [names[2], 'visible'],
+          [names[3], 'hidden'], [names[4], 'veryHidden'],
+        ]);
+        expect(inspection.recommendedSheet).toBe(layout === 'later-match' ? names[2] : names[1]);
+        const [empty, earlier, later, hidden, archived] = inspection.worksheets;
+        expect(empty).toMatchObject({ rowCount: 0, columnCount: 0, schema: 'generic-csv', headerMatchScore: 0, rows: [] });
+        expect(hidden.headerMatchScore).toBeGreaterThan(0);
+        for (const [sheet, matches] of [[earlier, earlierMatches], [later, laterMatches], [hidden, true], [archived, true]] as const) {
+          expect(sheet).toMatchObject({
+            rowCount: 2, columnCount: wide ? 8 : 4, schema: matches ? 'shopify-products' : 'generic-csv',
+            headerMatchScore: matches ? hidden.headerMatchScore : 0,
+          });
+          expect(sheet.rows.map(row => row.line)).toEqual([1, line]);
+          expect(sheet.rows[0].cells.map(cell => cell.value)).toEqual(matches ? shopifyHeader : genericHeader);
+          expect(sheet.rows[1].cells[2]).toEqual({ value: sku, kind: 'text' });
+        }
+      },
+    ), { seed: seed + 4100, numRuns: 660 });
+  }, 120_000);
+
+  it('rejects tampered ZIP headers, CRCs, content and workbook relationships starting from a readable archive', () => {
+    checkFuzz(fc.property(
+      fc.nat(999_999), fc.integer({ min: 1, max: 255 }),
+      fc.constantFrom('content', 'local-crc', 'central-crc', 'both-crcs', 'name', 'orphan', 'external'),
+      (id, mask, damage) => {
+        const exactName = 'Catalog-' + id;
+        const entries: Record<string, Uint8Array> = {
+          ...workbookFixture, [workbookPart]: strToU8(workbookXml.replace('Q4_Prices', exactName)),
+        };
+        const control = zipSync(entries, { level: 0, mtime: workbookDate });
+        expect(inspectWorkbook(control).worksheets[1].name).toBe(exactName);
+        if (damage === 'orphan' || damage === 'external') {
+          const inner = strFromU8(entries[workbookRelationships]);
+          entries[workbookRelationships] = strToU8(damage === 'orphan'
+            ? inner.replace('worksheets/sheet2.xml', 'worksheets/absent.xml')
+            : inner.replace('Target="worksheets/sheet2.xml"', 'Target="https://example.invalid/sheet.xml" TargetMode="External"'));
+          const rebuilt = zipSync(entries, { level: 6, mtime: workbookDate });
+          expect(() => inspectWorkbook(rebuilt)).toThrow(damage === 'external' ? 'external-xlsx-relationship' : 'invalid-xlsx');
+        } else {
+          const { view, central, local, data } = zipHeaders(control, workbookPart);
+          if (damage === 'content') {
+            // Change a name character in stored XML without invalidating the XML itself.
+            const nameOffset = strFromU8(entries[workbookPart]).indexOf(exactName);
+            expect(control[data + nameOffset]).toBe(0x43);
+            control[data + nameOffset] = 0x44;
+          } else if (damage === 'name') {
+            control[local + 30] ^= mask;
+          } else {
+            if (damage !== 'central-crc') view.setUint32(local + 14, view.getUint32(local + 14, true) ^ mask, true);
+            if (damage !== 'local-crc') view.setUint32(central + 16, view.getUint32(central + 16, true) ^ mask, true);
+          }
+          expect(() => inspectWorkbook(control)).toThrow('invalid-xlsx');
+        }
+      },
+    ), { seed: seed + 4101, numRuns: 480 });
+  }, 120_000);
+
+  it('holds archives with any encryption flag in either ZIP header before attempting worksheet reads', () => {
+    checkFuzz(fc.property(
+      fc.nat(999_999), fc.constantFrom(0, 6), fc.constantFrom('local', 'central', 'both'),
+      fc.constantFrom(0x0001, 0x0040, 0x2000), fc.integer({ min: 1, max: 5 }),
+      (id, level, side, flag, index) => {
+        const exactName = 'P3-' + id;
+        const archive = zipSync({ ...workbookFixture, [workbookPart]: strToU8(workbookXml.replace('Q4_Prices', exactName)) },
+          { level, mtime: workbookDate });
+        expect(inspectWorkbook(archive).worksheets[1].name).toBe(exactName);
+        const { view, local, central } = zipHeaders(archive, sheetPart(index));
+        if (side !== 'central') view.setUint16(local + 6, view.getUint16(local + 6, true) | flag, true);
+        if (side !== 'local') view.setUint16(central + 8, view.getUint16(central + 8, true) | flag, true);
+        expect(() => inspectWorkbook(archive)).toThrow('encrypted-workbook');
+      },
+    ), { seed: seed + 4102, numRuns: 500 });
+  }, 120_000);
+
+  const cp1256Bytes = { 'س': 0xd3, 'ع': 0xda, 'ر': 0xd1, 'ب': 0xc8, 'ي': 0xed, 'م': 0xe3 };
+  const cp1252Bytes = { 'é': 0xe9, '€': 0x80, 'œ': 0x9c, '’': 0x92, '—': 0x97, 'ö': 0xf6 };
+  const encodings = ['utf-8', 'utf-16le', 'utf-16be', 'windows-1256', 'windows-1252'] as const;
+  for (const [index, encoding] of encodings.entries()) {
+    it('detects CSV and TSV delimiters from actual ' + encoding + ' bytes and confirms ambiguous code pages', async () => {
+      // This encoder uses pinned code-page bytes and Node buffers, independent of the native decoder under test.
+      const codePage: Readonly<Record<string, number>> | undefined =
+        encoding === 'windows-1256' ? cp1256Bytes : encoding === 'windows-1252' ? cp1252Bytes : undefined;
+      const alphabet = codePage ? Object.keys(codePage) : ['عربي', '中文', 'Café', 'e\u0301', '🎁'];
+      await checkAsyncFuzz(fc.asyncProperty(
+        fc.constantFrom(',', '\t'), fc.constantFrom('\n', '\r\n', '\r'), fc.boolean(), fc.nat(999_999),
+        fc.array(fc.constantFrom(...alphabet, '"', '\n', '\t', ',', ';'), { minLength: 1, maxLength: 12 }),
+        async (delimiter, newline, bom, id, tokens) => {
+          const sku = '000' + id;
+          const cells = [
+            ['SKU', 'Name', 'Amount'],
+            [sku, alphabet[0] + ' ' + tokens.join(''), '-12.50'],
+            [sku + '-B', ' ' + alphabet.at(-1) + ' "', '0001.2500'],
+          ];
+          const text = cells.map(row => row.map(cell => '"' + cell.replaceAll('"', '""') + '"').join(delimiter)).join(newline);
+          const marked = bom && !codePage ? '\uFEFF' + text : text;
+          const source = codePage ? Uint8Array.from(Array.from(text, symbol => codePage[symbol] ?? symbol.charCodeAt(0))) :
+            encoding === 'utf-16le' ? Buffer.from(marked, 'utf16le') :
+            encoding === 'utf-16be' ? Buffer.from(marked, 'utf16le').swap16() : Buffer.from(marked, 'utf8');
+          const sourceSha256 = createHash('sha256').update(source).digest('hex');
+          const auto = await inspectMojibake(source);
+          if (codePage) {
+            expect(auto).toMatchObject({
+              status: 'blocked', encoding: null, delimiter: null, output: null,
+              encodingCandidates: ['windows-1256', 'windows-1252'],
+              diagnostics: [{ code: 'ambiguous-encoding', line: null, column: null }],
+            });
+            expect(auto.custody).toEqual({ sourceSha256, sourceByteLength: source.byteLength });
+          }
+          const ready = codePage ? await inspectMojibake(source, { sourceEncoding: encoding }) : auto;
+          expect(ready).toMatchObject({
+            status: 'ready', encoding: encoding === 'utf-8' && bom ? 'utf-8-bom' : encoding,
+            encodingCandidates: [], delimiter, rowCount: 2, columnCount: 3, diagnostics: [],
+          });
+          expect(ready.output!.subarray(0, 3)).toEqual(Uint8Array.of(0xef, 0xbb, 0xbf));
+          const reparsed = parseCsv(new TextDecoder('utf-8', { fatal: true }).decode(ready.output!), ',');
+          expect(reparsed.records.map(({ cells }) => cells)).toEqual(cells);
+          expect(ready.custody).toEqual({
+            sourceSha256, sourceByteLength: source.byteLength,
+            outputSha256: createHash('sha256').update(ready.output!).digest('hex'), outputByteLength: ready.output!.byteLength,
+          });
+        },
+      ), { seed: seed + 4103 + index, numRuns: 320 });
+    });
+  }
+
+  it('undoes multiple inline edits across native CSV parts and replays the exact exported bytes', () => {
+    checkFuzz(fc.property(
+      fc.constantFrom('salla-v1', 'zid-v1'), fc.nat(999_999), fc.nat(9999),
+      fc.constantFrom('', '\r', '\n', '\r\n'), fc.boolean(), fc.boolean(), fc.integer({ min: 1, max: 2 }),
+      (preset, id, fraction, embeddedLine, bom, reverse, maxRowsPerChunk) => {
+        const header = [menaCatalogHeaders[preset].name[0], 'Price', 'SKU'];
+        const sku = '000' + id;
+        const title = embeddedLine ? 'عطر' + embeddedLine + 'فاخر' : 'عطر فاخر';
+        const sourceRows = [[title, '', sku], ['قهوة', '', sku + '-ب']];
+        const filename = 'catalog-' + id + '.csv';
+        const text = Papa.unparse([header, ...sourceRows], { newline: '\n' });
+        const source = { filename, bytes: bytes((bom ? '\uFEFF' : '') + text) };
+        const ledger = createInlineRepairLedger({ preset, source, maxRowsPerChunk });
+        const prices = ['000' + id + '.' + String(fraction).padStart(4, '0'), '0.00'];
+        const lines = [2, embeddedLine ? 4 : 3];
+        const patches = lines.map((rowNumber, index) => ({
+          target: { rowNumber, column: 'Price' }, kind: 'missing-price' as const, before: '', after: prices[index],
+        }));
+        if (reverse) patches.reverse();
+        const first = ledger.apply(patches[0]);
+        if (!first.ok) throw new Error(first.reason);
+        const second = first.ledger.apply(patches[1]);
+        if (!second.ok) throw new Error(second.reason);
+        const ready = second.ledger;
+        expect(ready.result).toMatchObject({ status: 'ready', summary: { exportedRows: 2 } });
+        expect(ready.result.parts).toHaveLength(3 - maxRowsPerChunk);
+        const exportedRows = ready.result.parts.flatMap(part => {
+          expect(part.bytes.subarray(0, 3)).toEqual(Uint8Array.of(0xef, 0xbb, 0xbf));
+          const [firstRow, ...data] = parseCsv(decodeCsv(part.bytes).text).records;
+          expect(firstRow.cells).toEqual(header);
+          return data.map(({ cells }) => cells);
+        });
+        expect(exportedRows).toEqual(sourceRows.map(([name, , key], index) => [name, prices[index], key]));
+        const rollback = ready.artifact('original-rollback').bytes;
+        expect(rollback).toEqual(source.bytes);
+        expect(parseCsv(decodeCsv(rollback).text).records.map(({ cells }) => cells)).toEqual([header, ...sourceRows]);
+        const audit = ready.artifact('inline-audit-csv').bytes;
+        expect(parseCsv(decodeCsv(audit).text).records.slice(1).map(({ cells }) => cells)).toEqual(patches.map(
+          ({ target, kind, before, after }) => [String(target.rowNumber), target.column, kind, before, after, after, before],
+        ));
+
+        const partial = ready.undo();
+        if (!partial.ok) throw new Error(partial.reason);
+        expect(partial.ledger.result).toMatchObject({ status: 'blocked', parts: [] });
+        expect(partial.ledger.result.diagnostics).toContainEqual(expect.objectContaining({
+          code: 'missing-price', rowNumber: patches[1].target.rowNumber, before: '',
+        }));
+        expect(partial.ledger.artifact('inline-audit-csv').bytes).toEqual(first.ledger.artifact('inline-audit-csv').bytes);
+        expect(() => partial.ledger.artifact('original-rollback')).toThrow('held');
+        const undone = partial.ledger.undo();
+        if (!undone.ok) throw new Error(undone.reason);
+        expect(undone.ledger.result).toEqual(ledger.result);
+        expect(undone.ledger.artifact('inline-audit-csv').bytes).toEqual(ledger.artifact('inline-audit-csv').bytes);
+        const replayFirst = undone.ledger.redo();
+        if (!replayFirst.ok) throw new Error(replayFirst.reason);
+        const replaySecond = replayFirst.ledger.redo();
+        if (!replaySecond.ok) throw new Error(replaySecond.reason);
+        expect(replaySecond.ledger.result.parts).toEqual(ready.result.parts);
+        expect(replaySecond.ledger.artifact('inline-audit-csv').bytes).toEqual(audit);
+        expect(replaySecond.ledger.artifact('original-rollback').bytes).toEqual(rollback);
+      },
+    ), { seed: seed + 4108, numRuns: 420 });
+  }, 120_000);
+
+  it('reopens the source for simple-home inline apply, undo and repeat without stale CSV bytes', async () => {
+    await checkAsyncFuzz(fc.asyncProperty(
+      fc.nat(999_999), fc.bigInt({ min: 0n, max: 100_000_000n }), fc.constantFrom('قهوة', '咖啡', 'Café'), fc.boolean(),
+      async (id, amount, title, bom) => {
+        const header = ['Handle', 'Title', 'Variant SKU', 'Variant Price'];
+        const rows = [['item-' + id, title, '000' + id, 'check-price'], ['other-' + id, 'Tea', '000' + id + '-B', '10.00']];
+        const source = { filename: 'product-' + id + '.csv', bytes: bytes((bom ? '\uFEFF' : '') + Papa.unparse([header, ...rows])) };
+        const initial = await analyzeSimpleFile(source);
+        expect(initial).toMatchObject({ status: 'blocked', fixedCsvBytes: null });
+        const blocker = initial.blockingItems.find(item => item.titleKey === 'price-invalid');
+        expect(blocker).toMatchObject({ row: 2, column: 'Variant Price', canEdit: true });
+        const value = cents(amount);
+        const edits = [{ row: blocker!.row, column: blocker!.column, value }];
+        const applied = await analyzeSimpleFile(source, { edits });
+        expect(applied).toMatchObject({ status: 'pass', blockingItems: [] });
+        expect(parseCsv(decodeCsv(applied.fixedCsvBytes!).text).records.map(({ cells }) => cells))
+          .toEqual([header, [...rows[0].slice(0, 3), value], rows[1]]);
+        const undone = await analyzeSimpleFile(source, { edits: edits.slice(0, -1) });
+        expect(undone).toMatchObject({ status: 'blocked', fixedCsvBytes: null, blockingItems: initial.blockingItems });
+        expect(undone.rollbackCsvBytes).toEqual(source.bytes);
+        expect((await analyzeSimpleFile(source, { edits })).fixedCsvBytes).toEqual(applied.fixedCsvBytes);
+      },
+    ), { seed: seed + 4109, numRuns: 300 });
+  }, 120_000);
+
+  it('writes the held review as valid XML with literal text, safe formula prefixes and exact SKUs', async () => {
+    const xmlParser = new XMLParser({ ignoreAttributes: false, trimValues: false, parseTagValue: false });
+    await checkAsyncFuzz(fc.asyncProperty(
+      fc.nat(999_999),
+      fc.constantFrom('=', '+', '-', '@', '＝', '＋', '－', '＠', '\t='),
+      fc.constantFrom('\0', '\u0007', '\u000b', '\u001f', '\ufffe', '\uffff', '\ud800', '\udfff'),
+      fc.constantFrom('مرحبا', '茶具', 'Café', '🎁'),
+      async (id, prefix, invalidXml, label) => {
+        const sku = '000' + id;
+        const input = 'Handle,Title,Variant SKU,Variant Price\nitem-' + id + ',' + label + ',' + sku + ',check-price';
+        const review = await analyzeSimpleFile({ filename: 'catalog-' + id + '.csv', bytes: bytes(input) });
+        expect(review).toMatchObject({ status: 'blocked', fixedCsvBytes: null });
+        expect(review.reviewXlsxFilename).toMatch(/\.xlsx$/);
+        const literalFormula = prefix + 'SUM(1,2)';
+        const visibleDetail = label + '\t</t><f>SUM(1,2)</f><t>\n&A "<x>" _x0041_';
+        const unsafeDetail = visibleDetail + invalidXml;
+        const output = review.buildReviewXlsx({
+          sheetName: 'Review & ' + id, rowHeader: 'Row', actionHeader: 'Action', columnHeader: 'Column', detailsHeader: 'Details',
+          formatTitle: () => literalFormula, formatDetail: () => unsafeDetail,
+        });
+        const entries = unzipSync(output);
+        for (const xmlBytes of Object.values(entries)) {
+          const xml = new TextDecoder('utf-8', { fatal: true }).decode(xmlBytes);
+          expect(XMLValidator.validate(xml)).toBe(true);
+          expect(xml).not.toMatch(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/u);
+        }
+        const worksheetXml = strFromU8(entries['xl/worksheets/sheet1.xml']);
+        const { worksheet } = xmlParser.parse(worksheetXml);
+        const rows = worksheet.sheetData.row;
+        expect(rows).toHaveLength(2);
+        expect(rows.every((row: { c: { '@_t'?: string; f?: unknown }[] }) =>
+          row.c.every(cell => cell['@_t'] === 'inlineStr' && cell.f === undefined))).toBe(true);
+        expect(worksheetXml).toContain('&lt;/t&gt;&lt;f&gt;SUM(1,2)&lt;/f&gt;&lt;t&gt;');
+        expect(worksheetXml).toContain('_x005F_x0041_');
+        expect(worksheetXml).not.toContain('\uFFFD');
+        const [sheet] = openWorkbook(output).readSheets('Review & ' + id);
+        const row = sheet.rows[1].cells;
+        expect(row[1]).toEqual({ value: literalFormula, kind: 'text' });
+        expect(row[3].value).toContain(visibleDetail);
+        expect(row[6]).toEqual({ value: sku, kind: 'text' });
+      },
+    ), { seed: seed + 4110, numRuns: 340 });
+  });
+
+  it('accounts for 4,300 new accepted cases with zero discards', () => {
+    const added = {
+      accepted: fuzzExecutions.accepted - prior.accepted,
+      discarded: fuzzExecutions.discarded - prior.discarded,
+      properties: fuzzExecutions.properties - prior.properties,
+    };
+    expect(added).toEqual({ accepted: 4_300, discarded: 0, properties: 11 });
+    console.info('P3-IM deterministic fuzz: 4,300 accepted, 0 discarded across 11 properties.');
+  });
+});
+
+it('accounts for all 92,160 seeded executions without skips', () => {
+  expect(fuzzExecutions).toEqual({ accepted: 92_160, discarded: 0, properties: 156 });
   console.info(`Deterministic fuzz: ${fuzzExecutions.accepted} accepted, ${fuzzExecutions.discarded} discarded across ${fuzzExecutions.properties} properties.`);
 });

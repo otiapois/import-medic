@@ -6,7 +6,7 @@
 
 [打开 GitHub Pages 线上工作台](https://otiapois.github.io/import-medic/) · [完整高级工作台 (`?mode=advanced`)](https://otiapois.github.io/import-medic/?mode=advanced) · [SmartBio 国内镜像](https://www.smartbiocreator.top/tools/import-medic/)
 
-> **`v4.1.0` 更新**：全新极简默认首屏（单拖放区直传 `.xlsx` / `.xls` / `.csv` / `.tsv`），支持行内原位修复（撤销/跳过）、标红 `.xlsx` 同事核对单导出、页眉 `🌐` 三语全隔离切换；原有 26+ 专业工作流完整保留在 `?mode=advanced`。
+> **`v4.2.0` 更新**：极简单拖放默认首屏新增**多工作表 `.xlsx` 与老版 BIFF8 `.xls` 一键切表**（自动推荐最优可见商品表、排除隐藏工作表、加密工作簿安全阻断），支持行内原位修复（撤销/跳过）、标红 `.xlsx` 同事核对单导出、页眉 `🌐` 三语全隔离切换；原有 26+ 专业工作流完整保留在 `?mode=advanced`。
 
 ### 5 秒按导入痛点直达
 
@@ -54,6 +54,10 @@
 - [构建、测试与公开导出校验](#构建测试与公开导出校验)
 
 ---
+
+## 在首页选择 Excel 工作表
+
+拖入 XLSX 或 Excel 97–2003 格式的 XLS。ImportMedic 在本机检查各表，优先推荐有数据且能识别商品列名的可见工作表。可在审核或下载前切换表，结果和导出随当前工作表更新。`00123` 等文本编号保留前导零。加密、损坏或属于其他旧格式的文件会显示原因，并暂停生成店铺导入文件。 [工作簿处理规则](docs/subsystems/shopify-price-diff.md#xlsx-input)
 
 ## 本地启动
 

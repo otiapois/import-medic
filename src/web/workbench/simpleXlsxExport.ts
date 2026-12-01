@@ -2,13 +2,14 @@ import { strToU8, zipSync } from 'fflate';
 
 function xmlEscape(value: string): string {
   return value
+    // Strip invalid XML 1.0 code points while preserving valid supplementary characters.
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uD800-\uDFFF\uFFFE\uFFFF]/gu, '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&apos;')
-    // Strip illegal XML 1.0 control characters so Excel never prompts for repair.
-    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
+    .replace(/\r/g, '&#13;');
 }
 
 function colLetter(index: number): string {
@@ -65,7 +66,8 @@ export function buildSimpleXlsx(sheetName: string, headers: readonly string[], r
     const r = rowIdx + 1;
     const cellsXml = row.cells.map((raw, colIdx) => {
       const ref = `${colLetter(colIdx)}${r}`;
-      const text = xmlEscape(raw ?? '');
+      // OOXML reserves _xNNNN_ escape sequences. Escape their leading underscores.
+      const text = xmlEscape(raw ?? '').replace(/_(?=x[0-9a-f]{4}_)/gi, '_x005F_');
       return `<c r="${ref}" t="inlineStr" s="${row.style}"><is><t xml:space="preserve">${text}</t></is></c>`;
     }).join('');
     return `<row r="${r}">${cellsXml}</row>`;

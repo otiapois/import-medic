@@ -1,5 +1,11 @@
 # Changelog
 
+## v4.2.0 (P3-IM)
+
+- Inspect Excel workbooks locally on the default homepage. Recommend a populated, visible product worksheet and let the user switch before exporting. Support XLSX and Excel 97–2003 BIFF8 XLS, preserve text SKUs such as `00123`, and withhold store-ready CSV and XLSX files for encrypted or damaged workbooks.
+- Keep simple-home outputs in CSV and XLSX. Preserve all rows in its single-file Salla and Zid result. The optional split setting belongs to the advanced workflow.
+- Check worksheet visibility and recommendation, encoding detection, repair and undo, and review workbook XML in fixed-seed tests. The review workbook keeps its frozen header, filter, and row highlighting on large files.
+
 ## v4.1.1 (Deep ZH/AR i18n Sweep)
 
 - Complete deep **Simplified Chinese (`zh-CN`)** and **Arabic (`ar` RTL)** localization across all advanced pillar drawers, sub-tools (`#task=*`), and all 5 Accounting Workbench platform tabs (`Shopify`, `QuickBooks`, `Stripe / PayPal`, `Xero`, `FreshBooks`) including `Import settings` labels, options, and help notes (`BUG-P1-I18N-01`).

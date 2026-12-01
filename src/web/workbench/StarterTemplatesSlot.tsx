@@ -66,7 +66,7 @@ export default function StarterTemplatesSlot() {
                   {t('{columns} columns · {rows} sample rows', { columns: starter.headers.length, rows: starter.rowCount })}
                 </p>
                 <p className="a12-tpl-headers">
-                  <bdi dir="ltr">{previewHeaders}{extraCount > 0 ? ` +${extraCount}` : ''}</bdi>
+                  <bdi lang="en" dir="ltr">{previewHeaders}{extraCount > 0 ? ` +${extraCount}` : ''}</bdi>
                 </p>
                 <p className="a12-tpl-sku">
                   {hasZeroSku ? (
@@ -118,7 +118,7 @@ export default function StarterTemplatesSlot() {
                 {t('{count} sample rows', { count: result.rowCount })} · <bdi dir="ltr">UTF-8 BOM (EF BB BF)</bdi>
               </p>
               <p className="a8-columns-bar">
-                <span>{t('Header row')}:</span> <bdi dir="ltr">{result.headers.join(', ')}</bdi>
+                <span>{t('Header row')}:</span> <bdi lang="en" dir="ltr">{result.headers.join(', ')}</bdi>
               </p>
               <div className="a8-downloads-bar">
                 <button type="button" className="button button-primary" onClick={() => downloadFile(result.filename, new Uint8Array(result.bytes).buffer, 'text/csv;charset=utf-8')}>

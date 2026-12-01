@@ -7,8 +7,8 @@ import { defineConfig, type Plugin } from 'vite';
 import { normalizeSiteBase, unmountSitePath } from './src/web/seo/base-path.mjs';
 
 const base = normalizeSiteBase(process.env.VITE_BASE);
-const rawLimit = 260_000;
-const gzipLimit = 74_000;
+const rawLimit = 6_500;
+const gzipLimit = 3_000;
 const deferredCore = /\/src\/core\/(?:csv\.ts$|formula-guard\.ts$|index\.ts$|ux\/guided-catalog\.ts$|(?:repair|profiles|shopify-price-diff|woocommerce-price-diff|bigcommerce-price-diff|worker|audit|cli|encoding|templates|xlsx|supplier-mapper|inline-repair|merge|qbo|supplier|diff|seo-alt)\/)/;
 const deferredLibraries = /\/node_modules\/(?:fast-xml-parser|zod|papaparse|react|react-dom|scheduler)\//;
 const deferredWeb = /\/src\/web\/(?:workbench\/(?:ActiveAccountingSession|ActiveRepairSession|ActivePriceDiffSession|GuidedTaskHost|SignoffBrandingEditor|EncodingInspectorPanel|StarterTemplatesSlot|CliRecipeSlot|SupplierMapperPanel|MultiFileMergerPanel|QboPreflightPanel|SupplierPresetSlot|SheetDiffPanel|AltTextAuditorPanel|samples|priceStudioDemos|kitBomDemo|preparePriceFiles|workerSession)\.tsx?$|(?:home-client|repair-client|studio-client|hydrate)\.tsx$|pages\/(?:Utf8LandingShell|TemplatesLandingShell)\.tsx$|seo\/static-landings\.ts$|i18n\/(?:ar|zh-CN)\.ts$|workers\/catalogSession\.ts$)/;
@@ -79,10 +79,10 @@ function clientBundleBudget(): Plugin {
             gzip += cost.gzip;
           }
           const receipt = entry.fileName + ' with ' + measured.size + ' eager JS files: ' + raw + ' B raw, ' + gzip + ' B gzip';
-          if (raw >= rawLimit || gzip > gzipLimit) failures.push(receipt);
+          if (raw > rawLimit || gzip > gzipLimit) failures.push(receipt);
           this.info(receipt);
         }
-        if (failures.length) this.error('Required < ' + rawLimit + ' B raw and <= ' + gzipLimit + ' B gzip per client entry.\n' + failures.join('\n'));
+        if (failures.length) this.error('Required <= ' + rawLimit + ' B raw and <= ' + gzipLimit + ' B gzip per client entry.\n' + failures.join('\n'));
       },
     },
   };
